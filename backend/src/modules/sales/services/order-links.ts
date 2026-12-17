@@ -66,6 +66,10 @@ export async function checkSalesOrderLinks(
  */
 export async function refreshSalesOrderStatus(ctx: Pick<TxContext, 'db' | 'organisationId' | 'actor'>, salesOrderId: string): Promise<void> {
   const { db, organisationId } = ctx;
+  // Lock the order first: two documents of one order approved or voided at the same
+  // time must not both read "not fully billed" and leave the order open (or both close it).
+  // Locks are always taken document first, order second, so this cannot deadlock.
+  await db.$queryRaw`SELECT id FROM sales_orders WHERE id = ${salesOrderId}::uuid AND organisation_id = ${organisationId} FOR UPDATE`;
   const order = await db.salesOrder.findFirst({ where: { id: salesOrderId, organisationId }, select: { status: true, autoClosed: true } });
   if (!order) return;
   const full = fullyBilled(await salesOrderQuantities(db, organisationId, salesOrderId));

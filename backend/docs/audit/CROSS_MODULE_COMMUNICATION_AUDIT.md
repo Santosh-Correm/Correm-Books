@@ -28,7 +28,9 @@ sales ─▶ customers, accounting, gst, settings, security, shared
 purchases ─▶ vendors, accounting, gst, settings, security, shared
   (inside sales: estimate ─▶ sales-order ─▶ invoice ─▶ order-links; inside purchases: purchase-order ─▶ bill ─▶ order-links)
 expenses ─▶ accounting, customers, vendors, gst, settings, security, shared
-documents ─▶ security   (reads other modules' records only to check an attachment target exists)
+documents ─▶ security, shared   (reads other modules' records only to check an attachment target exists)
+customers, vendors, inventory, sales, purchases, expenses ─hook─▶ documents at run time
+  (shared/record-lifecycle: a deleted record's attachments are removed in the same transaction, files after commit)
 banking ─▶ accounting, sales, purchases, security          (accounting ─hook─▶ banking at run time)
 reports ─▶ accounting, settings
 ```
@@ -80,9 +82,10 @@ lines link to the order's lines → order closes itself when fully invoiced → 
 | Convert estimate | Draft invoice or order with `estimateId`; estimate `converted`; deleting the draft → estimate `accepted` again (D-36); an expired, unaccepted estimate is refused (`estimate_expired`) |
 | Invoice 6 of 10 widgets + 1 of 4 installations against the order | Invoice posts as usual; order `partially_invoiced`, per-line billed / remaining quantities |
 | Invoice 5 more widgets (only 4 left) | 422 `order_quantity_exceeded` — drafts count, the order row is locked during the check (D-35) |
-| `POST /sales-orders/:id/invoice` | Draft for exactly what is left; a fixed ₹400 discount on 4 units becomes ₹300 on the remaining 3 (D-37) |
-| Last invoice approved | Order `closed` (automatic), outbox `sales.sales_order.closed {automatic:true}` |
-| That invoice voided | Order `confirmed` again, outbox `sales.sales_order.reopened {automatic:true}` |
+| `POST /sales-orders/:id/invoice` | Draft for exactly what is left; the fixed ₹400 discount, ₹100 of which the first invoice used, carries over as ₹300 (D-42) |
+| Last invoice approved | Order `closed` (automatic), outbox `sales.sales_order.closed {automatic:true}`. The order row is locked before its status is re-evaluated, so two invoices approved or voided at once cannot leave it in the wrong state |
+| That invoice voided | Order `confirmed` again, outbox `sales.sales_order.reopened {automatic:true}`; invoicing the rest again gives back the voided invoice's quantity and its ₹300 discount |
+| Quantity 0 on a linked line | 422 `line_invalid` ("Quantity must be greater than zero") |
 | Other customer / unknown line / another organisation's line | 422 `sales_order_other_customer` / `sales_order_line_unknown` (both for another org's line) |
 
 Credit notes and refunds: see the credits workflow (`tests/cross-module/credits.test.ts`). **Not covered:** delivery challans.
@@ -104,7 +107,8 @@ an unregistered vendor cannot charge GST; payment from a non-cash/bank account i
 **Purchase orders — VERIFIED** (`tests/cross-module/orders.test.ts`): draft → issued → `POST /purchase-orders/:id/bill`
 (draft bill with the vendor's number, lines linked) → bill approved and posted → order `closed` automatically →
 bill voided → order `issued` again; over-billing refused (`order_quantity_exceeded`); an order with bills that are
-not void cannot be cancelled (`order_billed`). Vendor credits (debit notes): see `tests/cross-module/credits.test.ts`.
+not void cannot be voided (`order_billed`); drafts are deleted, not voided; edit / delete / close / reopen by
+hand and list filters (vendor, status, search) are covered. Vendor credits (debit notes): see `tests/cross-module/credits.test.ts`.
 
 ### C. Inventory — **NOT IMPLEMENTED**
 
@@ -145,8 +149,12 @@ reconciliation in progress → trial balance balanced and the bank balance equal
 Bill / expense / journal / any listed record → `POST /attachments` (raw bytes) → type detected from the
 bytes → file written under a random name in the organisation's folder → metadata row, audit entry and
 `documents.attachment.added` in one transaction → list / download (record permission re-checked, safe
-headers) → delete (row, audit, event, then the file). Another organisation's attachment or record is a 404;
-staff cannot attach to a manual journal (no accounting edit); viewers can download but not upload or delete.
+headers; the file is streamed with `pipeline`, so a cancelled download releases the file) → remove (row, audit,
+event; the file is deleted after commit). Another organisation's attachment or record is a 404; staff cannot
+attach to a manual journal (no accounting edit); viewers can download but not upload; removing needs `delete`,
+so staff can attach but not remove (D-40). Deleting a draft bill or an unused customer removes its files, rows
+and stored bytes, with an audit entry and event per file (D-41); a later upload to that record is a 404. A row
+whose file is missing from disk is a 404 (and a logged warning), not a 500.
 
 ### G. Projects — **NOT IMPLEMENTED**.
 

@@ -8,7 +8,7 @@ import { emitEvent } from '../../../events/outbox/outbox.repository.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
 import type { OrderLineQuantities } from '../../shared/order-quantities.js';
-import { storedLineAsInput } from '../../shared/stored-lines.js';
+import { remainingOrderLineInput, storedLineAsInput } from '../../shared/stored-lines.js';
 import { vendorService } from '../../vendors/index.js';
 import { PurchaseEvents } from '../events/purchases.events.js';
 import type { BillFull } from '../repositories/bill.repository.js';
@@ -17,6 +17,7 @@ import type { PurchaseOrderCreateInput, PurchaseOrderUpdateInput } from '../vali
 import { billService } from './bill.service.js';
 import { purchaseOrderQuantities } from './order-links.js';
 import { computePurchaseDocument } from './purchase-document.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('purchase_orders_number_key', 'A purchase order with this number already exists.', 'purchaseOrderNumber');
 
@@ -85,7 +86,8 @@ export class PurchaseOrderService {
   async delete(ctx: ServiceContext, id: string): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const po = await this.locked({ ...ctx, db: tx }, id);
-      if (!(await this.repo.delete(tx, ctx.organisationId, id))) throw invalidTransition('Purchase order', po.status, 'deleted (only drafts can be deleted; cancel it instead)');
+      if (!(await this.repo.delete(tx, ctx.organisationId, id))) throw invalidTransition('Purchase order', po.status, 'deleted (only drafts can be deleted; void it instead)');
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'purchase_order', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'purchase_order.deleted', entityType: 'purchase_order', entityId: id, metadata: { purchaseOrderNumber: po.purchaseOrderNumber } });
     });
   }
@@ -111,10 +113,12 @@ export class PurchaseOrderService {
       const txc = { ...ctx, db: tx };
       const po = await this.locked(txc, id);
       if (po.status !== 'issued') throw businessRule('purchase_order_not_open', `Purchase order ${po.purchaseOrderNumber} is ${po.status}; only issued orders are billed.`);
-      const remaining = new Map((await purchaseOrderQuantities(tx, ctx.organisationId, id)).map((q) => [q.lineId, q.ordered.minus(q.committed)]));
-      const lines = po.lines
-        .filter((l) => remaining.get(l.id)?.gt(0) ?? false)
-        .map((l) => ({ ...storedLineAsInput(l, remaining.get(l.id)?.toString() ?? '0'), purchaseOrderLineId: l.id }));
+      const quantities = new Map((await purchaseOrderQuantities(tx, ctx.organisationId, id)).map((q) => [q.lineId, q]));
+      const lines = po.lines.flatMap((l) => {
+        const q = quantities.get(l.id);
+        const left = q ? q.ordered.minus(q.committed) : null;
+        return q && left?.gt(0) ? [{ ...remainingOrderLineInput(l, left, q.discountUsed), purchaseOrderLineId: l.id }] : [];
+      });
       if (lines.length === 0) throw businessRule('order_fully_billed', `Every line of purchase order ${po.purchaseOrderNumber} is already on a bill.`);
       return billService.createIn(txc, {
         vendorId: po.vendorId,
@@ -162,7 +166,7 @@ export class PurchaseOrderService {
     });
   }
 
-  /** Cancels an issued order that no bill (other than void ones) refers to (drafts are deleted instead). */
+  /** Voids an issued order that no bill (other than void ones) refers to (drafts are deleted instead). */
   async void(ctx: ServiceContext, id: string, input: { version: number; reason: string }): Promise<PurchaseOrderFull> {
     return inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };

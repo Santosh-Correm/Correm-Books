@@ -19,6 +19,7 @@ import { vendorService } from '../../vendors/index.js';
 import { ExpenseEvents } from '../events/expense.events.js';
 import { ExpenseRepository, type ExpenseFilter, type ExpenseFull } from '../repositories/expense.repository.js';
 import type { ExpenseCreateInput, ExpenseUpdateInput } from '../validators/expense.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('expenses_number_key', 'An expense with this number already exists.', 'expenseNumber');
 
@@ -93,6 +94,7 @@ export class ExpenseService {
       const e = await this.locked({ ...ctx, db: tx }, id);
       if (!EDITABLE.includes(e.status)) throw invalidTransition('Expense', e.status, 'deleted (void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'expense', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'expense.deleted', entityType: 'expense', entityId: id, metadata: { expenseNumber: e.expenseNumber } });
     });
   }

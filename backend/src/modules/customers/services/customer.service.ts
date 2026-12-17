@@ -14,6 +14,7 @@ import { auditService, diffFields } from '../../security/index.js';
 import { CustomerEvents } from '../events/customer.events.js';
 import { CustomerRepository, type CustomerFilter, type CustomerFull } from '../repositories/customer.repository.js';
 import type { CustomerCreateInput, CustomerUpdateInput } from '../validators/customer.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('customers_name_key', 'A customer with this display name already exists.', 'displayName');
 
@@ -111,6 +112,7 @@ export class CustomerService {
       const customer = await this.get({ ...ctx, db: tx }, id);
       if (await this.repo.hasActivity(tx, ctx.organisationId, id)) throw conflict('This customer has transactions or an opening balance; deactivate it instead.');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'customer', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'customer.deleted', entityType: 'customer', entityId: id, metadata: { displayName: customer.displayName } });
       await this.emit({ ...ctx, db: tx }, CustomerEvents.deleted.eventType, customer);
     });

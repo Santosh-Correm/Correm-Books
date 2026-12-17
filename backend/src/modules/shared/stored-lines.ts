@@ -1,4 +1,4 @@
-import { Decimal, roundTo, toAmountString } from '../../common/money/money.js';
+import { Decimal, toAmountString } from '../../common/money/money.js';
 import type { DiscountType } from '../../generated/tenant/client.js';
 import type { DocumentLineInput } from './document-lines.js';
 
@@ -18,28 +18,37 @@ export interface StoredDocumentLine {
 
 /**
  * A stored line as line input again (to edit a document, or to copy it into
- * another: estimate → invoice, order → invoice/bill). Rates and percentage
- * discounts are copied exactly; tax is recomputed by the receiving document.
- * When only part of the quantity is copied, a fixed-amount discount is
- * prorated to that part (rounded to the paisa), so billing an order in parts
- * never discounts more than the order did.
+ * another: estimate → invoice, estimate → order). Rates and discounts are
+ * copied exactly; tax is recomputed by the receiving document.
  */
-export function storedLineAsInput(l: StoredDocumentLine, quantity?: string): DocumentLineInput {
-  const full = l.quantity.toString();
-  let discountValue = l.discountValue?.toString() ?? null;
-  if (quantity !== undefined && discountValue !== null && l.discountType === 'amount' && !new Decimal(quantity).eq(full)) {
-    discountValue = toAmountString(roundTo(new Decimal(discountValue).times(quantity).div(full)));
-  }
+export function storedLineAsInput(l: StoredDocumentLine): DocumentLineInput {
   return {
     itemId: l.itemId,
     description: l.description,
     hsnSac: l.hsnSac,
-    quantity: quantity ?? l.quantity.toString(),
+    quantity: l.quantity.toString(),
     unit: l.unit,
     rate: l.rate.toString(),
     discountType: l.discountType,
-    discountValue,
+    discountValue: l.discountValue?.toString() ?? null,
     taxRateId: l.taxRateId,
     accountId: l.accountId,
   };
+}
+
+/**
+ * The part of an order line not yet on any document, as line input
+ * (sales order → invoice, purchase order → bill). A percentage discount is
+ * copied as it is. A fixed-amount discount becomes what is left of the order
+ * line's discount after the not-void documents already made from it — never
+ * below zero and never above this part's amount — so the documents together
+ * never discount more than the order did, and discount exactly as much when
+ * they bill the whole line.
+ */
+export function remainingOrderLineInput(l: StoredDocumentLine, quantity: Decimal, discountUsed: Decimal): DocumentLineInput {
+  const input = { ...storedLineAsInput(l), quantity: quantity.toString() };
+  if (l.discountType !== 'amount' || l.discountValue == null) return input;
+  const partAmount = new Decimal(l.rate.toString()).times(quantity).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+  const left = Decimal.min(Decimal.max(new Decimal(l.discountValue.toString()).minus(discountUsed), 0), partAmount);
+  return left.isZero() ? { ...input, discountType: null, discountValue: null } : { ...input, discountValue: toAmountString(left) };
 }

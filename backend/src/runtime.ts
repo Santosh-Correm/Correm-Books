@@ -6,7 +6,7 @@ import { createRedisClient, pingRedis } from './config/redis.js';
 import { PrismaMigrator } from './database/migrations/prisma-migrator.js';
 import { createControlClient, type ControlClient } from './database/prisma-client.js';
 import { TenantDatabaseManager } from './database/tenant-databases.js';
-import { configureTransactions } from './database/transaction-manager.js';
+import { configureTransactions, onAfterCommitError } from './database/transaction-manager.js';
 import { EventBus } from './events/event-bus.js';
 import { OutboxDispatcher } from './events/outbox/outbox-dispatcher.js';
 import { JobQueues } from './jobs/queues/job-queues.js';
@@ -42,6 +42,9 @@ export interface RuntimeOverrides {
 export async function createRuntime(config: AppConfig, overrides: RuntimeOverrides = {}): Promise<Runtime> {
   const logger = overrides.logger ?? createLogger(config);
   configureTransactions({ timeoutMs: config.db.transactionTimeoutMs, maxWaitMs: config.db.transactionMaxWaitMs });
+  onAfterCommitError((err) => {
+    logger.warn({ err }, 'after-commit work failed (the database change is committed)');
+  });
 
   const control = createControlClient(
     {

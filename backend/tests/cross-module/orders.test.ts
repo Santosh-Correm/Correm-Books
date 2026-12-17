@@ -146,6 +146,20 @@ describe('estimates', () => {
   });
 });
 
+describe('estimate decline and lists', () => {
+  it('a declined estimate cannot be converted; lists filter by status and customer', async () => {
+    const e = await admin.ok<Estimate>(admin.post('/estimates', { customerId: otherCustomer, estimateDate: '2026-11-12', lines: [widgets('2')] }), 201);
+    const declined = await admin.ok<Estimate>(admin.post(`/estimates/${e.id}/decline`, { version: e.version }));
+    expect(declined.status).toBe('declined');
+    await admin.fails(admin.post(`/estimates/${e.id}/convert`, { to: 'invoice' }), 409, 'INVALID_STATE_TRANSITION');
+    const mine = await admin.ok<Estimate[]>(admin.get(`/estimates?customerId=${otherCustomer}`));
+    expect(mine.map((x) => x.id)).toEqual([e.id]);
+    const declinedOnes = await admin.ok<Estimate[]>(admin.get('/estimates?status=declined'));
+    expect(declinedOnes.map((x) => x.id)).toContain(e.id);
+    expect((await admin.ok<Estimate[]>(admin.get('/estimates?status=draft&customerId=' + otherCustomer)))).toEqual([]);
+  });
+});
+
 describe('sales orders', () => {
   let order: SalesOrder;
   let estimate: Estimate;
@@ -184,18 +198,19 @@ describe('sales orders', () => {
     expect(order.lines[0]).toMatchObject({ quantityBilled: '6', quantityRemaining: '4' });
 
     await admin.fails(admin.post('/invoices', { customerId: customer, lines: [{ ...widgets('5'), salesOrderLineId: widgetLine.id }] }), 422, 'order_quantity_exceeded');
+    await admin.fails(admin.post('/invoices', { customerId: customer, lines: [{ ...widgets('0'), salesOrderLineId: widgetLine.id }] }), 422, 'line_invalid'); // quantity must be more than zero
     await admin.fails(admin.post('/invoices', { customerId: otherCustomer, lines: [{ ...widgets('1'), salesOrderLineId: widgetLine.id }] }), 422, 'sales_order_other_customer');
     await admin.fails(admin.post('/invoices', { customerId: customer, lines: [{ ...widgets('1'), salesOrderLineId: '00000000-0000-4000-8000-000000000000' }] }), 422, 'sales_order_line_unknown');
     await admin.fails(admin.put(`/sales-orders/${order.id}`, { version: order.version, notes: 'late change' }), 422, 'order_invoiced');
     await admin.fails(admin.post(`/sales-orders/${order.id}/void`, { version: order.version, reason: 'Customer cancelled' }), 422, 'order_invoiced');
   });
 
-  it('creates a draft invoice for what is left, prorating a fixed discount, and counts drafts as taken', async () => {
+  it('creates a draft invoice for what is left, carrying over what is left of a fixed discount, and counts drafts as taken', async () => {
     secondInvoice = await admin.ok<Invoice>(admin.post(`/sales-orders/${order.id}/invoice`, { invoiceDate: '2026-11-08' }), 201);
     expect(secondInvoice).toMatchObject({ status: 'draft', salesOrderId: order.id, orderNumber: 'PO-THANE-12', taxableTotal: '4700.00', total: '5546.00' });
     expect(secondInvoice.lines.map((l) => [l.quantity, l.discountValue, l.salesOrderLineId])).toEqual([
       ['4', null, widgetLine.id],
-      ['3', '300', installLine.id], // 400 for 4 units → 300 for the remaining 3
+      ['3', '300', installLine.id], // order discount 400, 100 used on the first invoice → 300 left
     ]);
     order = await so(order.id);
     expect(order.lines.map((l) => [l.quantityOnDocuments, l.quantityBilled, l.quantityRemaining])).toEqual([
@@ -246,6 +261,16 @@ describe('sales orders', () => {
     await admin.fails(admin.delete(`/sales-orders/${spare.id}`), 409, 'INVALID_STATE_TRANSITION');
   });
 
+  it('a voided invoice gives back its quantity and its share of a fixed discount', async () => {
+    const again = await admin.ok<Invoice>(admin.post(`/sales-orders/${order.id}/invoice`, {}), 201);
+    expect(again.lines.map((l) => [l.quantity, l.discountValue])).toEqual([
+      ['4', null],
+      ['3', '300'],
+    ]);
+    expect((await admin.delete(`/invoices/${again.id}`)).status).toBe(204);
+    expect((await so(order.id)).lines.map((l) => l.quantityRemaining)).toEqual(['4', '3']);
+  });
+
   it('deleting a draft order converted from an estimate makes the estimate accepted again', async () => {
     const e = await admin.ok<Estimate>(admin.post('/estimates', { customerId: customer, estimateDate: '2026-11-10', lines: [widgets('1')] }), 201);
     const r = await admin.ok<{ documentId: string }>(admin.post(`/estimates/${e.id}/convert`, { to: 'sales_order' }), 201);
@@ -262,6 +287,14 @@ describe('sales orders', () => {
     await admin.ok(admin.post(`/sales-orders/${draft.id}/void`, { version: confirmed.version, reason: 'Customer changed mind' }));
     // A void order does not release the estimate; it stays converted and cannot be deleted.
     await admin.fails(admin.delete(`/estimates/${e.id}`), 409, 'INVALID_STATE_TRANSITION');
+  });
+
+  it('lists orders by status, customer and search', async () => {
+    const confirmed = await admin.ok<SalesOrder[]>(admin.get(`/sales-orders?status=confirmed&customerId=${customer}`));
+    expect(confirmed.map((o) => o.id)).toContain(order.id);
+    const found = await admin.ok<SalesOrder[]>(admin.get(`/sales-orders?search=${encodeURIComponent('PO-THANE')}`));
+    expect(found.map((o) => o.id)).toEqual([order.id]);
+    expect(await admin.ok<SalesOrder[]>(admin.get(`/sales-orders?customerId=${otherCustomer}`))).toEqual([]);
   });
 
   it('lets staff create and edit but not confirm, and hides orders from other organisations', async () => {
@@ -313,6 +346,29 @@ describe('purchase orders', () => {
     order = await po(order.id);
     const cancelled = await admin.ok<PurchaseOrder>(admin.post(`/purchase-orders/${order.id}/void`, { version: order.version, reason: 'Not needed' }));
     expect(cancelled.status).toBe('void');
+  });
+
+  it('edits drafts and unbilled issued orders, deletes drafts, closes and reopens by hand, and lists', async () => {
+    const draft = await admin.ok<PurchaseOrder>(admin.post('/purchase-orders', { vendorId: vendor, orderDate: '2026-11-10', lines: [supplies('5')] }), 201);
+    const edited = await admin.ok<PurchaseOrder>(admin.put(`/purchase-orders/${draft.id}`, { version: draft.version, lines: [supplies('6')] }));
+    expect(edited.total).toBe('1416.00'); // 6 × 200 + 18%
+    await admin.fails(admin.put(`/purchase-orders/${draft.id}`, { version: draft.version, reference: 'stale' }), 409, 'CONCURRENT_UPDATE');
+    expect((await admin.delete(`/purchase-orders/${draft.id}`)).status).toBe(204);
+    await admin.fails(admin.get(`/purchase-orders/${draft.id}`), 404, 'RESOURCE_NOT_FOUND');
+
+    let po2 = await admin.ok<PurchaseOrder>(admin.post('/purchase-orders', { vendorId: vendor, orderDate: '2026-11-11', reference: 'Q-77', lines: [supplies('2')] }), 201);
+    po2 = await admin.ok<PurchaseOrder>(admin.post(`/purchase-orders/${po2.id}/issue`, { version: po2.version }));
+    po2 = await admin.ok<PurchaseOrder>(admin.put(`/purchase-orders/${po2.id}`, { version: po2.version, expectedDeliveryDate: '2026-11-20' }));
+    expect(po2.status).toBe('issued');
+    await admin.fails(admin.delete(`/purchase-orders/${po2.id}`), 409, 'INVALID_STATE_TRANSITION');
+    po2 = await admin.ok<PurchaseOrder>(admin.post(`/purchase-orders/${po2.id}/close`, { version: po2.version }));
+    expect(po2).toMatchObject({ status: 'closed', autoClosed: false });
+    await admin.fails(admin.post(`/purchase-orders/${po2.id}/bill`, { billNumber: 'PS-200' }), 422, 'purchase_order_not_open');
+    po2 = await admin.ok<PurchaseOrder>(admin.post(`/purchase-orders/${po2.id}/reopen`, { version: po2.version }));
+    expect(po2.status).toBe('issued');
+    const listed = await admin.ok<PurchaseOrder[]>(admin.get(`/purchase-orders?vendorId=${vendor}&status=issued&search=Q-77`));
+    expect(listed.map((x) => x.id)).toEqual([po2.id]);
+    await staff.fails(staff.post(`/purchase-orders/${po2.id}/close`, { version: po2.version }), 403, 'FORBIDDEN');
   });
 
   it('is invisible to other organisations', async () => {

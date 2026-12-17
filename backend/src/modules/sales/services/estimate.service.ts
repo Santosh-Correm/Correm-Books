@@ -16,6 +16,7 @@ import type { EstimateCreateInput, EstimateUpdateInput } from '../validators/ord
 import { invoiceService } from './invoice.service.js';
 import { computeSalesDocument } from './sales-document.js';
 import { salesOrderService } from './sales-order.service.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('estimates_number_key', 'An estimate with this number already exists.', 'estimateNumber');
 
@@ -75,6 +76,7 @@ export class EstimateService {
       const linked = (await tx.invoice.count({ where: { organisationId: ctx.organisationId, estimateId: id } })) + (await tx.salesOrder.count({ where: { organisationId: ctx.organisationId, estimateId: id } }));
       if (linked > 0) throw businessRule('estimate_has_documents', `Estimate ${e.estimateNumber} has invoices or sales orders made from it (void ones included); it cannot be deleted.`);
       if (!(await this.repo.delete(tx, ctx.organisationId, id))) throw invalidTransition('Estimate', e.status, 'deleted (it was converted)');
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'estimate', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'estimate.deleted', entityType: 'estimate', entityId: id, metadata: { estimateNumber: e.estimateNumber } });
     });
   }

@@ -49,8 +49,8 @@ export function registerAttachmentRoutes(api: ApiRouter, c: AttachmentController
     errors: [401, 403, 404], handler: (req, { params }, res) => c.download(req, res, params.id),
   });
   api.endpoint({
-    method: 'delete', path: '/attachments/:id', summary: 'Remove an attachment (the file is deleted)', tags, auth: 'session',
-    params: IdParam, middleware: can('edit'),
+    method: 'delete', path: '/attachments/:id', summary: 'Remove an attachment (needs delete permission; the file is deleted)', tags, auth: 'session',
+    params: IdParam, middleware: can('delete'),
     success: { status: 204, description: 'Removed' },
     errors: [401, 403, 404], handler: (req, { params }) => c.remove(req, params.id),
   });

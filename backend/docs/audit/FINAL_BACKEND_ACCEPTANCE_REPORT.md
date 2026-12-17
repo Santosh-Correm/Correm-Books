@@ -15,12 +15,12 @@ flows below. It must not be described as feature-complete.
 
 | Check | Result |
 |---|---|
-| Unit + integration + cross-module tests (`npx vitest run`) | **34 files, 379 tests: all pass** (unit 15 files; integration and cross-module 19 files against real PostgreSQL) |
+| Unit + integration + cross-module tests (`npx vitest run`) | **34 files, 386 tests: all pass** (17 Dec 2026, after the review fixes below) (unit 15 files; integration and cross-module 19 files against real PostgreSQL) |
 | Type check / build (`npm run build`) | Pass |
 | Lint (`npm run lint`) | Pass, no warnings |
 | Migrations (`npm run migrate -- verify`) | Control 1, tenant 7: migrations reproduce `schema.prisma` exactly; all have `down.sql` |
 | OpenAPI drift | Served document equals `docs/api/openapi.json` |
-| Route coverage | 197 routes; 172 called by tests (see the route register for the rest) |
+| Route coverage | 197 routes; 181 called by tests (see the route register for the rest) |
 | Business rules documented | Every `businessRule(...)` code in the services is listed in the API specification |
 | Events documented | 55 event types in the catalogue, generated from code |
 
@@ -34,10 +34,19 @@ flows below. It must not be described as feature-complete.
 | Credit notes and vendor credits: mirror postings, applications, refunds, voids | `credits` |
 | Expenses: submit, approve or reject, posting, employee reimbursement and void | `expenses` |
 | Banking: accounts, transfers, CSV statements, matching and categorising, reconciliation, reversal guard | `banking` |
-| Attachments: byte-type check, limits, per-organisation storage, record permissions, safe downloads | `attachments` |
+| Attachments: byte-type check, limits, per-organisation storage, record permissions, safe downloads, removal with the record, missing file → 404 | `attachments` |
 | Security: SSO, session cookie, CSRF, CORS, seats, roles, tenant isolation, rate limits, signed suite calls, organisation export and deletion (410) | `sso`, `session`, `access-control`, `tenant-isolation`, `foundation`, `rate-limit`, `suite-lifecycle` |
 | Ledger engine: balanced, append-only, lock date, idempotent postings, reversals | `accounting`, `database` |
 | Outbox: same-transaction events, retries, dead letters, once-per-consumer handling | `outbox` |
+
+## Independent review (17 Dec 2026)
+
+A separate read-only review of the order and attachment work found six defects. All are fixed and covered by
+tests (details in [BACKEND_COMPLETENESS_AUDIT.md](BACKEND_COMPLETENESS_AUDIT.md#defects-found-and-fixed-during-the-audit)):
+order status re-evaluated without a lock; a file handle left open by a cancelled download; a 500 for a
+missing file; attachments left behind when their record was deleted (D-41); staff able to remove files
+(D-40); a fixed discount that could be over-applied by a paisa across partial invoices (D-42). One further
+suggestion (a zero quantity) turned out to be already handled (`line_invalid`) and was not changed.
 
 ## Compliance with the suite rules
 

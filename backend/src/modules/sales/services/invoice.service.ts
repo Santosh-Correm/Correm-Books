@@ -23,6 +23,7 @@ import { InvoiceRepository, type InvoiceFilter, type InvoiceFull } from '../repo
 import { checkSalesOrderLinks, refreshSalesOrderStatus, releaseEstimate } from './order-links.js';
 import { computeSalesDocument } from './sales-document.js';
 import type { InvoiceCreateInput, InvoiceUpdateInput } from '../validators/sales.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('invoices_number_key', 'An invoice with this number already exists.', 'invoiceNumber');
 
@@ -112,6 +113,7 @@ export class InvoiceService {
       if (inv.status !== 'draft') throw invalidTransition('Invoice', inv.status, 'deleted (only drafts can be deleted; void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
       if (inv.estimateId) await releaseEstimate(tx, ctx.organisationId, inv.estimateId);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'invoice', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'invoice.deleted', entityType: 'invoice', entityId: id, metadata: { invoiceNumber: inv.invoiceNumber } });
     });
   }

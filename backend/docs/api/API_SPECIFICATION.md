@@ -78,7 +78,7 @@ permission; cells that could be read as spreadsheet formulas are neutralised.
 | `same_account`, `use_payment`, `direction_mismatch`, `match_mismatch`, `void_payment_first`, `not_a_bank_account`, `version_required`, `statement_date_order`, `reconciliation_in_progress`, `reconciliation_difference`, `reconciliation_not_latest`, `reconciliation_lines_conflict`, `ledger_line_unknown`, `ledger_line_other_account`, `ledger_line_after_statement`, `ledger_line_cleared`, `reconciled_transaction` (the last also from any module voiding a reconciled transaction) | Banking |
 | `estimate_expired`, `estimate_has_documents`, `sales_order_line_unknown`, `sales_order_mixed`, `sales_order_other_customer`, `sales_order_not_open`, `order_quantity_exceeded`, `order_invoiced`, `order_fully_invoiced`, `order_has_draft_invoices` (plus `invalid_date`) | Estimates, sales orders, invoices that bill an order |
 | `purchase_order_line_unknown`, `purchase_order_mixed`, `purchase_order_other_vendor`, `purchase_order_not_open`, `order_quantity_exceeded`, `order_billed`, `order_fully_billed`, `order_has_draft_bills` | Purchase orders, bills that bill an order |
-| `file_empty`, `file_too_large`, `file_type_not_allowed`, `attachment_limit`, `attachment_duplicate` (an oversized body is refused earlier with 413 `PAYLOAD_TOO_LARGE`) | Attachments |
+| `file_empty`, `file_too_large`, `file_type_not_allowed`, `attachment_limit`, `attachment_duplicate` (an oversized body is refused earlier with 413 `PAYLOAD_TOO_LARGE`). Uploading needs `edit`, removing needs `delete`, each on documents and on the record's own module (D-38, D-40) | Attachments |
 
 The authoritative list is in the services (`businessRule('<rule>', …)`); new rules are added there.
 

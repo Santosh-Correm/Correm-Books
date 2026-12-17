@@ -15,6 +15,7 @@ import { auditService, diffFields } from '../../security/index.js';
 import { VendorEvents } from '../events/vendor.events.js';
 import { VendorRepository, type StoredBankAccount, type VendorFilter, type VendorFull } from '../repositories/vendor.repository.js';
 import type { BankAccountInput, VendorCreateInput, VendorUpdateInput } from '../validators/vendor.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 /** Associated data binding encrypted account numbers to their purpose. */
 const BANK_AAD = 'vendor_bank_account';
@@ -139,6 +140,7 @@ export class VendorService {
       const vendor = await this.get({ ...ctx, db: tx }, id);
       if (await this.repo.hasActivity(tx, ctx.organisationId, id)) throw conflict('This vendor has transactions or an opening balance; deactivate it instead.');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'vendor', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'vendor.deleted', entityType: 'vendor', entityId: id, metadata: { displayName: vendor.displayName } });
       await this.emit({ ...ctx, db: tx }, VendorEvents.deleted.eventType, vendor);
     });

@@ -20,6 +20,7 @@ import { VendorCreditRepository, type VendorCreditFilter, type VendorCreditFull 
 import type { VendorCreditCreateInput, VendorCreditUpdateInput } from '../validators/vendor-credit.schema.js';
 import { billService } from './bill.service.js';
 import { computePurchaseDocument } from './purchase-document.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('vendor_credits_number_key', 'A vendor credit with this number already exists.', 'vendorCreditNumber');
 
@@ -99,6 +100,7 @@ export class VendorCreditService {
       const vc = await this.locked({ ...ctx, db: tx }, id);
       if (vc.status !== 'draft') throw invalidTransition('Vendor credit', vc.status, 'deleted (only drafts can be deleted; void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'vendor_credit', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'vendor_credit.deleted', entityType: 'vendor_credit', entityId: id, metadata: { vendorCreditNumber: vc.vendorCreditNumber } });
     });
   }

@@ -26495,7 +26495,7 @@
     },
     "/api/v1/purchase-orders/{id}/void": {
       "post": {
-        "summary": "Cancel an issued order without bills (drafts are deleted instead)",
+        "summary": "Void an issued order without bills (drafts are deleted instead)",
         "tags": [
           "Purchases"
         ],
@@ -26543,7 +26543,7 @@
         },
         "responses": {
           "200": {
-            "description": "Cancelled purchase order",
+            "description": "Voided purchase order",
             "content": {
               "application/json": {
                 "schema": {
@@ -32259,7 +32259,7 @@
         }
       },
       "delete": {
-        "summary": "Remove an attachment (the file is deleted)",
+        "summary": "Remove an attachment (needs delete permission; the file is deleted)",
         "tags": [
           "Documents"
         ],
@@ -32268,7 +32268,7 @@
             "sessionCookie": []
           }
         ],
-        "x-permission": "documents:edit",
+        "x-permission": "documents:delete",
         "parameters": [
           {
             "schema": {

@@ -86,7 +86,7 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Reverse charge (RCM payable, total excludes tax) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
 | Void unpaid bill | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
 | Vendor payments: idempotent record, allocation, later allocation, void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
-| Purchase orders: draft → issued → closed (auto when fully billed, or by hand) / cancelled; edit while no bills | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Purchase orders: draft → issued → closed (auto when fully billed, or by hand) / void; edit while no bills | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
 | Order → bill, line-linked partial billing; never beyond ordered quantity; reopen on bill void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
 | Vendor credits (debit notes): draft → approve (mirror of a bill, incl. reverse charge), apply to open bills, refund received (idempotent), void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | CR | ✓ | VERIFIED_COMPLETE |
 | Purchase returns with stock movement | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
@@ -177,7 +177,8 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Approval workflow: submit, approve (posts), reject with reason, edit and resubmit; staff cannot approve | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
 | Employee reimbursement: idempotent, once per approval (concurrency-safe), void and reimburse again | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
 | Void (reversal on the expense date; refused while reimbursed) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
-| Receipts (attachments), mileage, per-diem, multi-level approval policies, converting billable expenses into invoices | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Receipts attached to expenses (through Documents, M16) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Mileage, per-diem, multi-level approval policies, converting billable expenses into invoices | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
 
 **Module status: PARTIALLY COMPLETE** (core verified; receipts, mileage and billable-to-invoice missing).
 
@@ -221,7 +222,9 @@ Webhooks (signature, idempotency), e-mail / storage / PDF / payment adapters, in
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Attach files to customers, vendors, items, estimates, orders, invoices, credit notes, payments, bills, vendor credits, expenses, manual journals | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
 | Type from bytes (PDF, PNG, JPEG, WebP, xlsx, docx, text/CSV; never HTML/SVG/executables), size limit (413), 10 per record, duplicate refused | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ATT + unit | ✓ | VERIFIED_COMPLETE |
-| Per-organisation folder, random stored names, file removed with the row and with the organisation | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Per-organisation folder, random stored names, file removed after the row's removal commits, and with the organisation | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Deleting a record removes its attachments (rows, audit, events; files after commit); no upload to a record being deleted (D-41) | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Removing a file needs `delete` on documents and on the record's module (D-40); a missing file is 404, not 500 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
 | Download only after sign-in, record-level permission, `attachment` disposition, `nosniff`, sandbox CSP; other organisations get 404 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | n/a | n/a | ATT | ✓ | VERIFIED_COMPLETE |
 | Orphan-file cleanup job, virus scanning, PDF generation of documents | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
 

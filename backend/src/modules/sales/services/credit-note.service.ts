@@ -20,6 +20,7 @@ import { CreditNoteRepository, type CreditNoteFilter, type CreditNoteFull } from
 import type { CreditNoteCreateInput, CreditNoteUpdateInput } from '../validators/credit-note.schema.js';
 import { invoiceService } from './invoice.service.js';
 import { computeSalesDocument } from './sales-document.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('credit_notes_number_key', 'A credit note with this number already exists.', 'creditNoteNumber');
 
@@ -97,6 +98,7 @@ export class CreditNoteService {
       const note = await this.locked({ ...ctx, db: tx }, id);
       if (note.status !== 'draft') throw invalidTransition('Credit note', note.status, 'deleted (only drafts can be deleted; void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'credit_note', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'credit_note.deleted', entityType: 'credit_note', entityId: id, metadata: { creditNoteNumber: note.creditNoteNumber } });
     });
   }

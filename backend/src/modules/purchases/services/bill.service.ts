@@ -22,6 +22,7 @@ import { BillRepository, type BillFilter, type BillFull } from '../repositories/
 import { checkPurchaseOrderLinks, refreshPurchaseOrderStatus } from './order-links.js';
 import { computePurchaseDocument } from './purchase-document.js';
 import type { BillCreateInput, BillUpdateInput } from '../validators/purchases.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('bills_vendor_number_key', 'This vendor already has a bill with this number (possible duplicate entry).', 'billNumber');
 
@@ -97,6 +98,7 @@ export class BillService {
       const bill = await this.locked({ ...ctx, db: tx }, id);
       if (bill.status !== 'draft') throw invalidTransition('Bill', bill.status, 'deleted (only drafts can be deleted; void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'bill', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'bill.deleted', entityType: 'bill', entityId: id, metadata: { billNumber: bill.billNumber } });
     });
   }

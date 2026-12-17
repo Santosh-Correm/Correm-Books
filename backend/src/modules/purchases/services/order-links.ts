@@ -57,6 +57,10 @@ export async function checkPurchaseOrderLinks(
 /** Closes an issued order once fully billed (approved bills); reopens one that closed that way when a bill is voided. */
 export async function refreshPurchaseOrderStatus(ctx: Pick<TxContext, 'db' | 'organisationId' | 'actor'>, purchaseOrderId: string): Promise<void> {
   const { db, organisationId } = ctx;
+  // Lock the order first: two documents of one order approved or voided at the same
+  // time must not both read "not fully billed" and leave the order open (or both close it).
+  // Locks are always taken document first, order second, so this cannot deadlock.
+  await db.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${purchaseOrderId}::uuid AND organisation_id = ${organisationId} FOR UPDATE`;
   const order = await db.purchaseOrder.findFirst({ where: { id: purchaseOrderId, organisationId }, select: { status: true, autoClosed: true } });
   if (!order) return;
   const full = fullyBilled(await purchaseOrderQuantities(db, organisationId, purchaseOrderId));

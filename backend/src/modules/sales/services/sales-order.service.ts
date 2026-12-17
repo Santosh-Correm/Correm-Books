@@ -9,7 +9,7 @@ import type { SalesOrderStatus } from '../../../generated/tenant/client.js';
 import { customerService } from '../../customers/index.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
-import { storedLineAsInput } from '../../shared/stored-lines.js';
+import { remainingOrderLineInput, storedLineAsInput } from '../../shared/stored-lines.js';
 import { SalesEvents } from '../events/sales.events.js';
 import type { InvoiceFull } from '../repositories/invoice.repository.js';
 import { SalesOrderRepository, type OrderFilter, type SalesOrderFull } from '../repositories/order.repository.js';
@@ -17,6 +17,7 @@ import type { SalesOrderCreateInput, SalesOrderUpdateInput } from '../validators
 import { invoiceService } from './invoice.service.js';
 import { releaseEstimate, salesOrderQuantities, type OrderLineQuantities } from './order-links.js';
 import { computeSalesDocument } from './sales-document.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('sales_orders_number_key', 'A sales order with this number already exists.', 'salesOrderNumber');
 
@@ -101,6 +102,7 @@ export class SalesOrderService {
       const so = await this.locked({ ...ctx, db: tx }, id);
       if (!(await this.repo.delete(tx, ctx.organisationId, id))) throw invalidTransition('Sales order', so.status, 'deleted (only drafts can be deleted; void it instead)');
       if (so.estimateId) await releaseEstimate(tx, ctx.organisationId, so.estimateId);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'sales_order', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'sales_order.deleted', entityType: 'sales_order', entityId: id, metadata: { salesOrderNumber: so.salesOrderNumber } });
     });
   }
@@ -128,13 +130,12 @@ export class SalesOrderService {
       const txc = { ...ctx, db: tx };
       const so = await this.locked(txc, id);
       if (so.status !== 'confirmed') throw businessRule('sales_order_not_open', `Sales order ${so.salesOrderNumber} is ${so.status}; only confirmed orders are invoiced.`);
-      const remaining = new Map((await salesOrderQuantities(tx, ctx.organisationId, id)).map((q) => [q.lineId, q.ordered.minus(q.committed)]));
-      const lines = so.lines
-        .filter((l) => (remaining.get(l.id)?.gt(0) ?? false))
-        .map((l) => {
-          const qty = remaining.get(l.id)?.toString() ?? '0';
-          return { ...storedLineAsInput(l, qty), salesOrderLineId: l.id };
-        });
+      const quantities = new Map((await salesOrderQuantities(tx, ctx.organisationId, id)).map((q) => [q.lineId, q]));
+      const lines = so.lines.flatMap((l) => {
+        const q = quantities.get(l.id);
+        const left = q ? q.ordered.minus(q.committed) : null;
+        return q && left?.gt(0) ? [{ ...remainingOrderLineInput(l, left, q.discountUsed), salesOrderLineId: l.id }] : [];
+      });
       if (lines.length === 0) throw businessRule('order_fully_invoiced', `Every line of sales order ${so.salesOrderNumber} is already on an invoice.`);
       return invoiceService.createIn(txc, {
         customerId: so.customerId,

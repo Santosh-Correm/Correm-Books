@@ -47,8 +47,10 @@ organisations 9001 and 9002. The route register marks which routes the tests cal
 - **Tenant isolation:** one database per organisation, organisation taken from the session only. Another
   organisation's id gives 404 (or 422 `*_unknown` when it is a reference inside a request body).
 - **Concurrency:** optimistic `version` on edits and row locks (`FOR UPDATE`) where balances or
-  quantities are consumed: invoices, bills, credit notes, order lines, number series. Advisory locks guard
-  "one per" rules.
+  quantities are consumed: invoices, bills, credit notes, order lines (checked and when the order's status
+  is re-evaluated), number series. Advisory locks guard "one per" rules and each record's attachments.
+- **Effects outside the database** (deleting attachment files) run only after the transaction commits
+  (`afterCommit`), never for a rolled-back change.
 - **Exactly-once effects:** `Idempotency-Key` on payments, refunds, transfers, categorisation and
   reimbursement. Outbox events are deduplicated per organisation by idempotency key.
 - **Communication:** modules call each other only through their `index.ts`. Accounting is extended by
@@ -63,6 +65,13 @@ organisations 9001 and 9002. The route register marks which routes the tests cal
 | Deleting an estimate still referenced by a void document | Generic foreign-key conflict | Clear rule `estimate_has_documents` |
 | `DROP DATABASE … WITH (FORCE)` in test resets | Intermittent "permission denied to terminate process" | Bounded retry on exactly that error (K-03) |
 | Input-tax and stock accounts selectable as payment or expense accounts | Wrong postings possible | Account usage rules (D-28) |
+| *Found by the independent review of 17 Dec 2026:* | | |
+| Order status re-evaluated without locking the order | Two invoices (or bills) of one order approved or voided at once could leave a fully billed order open | The order row is locked first (lock order: document, then order) |
+| Download used `stream.pipe` | A client that disconnected mid-download left the file handle open | `stream/promises` `pipeline`; headers set before streaming; connection cut if an error comes after the headers |
+| Attachment row whose file is missing on disk | 500 | 404 and a logged warning |
+| Deleting a draft document or unused customer/vendor/item | Its attachments' rows and files stayed behind, unreachable | Record-deletion hook removes them in the same transaction, files after commit (D-41) |
+| Attachment removal needed only `edit` | Staff could remove evidence from approved documents | Removal needs `delete` (D-40) |
+| Fixed discount prorated separately for each part of an order line | Parts could total a paisa more than the order's discount, and hand-entered discounts were ignored | The rest of the order carries what is left of the discount (D-42) |
 
 ## Highest-value remaining work
 

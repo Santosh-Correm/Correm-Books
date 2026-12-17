@@ -1,3 +1,4 @@
+import { pipeline } from 'node:stream/promises';
 import type { Request, Response } from 'express';
 import { badRequest, forbidden } from '../../../common/errors/app-error.js';
 import { contextOf } from '../../../common/http/context.js';
@@ -72,27 +73,28 @@ export class AttachmentController {
     const ctx = contextOf(req);
     const a = await this.attachments.get(ctx, id);
     this.assertRecordPermission(req, a.entityType, 'view');
-    const stream = await this.attachments.open(ctx, a);
-    await new Promise<void>((resolve, reject) => {
-      stream.once('error', reject);
-      stream.once('open', () => {
-        res.status(200);
-        res.setHeader('Content-Type', a.contentType);
-        res.setHeader('Content-Length', String(a.sizeBytes));
-        res.setHeader('Content-Disposition', contentDisposition(a.fileName));
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-        stream.pipe(res);
-        stream.once('end', resolve);
-      });
-    });
+    const { stream, size } = await this.attachments.open(ctx, a);
+    res.status(200);
+    res.setHeader('Content-Type', a.contentType);
+    res.setHeader('Content-Length', String(size));
+    res.setHeader('Content-Disposition', contentDisposition(a.fileName));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    try {
+      // pipeline closes the file when the client goes away mid-download.
+      await pipeline(stream, res);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE') return undefined; // client disconnected
+      if (!res.headersSent) throw err;
+      res.destroy(); // headers already sent: cut the connection rather than send a JSON error into a file body
+    }
     return undefined;
   }
 
   async remove(req: Request, id: string): Promise<EndpointResult> {
     const ctx = contextOf(req);
     const a = await this.attachments.get(ctx, id);
-    this.assertRecordPermission(req, a.entityType, 'edit');
+    this.assertRecordPermission(req, a.entityType, 'delete');
     await this.attachments.remove(ctx, id);
     return undefined;
   }

@@ -67,9 +67,9 @@ export function registerPurchaseOrderRoutes(api: ApiRouter, c: PurchaseOrderCont
     });
   }
   api.endpoint({
-    method: 'post', path: '/purchase-orders/:id/void', summary: 'Cancel an issued order without bills (drafts are deleted instead)', tags, auth: 'session',
+    method: 'post', path: '/purchase-orders/:id/void', summary: 'Void an issued order without bills (drafts are deleted instead)', tags, auth: 'session',
     params: IdParam, body: PurchaseOrderVoidBody, middleware: can('approve'),
-    success: { status: 200, description: 'Cancelled purchase order', schema: PurchaseOrderDto },
+    success: { status: 200, description: 'Voided purchase order', schema: PurchaseOrderDto },
     errors: [400, 401, 403, 404, 409, 422], handler: (req, { params, body }) => c.void(req, params.id, body),
   });
   api.endpoint({

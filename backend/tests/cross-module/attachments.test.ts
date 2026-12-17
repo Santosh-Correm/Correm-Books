@@ -2,10 +2,11 @@
  * Attachments (Module 16) across modules: files on bills, expenses and
  * journals. Type from the bytes (not the name), random file names in the
  * organisation's own folder, size and count limits, record-level permissions,
- * organisation isolation, and safe downloads. Test organisations 9001/9002 only.
+ * organisation isolation, safe downloads, and removal of a record's files when
+ * the record is deleted. Test organisations 9001/9002 only.
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Books, testGstin } from '../helpers/books.js';
@@ -21,6 +22,7 @@ let beta: Books;
 let orgId: number;
 let billId: string;
 let journalId: string;
+let vendorId: string;
 
 interface Attachment {
   id: string;
@@ -48,8 +50,8 @@ beforeAll(async () => {
   const { rows } = await rt.sql.query<{ id: string }>("SELECT id FROM organisations WHERE platform_org_id = '9001'");
   orgId = Number(rows[0]?.id);
   await admin.registerForGst('27');
-  const vendor = (await admin.ok<{ id: string }>(admin.post('/vendors', { displayName: 'Pune Supplies', gstTreatment: 'registered_business', gstin: testGstin('27', 'AABCS1234E') }), 201)).id;
-  billId = (await admin.ok<{ id: string }>(admin.post('/bills', { vendorId: vendor, billNumber: 'PS-9', lines: [{ description: 'Paper', quantity: '1', rate: '100' }] }), 201)).id;
+  vendorId = (await admin.ok<{ id: string }>(admin.post('/vendors', { displayName: 'Pune Supplies', gstTreatment: 'registered_business', gstin: testGstin('27', 'AABCS1234E') }), 201)).id;
+  billId = (await admin.ok<{ id: string }>(admin.post('/bills', { vendorId, billNumber: 'PS-9', lines: [{ description: 'Paper', quantity: '1', rate: '100' }] }), 201)).id;
   const cash = await admin.accountId('petty_cash');
   const equity = await admin.accountId('owners_equity');
   journalId = (
@@ -119,6 +121,45 @@ describe('upload and download', () => {
   });
 });
 
+describe('record lifecycle and storage faults', () => {
+  const storedNameOf = async (attachmentId: string) => {
+    const db = await rt.tenants.get(orgId);
+    return (await db.attachment.findFirstOrThrow({ where: { id: attachmentId } })).storedName;
+  };
+
+  it('deleting a draft bill or an unused customer removes their files, rows and stored bytes', async () => {
+    const draft = (await admin.ok<{ id: string }>(admin.post('/bills', { vendorId, billNumber: 'PS-10', lines: [{ description: 'Ink', quantity: '2', rate: '50' }] }), 201)).id;
+    const customer = (await admin.ok<{ id: string }>(admin.post('/customers', { displayName: 'Short-lived Customer', gstTreatment: 'consumer', placeOfSupply: '27' }), 201)).id;
+    const onBill = [
+      await admin.ok<Attachment>(upload(admin, 'bill', draft, 'quote.pdf', pdf('quote PS-10')), 201),
+      await admin.ok<Attachment>(upload(admin, 'bill', draft, 'note.txt', Buffer.from('deliver on Monday')), 201),
+    ];
+    const onCustomer = await admin.ok<Attachment>(upload(admin, 'customer', customer, 'kyc.pdf', pdf('kyc')), 201);
+    const stored = await Promise.all([...onBill, onCustomer].map((a) => storedNameOf(a.id)));
+    expect(await readdir(attachmentsDir())).toEqual(expect.arrayContaining(stored));
+
+    expect((await admin.delete(`/bills/${draft}`)).status).toBe(204);
+    expect((await admin.delete(`/customers/${customer}`)).status).toBe(204);
+    for (const a of [...onBill, onCustomer]) await admin.fails(admin.get(`/attachments/${a.id}`), 404, 'RESOURCE_NOT_FOUND');
+    const left = await readdir(attachmentsDir());
+    for (const name of stored) expect(left).not.toContain(name);
+
+    const db = await rt.tenants.get(orgId);
+    const removed = await db.outboxEvent.findMany({ where: { aggregateId: { in: [...onBill, onCustomer].map((a) => a.id) }, eventType: 'documents.attachment.removed' } });
+    expect(removed).toHaveLength(3);
+    const audit = await db.auditLog.findMany({ where: { action: 'attachment.removed', entityId: { in: [draft, customer] } } });
+    expect(audit.map((r) => (r.metadata as { reason?: string }).reason)).toEqual(['record_deleted', 'record_deleted', 'record_deleted']);
+    await admin.fails(upload(admin, 'bill', draft, 'late.pdf', pdf('late')), 404, 'RESOURCE_NOT_FOUND');
+  });
+
+  it('a file missing from storage is a 404, not a server error', async () => {
+    const a = await admin.ok<Attachment>(upload(admin, 'manual_journal', journalId, 'lost.pdf', pdf('will go missing')), 201);
+    await unlink(path.join(attachmentsDir(), await storedNameOf(a.id)));
+    await admin.fails(admin.get(`/attachments/${a.id}/download`), 404, 'RESOURCE_NOT_FOUND');
+    expect((await admin.delete(`/attachments/${a.id}`)).status).toBe(204); // removing it still works
+  });
+});
+
 describe('permissions and isolation', () => {
   it("needs the record's own permission as well as documents permission", async () => {
     await staff.ok(upload(staff, 'bill', billId, 'staff.pdf', pdf('staff copy')), 201);
@@ -127,6 +168,14 @@ describe('permissions and isolation', () => {
     await viewer.ok(viewer.get(`/attachments/${journalFile.id}`));
     await viewer.fails(upload(viewer, 'bill', billId, 'viewer.pdf', pdf('viewer')), 403, 'FORBIDDEN');
     await viewer.fails(viewer.delete(`/attachments/${journalFile.id}`), 403, 'FORBIDDEN');
+  });
+
+  it('lets only roles with delete permission remove a file, even one they uploaded', async () => {
+    const files = await admin.ok<Attachment[]>(admin.get(`/attachments?entityType=bill&entityId=${billId}`));
+    const staffFile = files.find((a) => a.fileName === 'staff.pdf');
+    expect(staffFile).toBeDefined();
+    await staff.fails(staff.delete(`/attachments/${staffFile?.id ?? ''}`), 403, 'FORBIDDEN');
+    expect((await admin.delete(`/attachments/${staffFile?.id ?? ''}`)).status).toBe(204);
   });
 
   it('hides files from other organisations', async () => {

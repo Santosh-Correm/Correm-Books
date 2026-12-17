@@ -41,11 +41,51 @@ export async function inTransaction<T>(db: TenantClient, work: (tx: TenantTx) =>
   const isolationLevel = TenantPrisma.TransactionIsolationLevel[options.isolationLevel ?? 'ReadCommitted'];
   const retries = options.retries ?? 0;
   for (let attempt = 0; ; attempt++) {
+    const queue: AfterCommit[] = [];
+    let result: T;
     try {
-      return await db.$transaction(work, { isolationLevel, timeout: options.timeoutMs ?? defaults.timeoutMs, maxWait: defaults.maxWaitMs });
+      result = await db.$transaction(
+        (tx) => {
+          afterCommitQueues.set(tx, queue);
+          return work(tx);
+        },
+        { isolationLevel, timeout: options.timeoutMs ?? defaults.timeoutMs, maxWait: defaults.maxWaitMs },
+      );
     } catch (err) {
       if (attempt >= retries || !isRetryableTransactionError(err)) throw err;
       await sleep(20 * 2 ** attempt + Math.floor(Math.random() * 25));
+      continue;
     }
+    for (const task of queue) {
+      try {
+        await task();
+      } catch (err) {
+        afterCommitErrorHandler(err);
+      }
+    }
+    return result;
   }
+}
+
+// ---- after-commit work ----------------------------------------------------------------
+
+type AfterCommit = () => Promise<void>;
+const afterCommitQueues = new WeakMap<object, AfterCommit[]>();
+let afterCommitErrorHandler: (err: unknown) => void = () => undefined;
+
+/** Where failures of after-commit work are reported (set at start-up; they never fail the request). */
+export function onAfterCommitError(handler: (err: unknown) => void): void {
+  afterCommitErrorHandler = handler;
+}
+
+/**
+ * Runs `task` once the transaction `tx` has committed, and never if it rolls
+ * back — for effects outside the database that must follow a committed change
+ * (deleting files whose rows were deleted). Must be called inside a
+ * transaction opened by inTransaction.
+ */
+export function afterCommit(tx: TenantTx | TenantClient, task: AfterCommit): void {
+  const queue = afterCommitQueues.get(tx);
+  if (!queue) throw new Error('afterCommit() needs a transaction opened by inTransaction()');
+  queue.push(task);
 }

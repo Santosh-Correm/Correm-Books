@@ -12,6 +12,7 @@ import { auditService, diffFields } from '../../security/index.js';
 import { ItemEvents } from '../events/item.events.js';
 import { ItemRepository, type ItemFilter } from '../repositories/item.repository.js';
 import type { ItemCreateInput, ItemUpdateInput } from '../validators/item.schema.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 
 registerUniqueConstraint('items_name_key', 'An item with this name already exists.', 'name');
 registerUniqueConstraint('items_sku_key', 'An item with this SKU already exists.', 'sku');
@@ -91,6 +92,7 @@ export class ItemService {
       const item = await this.get({ ...ctx, db: tx }, id);
       if (await this.repo.isUsed(tx, ctx.organisationId, id)) throw conflict('This item is used on documents; deactivate it instead.');
       await this.repo.delete(tx, ctx.organisationId, id);
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'item', id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'item.deleted', entityType: 'item', entityId: id, metadata: { name: item.name } });
     });
   }
