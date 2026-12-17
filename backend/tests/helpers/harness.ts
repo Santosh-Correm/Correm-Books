@@ -39,7 +39,7 @@ export async function startTestRuntime(env: Record<string, string> = {}, opts: {
   assertTestDatabase(config.db.controlUrl, config.db.tenantPrefix);
   const platform = new FixturePlatformAccessProvider();
   const runtime = await createRuntime(config, {
-    logger: pino({ level: 'silent' }),
+    logger: pino({ level: process.env['TEST_LOG_LEVEL'] ?? 'silent' }),
     platformAccess: platform,
     nudgeOutbox: opts.nudgeOutbox ?? false,
   });
