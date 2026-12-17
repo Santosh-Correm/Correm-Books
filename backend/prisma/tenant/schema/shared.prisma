@@ -1,0 +1,53 @@
+// Enums shared by several modules.
+
+enum RecordStatus {
+  active
+  inactive
+
+  @@map("record_status")
+}
+
+/// GST treatment of a customer or vendor (decides tax and GST return reporting).
+enum GstTreatment {
+  registered_business
+  registered_composition
+  unregistered_business
+  consumer
+  overseas
+  special_economic_zone
+  deemed_export
+
+  @@map("gst_treatment")
+}
+
+enum AddressKind {
+  billing
+  shipping
+
+  @@map("address_kind")
+}
+
+enum SupplyType {
+  intra_state
+  inter_state
+
+  @@map("supply_type")
+}
+
+enum PaymentMode {
+  cash
+  bank_transfer
+  cheque
+  upi
+  card
+  other
+
+  @@map("payment_mode")
+}
+
+enum DiscountType {
+  percent
+  amount
+
+  @@map("discount_type")
+}

@@ -1,0 +1,46 @@
+// Module 7 — Items and inventory (owned by modules/inventory).
+
+enum ItemType {
+  goods
+  service
+
+  @@map("item_type")
+}
+
+model Item {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  organisationId    Int          @map("organisation_id")
+  itemType          ItemType     @map("item_type")
+  name              String
+  nameKey           String       @map("name_key")
+  sku               String?
+  unit              String?
+  /// HSN code (goods) or SAC code (services).
+  hsnSac            String?      @map("hsn_sac")
+  description       String?
+  sellable          Boolean      @default(true)
+  sellingPrice      Decimal?     @map("selling_price") @db.Decimal(20, 4)
+  salesAccountId    String?      @map("sales_account_id") @db.Uuid
+  purchasable       Boolean      @default(true)
+  purchasePrice     Decimal?     @map("purchase_price") @db.Decimal(20, 4)
+  purchaseAccountId String?      @map("purchase_account_id") @db.Uuid
+  taxRateId         String?      @map("tax_rate_id") @db.Uuid
+  trackInventory    Boolean      @default(false) @map("track_inventory")
+  reorderLevel      Decimal?     @map("reorder_level") @db.Decimal(18, 6)
+  status            RecordStatus @default(active)
+  version           Int          @default(1)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation    OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  salesAccount    Account?      @relation("ItemSalesAccount", fields: [salesAccountId], references: [id], onDelete: Restrict)
+  purchaseAccount Account?      @relation("ItemPurchaseAccount", fields: [purchaseAccountId], references: [id], onDelete: Restrict)
+  taxRate         TaxRate?      @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  invoiceLines    InvoiceLine[]
+  billLines       BillLine[]
+
+  @@unique([organisationId, nameKey], map: "items_name_key")
+  @@unique([organisationId, sku], map: "items_sku_key")
+  @@index([organisationId, status], map: "items_status_idx")
+  @@map("items")
+}

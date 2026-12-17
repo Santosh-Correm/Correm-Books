@@ -1,0 +1,33 @@
+// Module 8 — GST and tax (owned by modules/gst).
+
+enum TaxKind {
+  /// GST at rate_percent: CGST + SGST (half each) within a state, IGST across states.
+  gst
+  exempt
+  nil_rated
+  non_gst
+  zero_rated
+
+  @@map("tax_kind")
+}
+
+model TaxRate {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  name           String
+  nameKey        String   @map("name_key")
+  kind           TaxKind
+  /// Total GST rate in percent (0 for every kind other than gst).
+  ratePercent    Decimal  @map("rate_percent") @db.Decimal(7, 4)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  items        Item[]
+  invoiceLines InvoiceLine[]
+  billLines    BillLine[]
+
+  @@unique([organisationId, nameKey], map: "tax_rates_name_key")
+  @@map("tax_rates")
+}

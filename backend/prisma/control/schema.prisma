@@ -1,0 +1,198 @@
+// CONTROL database: which organisations exist and where their data lives,
+// who the platform users are, server-side sessions, replay protection for SSO
+// and signed requests, security events and deletion records.
+// It never stores business data: that lives in one database per organisation
+// (prisma/tenant/schema.prisma).
+//
+// CHECK constraints and triggers are added by hand in the migration SQL
+// (Prisma does not model them and leaves them untouched).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../../src/generated/control"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganisationStatus {
+  provisioning
+  active
+  deleting
+  deleted
+
+  @@map("organisation_status")
+}
+
+enum SeatStatus {
+  active
+  none
+
+  @@map("seat_status")
+}
+
+enum AuthMethod {
+  sso
+  dev
+
+  @@map("auth_method")
+}
+
+enum EventSeverity {
+  info
+  warning
+  critical
+
+  @@map("event_severity")
+}
+
+/// One row per platform organisation that has used the app. Never hard-deleted:
+/// after deletion the row keeps status `deleted` so the API can answer 410.
+model Organisation {
+  id            Int                @id @default(autoincrement())
+  platformOrgId String             @unique @map("platform_org_id")
+  name          String
+  status        OrganisationStatus
+  /// Name of the organisation's own database; null once deleted.
+  dbName        String?            @unique @map("db_name")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  provisionedAt DateTime?          @map("provisioned_at") @db.Timestamptz(6)
+  deletedAt     DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  memberships Membership[]
+  sessions    Session[]
+
+  @@map("organisations")
+}
+
+/// Platform user identity (the suite owns identity; this is a local map).
+model User {
+  id             Int       @id @default(autoincrement())
+  platformUserId String    @unique @map("platform_user_id")
+  email          String
+  displayName    String    @map("display_name")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lastLoginAt    DateTime? @map("last_login_at") @db.Timestamptz(6)
+
+  memberships Membership[]
+  sessions    Session[]
+
+  @@map("users")
+}
+
+/// Last known membership, suite role and seat of a user in an organisation,
+/// re-checked with the platform every SEAT_RECHECK_SECONDS.
+model Membership {
+  id             Int        @id @default(autoincrement())
+  userId         Int        @map("user_id")
+  organisationId Int        @map("organisation_id")
+  suiteRole      String     @map("suite_role")
+  seatStatus     SeatStatus @map("seat_status")
+  checkedAt      DateTime   @map("checked_at") @db.Timestamptz(6)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organisationId], map: "memberships_user_org_key")
+  @@index([organisationId], map: "memberships_org_idx")
+  @@map("memberships")
+}
+
+/// Server-side session. Only the SHA-256 of the cookie token is stored.
+model Session {
+  id                String     @id @default(uuid()) @db.Uuid
+  tokenHash         String     @unique @map("token_hash")
+  userId            Int        @map("user_id")
+  organisationId    Int        @map("organisation_id")
+  authMethod        AuthMethod @map("auth_method")
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt        DateTime   @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  idleExpiresAt     DateTime   @map("idle_expires_at") @db.Timestamptz(6)
+  absoluteExpiresAt DateTime   @map("absolute_expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime?  @map("revoked_at") @db.Timestamptz(6)
+  revokeReason      String?    @map("revoke_reason")
+  ip                String?
+  userAgent         String?    @map("user_agent")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "sessions_user_idx")
+  @@index([organisationId], map: "sessions_org_idx")
+  @@index([absoluteExpiresAt], map: "sessions_expiry_idx")
+  @@map("sessions")
+}
+
+/// SSO login state, bound to the browser by cookie and consumed exactly once.
+model SsoState {
+  stateHash  String    @id @map("state_hash")
+  nonce      String
+  returnTo   String    @map("return_to")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "sso_states_expiry_idx")
+  @@map("sso_states")
+}
+
+/// SSO assertion ids (jti) already used: an assertion works once.
+model UsedAssertion {
+  jti       String   @id
+  issuer    String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "used_assertions_expiry_idx")
+  @@map("used_assertions")
+}
+
+/// Nonces of signed platform requests already accepted: a request works once.
+model SignedRequestNonce {
+  nonce     String   @id
+  appId     String   @map("app_id")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@index([expiresAt], map: "signed_request_nonces_expiry_idx")
+  @@map("signed_request_nonces")
+}
+
+/// Security history: sign-ins, denied access, rejected requests, deletions.
+model SecurityEvent {
+  id             BigInt        @id @default(autoincrement())
+  occurredAt     DateTime      @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  eventType      String        @map("event_type")
+  severity       EventSeverity
+  organisationId Int?          @map("organisation_id")
+  userId         Int?          @map("user_id")
+  ip             String?
+  requestId      String?       @map("request_id")
+  details        Json?
+
+  @@index([occurredAt], map: "security_events_occurred_idx")
+  @@index([organisationId], map: "security_events_org_idx")
+  @@index([eventType, occurredAt], map: "security_events_type_idx")
+  @@map("security_events")
+}
+
+/// Record of each organisation deletion (row counts only, never the data).
+model OrganisationDeletion {
+  id             Int       @id @default(autoincrement())
+  organisationId Int       @map("organisation_id")
+  platformOrgId  String    @map("platform_org_id")
+  requestedBy    String    @map("requested_by")
+  requestedAt    DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  summary        Json?
+
+  @@index([organisationId], map: "organisation_deletions_org_idx")
+  @@map("organisation_deletions")
+}

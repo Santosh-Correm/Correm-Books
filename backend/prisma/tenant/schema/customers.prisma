@@ -1,0 +1,96 @@
+// Module 1 — Customers (owned by modules/customers).
+
+enum CustomerType {
+  business
+  individual
+
+  @@map("customer_type")
+}
+
+model Customer {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  organisationId     Int          @map("organisation_id")
+  customerType       CustomerType @map("customer_type")
+  displayName        String       @map("display_name")
+  nameKey            String       @map("name_key")
+  salutation         String?
+  firstName          String?      @map("first_name")
+  lastName           String?      @map("last_name")
+  companyName        String?      @map("company_name")
+  email              String?
+  phone              String?
+  mobile             String?
+  website            String?
+  gstTreatment       GstTreatment @map("gst_treatment")
+  gstin              String?
+  pan                String?
+  placeOfSupply      String?      @map("place_of_supply") @db.Char(2)
+  /// Days until payment is due; null = organisation default.
+  paymentTermDays    Int?         @map("payment_term_days")
+  creditLimit        Decimal?     @map("credit_limit") @db.Decimal(20, 4)
+  /// Receivable carried over from before CORREM BOOKS (posted to the ledger).
+  openingBalance     Decimal      @default(0) @map("opening_balance") @db.Decimal(20, 4)
+  openingBalanceDate DateTime?    @map("opening_balance_date") @db.Date
+  currency           String       @default("INR") @db.Char(3)
+  notes              String?
+  status             RecordStatus @default(active)
+  version            Int          @default(1)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   OrgIdentity             @relation(fields: [organisationId], references: [organisationId])
+  addresses      CustomerAddress[]
+  contactPersons CustomerContactPerson[]
+  journalLines   JournalLine[]
+  invoices       Invoice[]
+  payments       CustomerPayment[]
+
+  @@unique([organisationId, nameKey], map: "customers_name_key")
+  @@index([organisationId, status], map: "customers_status_idx")
+  @@index([organisationId, gstin], map: "customers_gstin_idx")
+  @@index([organisationId, email], map: "customers_email_idx")
+  @@map("customers")
+}
+
+model CustomerAddress {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organisationId Int         @map("organisation_id")
+  customerId     String      @map("customer_id") @db.Uuid
+  kind           AddressKind
+  attention      String?
+  line1          String
+  line2          String?
+  city           String?
+  stateCode      String?     @map("state_code") @db.Char(2)
+  postalCode     String?     @map("postal_code")
+  country        String      @default("IN") @db.Char(2)
+  phone          String?
+  isDefault      Boolean     @default(false) @map("is_default")
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId], map: "customer_addresses_customer_idx")
+  @@map("customer_addresses")
+}
+
+model CustomerContactPerson {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organisationId Int     @map("organisation_id")
+  customerId     String  @map("customer_id") @db.Uuid
+  salutation     String?
+  firstName      String  @map("first_name")
+  lastName       String? @map("last_name")
+  email          String?
+  phone          String?
+  mobile         String?
+  designation    String?
+  department     String?
+  isPrimary      Boolean @default(false) @map("is_primary")
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId], map: "customer_contact_persons_customer_idx")
+  @@map("customer_contact_persons")
+}

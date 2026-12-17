@@ -1,0 +1,63 @@
+{
+  "name": "correm-books-backend",
+  "version": "0.1.0",
+  "description": "CORREM BOOKS gateway and backend services (Correm Suite app)",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/server.ts",
+    "dev:worker": "tsx watch --clear-screen=false src/worker.ts",
+    "db:generate": "prisma generate --config prisma/control/prisma.config.ts && prisma generate --config prisma/tenant/prisma.config.ts",
+    "postinstall": "npm run db:generate",
+    "build": "npm run db:generate && tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:watch": "vitest",
+    "migrate": "tsx src/database/migrations/cli.ts",
+    "migrate:dist": "node dist/database/migrations/cli.js",
+    "openapi:generate": "tsx src/openapi/generate.ts",
+    "check": "npm run db:generate && npm run typecheck && npm run lint && npm run migrate -- verify && npm run test && npm run build"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^9.3.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "6.7.15",
+    "decimal.js": "^10.6.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "ioredis": "6.2.0",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "prisma": "7.10.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^10.17.0",
+    "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}

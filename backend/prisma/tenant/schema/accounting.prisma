@@ -1,0 +1,151 @@
+// Module 5 — Accounting and general ledger (owned by modules/accounting).
+// Journal entries and lines are written ONLY by the posting service and are
+// append-only (triggers refuse UPDATE, DELETE and TRUNCATE). Corrections are
+// reversal entries. A deferred constraint trigger refuses, at commit, any
+// entry whose debits and credits differ.
+
+enum AccountType {
+  asset
+  liability
+  equity
+  income
+  expense
+
+  @@map("account_type")
+}
+
+enum AccountSubtype {
+  cash
+  bank
+  accounts_receivable
+  other_current_asset
+  stock
+  fixed_asset
+  other_asset
+  accounts_payable
+  other_current_liability
+  credit_card
+  long_term_liability
+  other_liability
+  equity
+  income
+  other_income
+  cost_of_goods_sold
+  expense
+  other_expense
+
+  @@map("account_subtype")
+}
+
+enum TaxComponent {
+  cgst
+  sgst
+  igst
+  cess
+
+  @@map("tax_component")
+}
+
+model Account {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId Int            @map("organisation_id")
+  code           String?
+  name           String
+  /// lower(trim(name)): account names are unique regardless of case.
+  nameKey        String         @map("name_key")
+  type           AccountType
+  subtype        AccountSubtype
+  parentId       String?        @map("parent_id") @db.Uuid
+  description    String?
+  /// Stable key of an account the system posts to (e.g. accounts_receivable).
+  systemKey      String?        @map("system_key")
+  isActive       Boolean        @default(true) @map("is_active")
+  currency       String         @default("INR") @db.Char(3)
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  parent       Account?    @relation("AccountTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Account[]   @relation("AccountTree")
+
+  journalLines           JournalLine[]
+  itemsSales             Item[]            @relation("ItemSalesAccount")
+  itemsPurchase          Item[]            @relation("ItemPurchaseAccount")
+  invoiceLines           InvoiceLine[]
+  customerPaymentDeposit CustomerPayment[]
+  billLines              BillLine[]
+  vendorPaymentsPaidFrom VendorPayment[]
+
+  @@unique([organisationId, nameKey], map: "accounts_name_key")
+  @@unique([organisationId, code], map: "accounts_code_key")
+  @@unique([organisationId, systemKey], map: "accounts_system_key")
+  @@index([organisationId, type], map: "accounts_type_idx")
+  @@map("accounts")
+}
+
+model JournalEntry {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organisationId Int       @map("organisation_id")
+  /// Sequential number of the entry in this organisation's books.
+  entryNumber    BigInt    @unique @default(autoincrement()) @map("entry_number")
+  entryDate      DateTime  @map("entry_date") @db.Date
+  /// Module and document that caused the posting (e.g. sales / invoice / <id>).
+  sourceModule   String    @map("source_module")
+  sourceType     String    @map("source_type")
+  sourceId       String?   @map("source_id")
+  sourceNumber   String?   @map("source_number")
+  /// The same business fact is never posted twice.
+  idempotencyKey String    @map("idempotency_key")
+  /// Fingerprint of the posting request, to tell a replay from a conflicting reuse of the key.
+  requestHash    String    @map("request_hash")
+  description    String?
+  reference      String?
+  reversalOfId   String?   @unique @map("reversal_of_id") @db.Uuid
+  totalAmount    Decimal   @map("total_amount") @db.Decimal(20, 4)
+  postedAt       DateTime  @default(now()) @map("posted_at") @db.Timestamptz(6)
+  postedByType   ActorType @map("posted_by_type")
+  postedByUserId String?   @map("posted_by_user_id")
+  postedByName   String?   @map("posted_by_name")
+  correlationId  String?   @map("correlation_id")
+
+  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  reversalOf   JournalEntry? @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy   JournalEntry? @relation("Reversal")
+  lines        JournalLine[]
+
+  @@unique([organisationId, idempotencyKey], map: "journal_entries_idempotency_key")
+  @@index([organisationId, entryDate], map: "journal_entries_date_idx")
+  @@index([organisationId, sourceType, sourceId], map: "journal_entries_source_idx")
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId Int           @map("organisation_id")
+  journalEntryId String        @map("journal_entry_id") @db.Uuid
+  lineNumber     Int           @map("line_number")
+  /// Same as the entry's date (checked by trigger); kept here for ledger queries.
+  entryDate      DateTime      @map("entry_date") @db.Date
+  accountId      String        @map("account_id") @db.Uuid
+  debit          Decimal       @default(0) @db.Decimal(20, 4)
+  credit         Decimal       @default(0) @db.Decimal(20, 4)
+  description    String?
+  /// Sub-ledger: receivable lines carry the customer, payable lines the vendor.
+  customerId     String?       @map("customer_id") @db.Uuid
+  vendorId       String?       @map("vendor_id") @db.Uuid
+  /// GST component of a tax line (tax ledger and GST reports).
+  taxComponent   TaxComponent? @map("tax_component")
+
+  organisation OrgIdentity  @relation(fields: [organisationId], references: [organisationId])
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  vendor       Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@unique([journalEntryId, lineNumber], map: "journal_lines_entry_line_key")
+  @@index([organisationId, accountId, entryDate], map: "journal_lines_account_date_idx")
+  @@index([customerId, entryDate], map: "journal_lines_customer_idx")
+  @@index([vendorId, entryDate], map: "journal_lines_vendor_idx")
+  @@map("journal_lines")
+}

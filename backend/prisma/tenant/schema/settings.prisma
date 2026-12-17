@@ -1,0 +1,97 @@
+// Module 16 — Settings and financial preferences (owned by modules/settings).
+// Organisation identity, membership, seats and subscriptions are owned by
+// Correm Suite; these are this app's own business preferences.
+
+/// Business profile and preferences of the organisation (exactly one row).
+model OrgSettings {
+  organisationId       Int       @id @map("organisation_id")
+  legalName            String    @map("legal_name")
+  tradeName            String?   @map("trade_name")
+  /// GST registration. When registered, gstin and stateCode are required.
+  gstRegistered        Boolean   @default(false) @map("gst_registered")
+  compositionScheme    Boolean   @default(false) @map("composition_scheme")
+  gstin                String?
+  pan                  String?
+  /// GST state code of the principal place of business (supplier state).
+  stateCode            String?   @map("state_code") @db.Char(2)
+  addressLine1         String?   @map("address_line1")
+  addressLine2         String?   @map("address_line2")
+  city                 String?
+  postalCode           String?   @map("postal_code")
+  country              String    @default("IN") @db.Char(2)
+  email                String?
+  phone                String?
+  website              String?
+  baseCurrency         String    @default("INR") @map("base_currency") @db.Char(3)
+  /// Month the financial year starts (4 = April for Indian businesses).
+  fiscalYearStartMonth Int       @default(4) @map("fiscal_year_start_month")
+  dateFormat           String    @default("DD/MM/YYYY") @map("date_format")
+  numberLocale         String    @default("en-IN") @map("number_locale")
+  timezone             String    @default("Asia/Kolkata")
+  /// Default for new sales and purchase documents.
+  pricesIncludeTax     Boolean   @default(false) @map("prices_include_tax")
+  roundOffTotals       Boolean   @default(false) @map("round_off_totals")
+  inventoryEnabled     Boolean   @default(true) @map("inventory_enabled")
+  defaultPaymentTermId String?   @map("default_payment_term_id") @db.Uuid
+  invoiceNotes         String?   @map("invoice_notes")
+  invoiceTerms         String?   @map("invoice_terms")
+  /// Books are closed up to and including this date: no posting may be dated
+  /// on or before it (enforced by trigger on journal_entries).
+  lockDate             DateTime? @map("lock_date") @db.Date
+  version              Int       @default(1)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation       OrgIdentity  @relation(fields: [organisationId], references: [organisationId])
+  defaultPaymentTerm PaymentTerm? @relation(fields: [defaultPaymentTermId], references: [id], onDelete: SetNull)
+
+  @@map("org_settings")
+}
+
+/// Document numbering: one counter per document type, incremented under a row
+/// lock inside the document's own transaction, so numbers are unique and
+/// gap-free among committed documents.
+model NumberSeries {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  documentType   String   @map("document_type")
+  prefix         String
+  nextNumber     Int      @default(1) @map("next_number")
+  padding        Int      @default(5)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+
+  @@unique([organisationId, documentType], map: "number_series_type_key")
+  @@map("number_series")
+}
+
+model PaymentTerm {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  name           String
+  nameKey        String   @map("name_key")
+  days           Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  defaultFor   OrgSettings[]
+
+  @@unique([organisationId, nameKey], map: "payment_terms_name_key")
+  @@map("payment_terms")
+}
+
+/// Per-user preferences inside this organisation (user = Correm Suite user id
+/// as known to the control database; no cross-database foreign key).
+model UserPreference {
+  organisationId Int      @map("organisation_id")
+  userId         Int      @map("user_id")
+  theme          String   @default("system")
+  preferences    Json     @default("{}")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+
+  @@id([organisationId, userId], map: "user_preferences_pkey")
+  @@map("user_preferences")
+}

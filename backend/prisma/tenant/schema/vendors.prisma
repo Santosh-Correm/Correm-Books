@@ -1,0 +1,109 @@
+// Module 2 — Vendors (owned by modules/vendors).
+
+model Vendor {
+  id                 String       @id @default(uuid(7)) @db.Uuid
+  organisationId     Int          @map("organisation_id")
+  displayName        String       @map("display_name")
+  nameKey            String       @map("name_key")
+  salutation         String?
+  firstName          String?      @map("first_name")
+  lastName           String?      @map("last_name")
+  companyName        String?      @map("company_name")
+  email              String?
+  phone              String?
+  mobile             String?
+  website            String?
+  gstTreatment       GstTreatment @map("gst_treatment")
+  gstin              String?
+  pan                String?
+  /// Vendor's state (source of supply) for GST.
+  sourceOfSupply     String?      @map("source_of_supply") @db.Char(2)
+  paymentTermDays    Int?         @map("payment_term_days")
+  /// Payable carried over from before CORREM BOOKS (posted to the ledger).
+  openingBalance     Decimal      @default(0) @map("opening_balance") @db.Decimal(20, 4)
+  openingBalanceDate DateTime?    @map("opening_balance_date") @db.Date
+  currency           String       @default("INR") @db.Char(3)
+  notes              String?
+  status             RecordStatus @default(active)
+  version            Int          @default(1)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
+  addresses      VendorAddress[]
+  contactPersons VendorContactPerson[]
+  bankAccounts   VendorBankAccount[]
+  journalLines   JournalLine[]
+  bills          Bill[]
+  payments       VendorPayment[]
+
+  @@unique([organisationId, nameKey], map: "vendors_name_key")
+  @@index([organisationId, status], map: "vendors_status_idx")
+  @@index([organisationId, gstin], map: "vendors_gstin_idx")
+  @@index([organisationId, email], map: "vendors_email_idx")
+  @@map("vendors")
+}
+
+model VendorAddress {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organisationId Int         @map("organisation_id")
+  vendorId       String      @map("vendor_id") @db.Uuid
+  kind           AddressKind
+  attention      String?
+  line1          String
+  line2          String?
+  city           String?
+  stateCode      String?     @map("state_code") @db.Char(2)
+  postalCode     String?     @map("postal_code")
+  country        String      @default("IN") @db.Char(2)
+  phone          String?
+  isDefault      Boolean     @default(false) @map("is_default")
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  vendor       Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId], map: "vendor_addresses_vendor_idx")
+  @@map("vendor_addresses")
+}
+
+model VendorContactPerson {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organisationId Int     @map("organisation_id")
+  vendorId       String  @map("vendor_id") @db.Uuid
+  salutation     String?
+  firstName      String  @map("first_name")
+  lastName       String? @map("last_name")
+  email          String?
+  phone          String?
+  mobile         String?
+  designation    String?
+  department     String?
+  isPrimary      Boolean @default(false) @map("is_primary")
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  vendor       Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId], map: "vendor_contact_persons_vendor_idx")
+  @@map("vendor_contact_persons")
+}
+
+/// Vendor bank account for payments. The account number is stored encrypted
+/// (AES-256-GCM); only its last four digits are kept in clear for display.
+model VendorBankAccount {
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  organisationId         Int      @map("organisation_id")
+  vendorId               String   @map("vendor_id") @db.Uuid
+  accountHolderName      String   @map("account_holder_name")
+  bankName               String   @map("bank_name")
+  ifsc                   String
+  accountNumberEncrypted String   @map("account_number_encrypted")
+  accountNumberLast4     String   @map("account_number_last4")
+  isPrimary              Boolean  @default(false) @map("is_primary")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  vendor       Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId], map: "vendor_bank_accounts_vendor_idx")
+  @@map("vendor_bank_accounts")
+}

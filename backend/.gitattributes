@@ -1,0 +1,4 @@
+# Migration SQL must keep LF line endings: Prisma checksums the exact bytes.
+*.sql text eol=lf
+*.prisma text eol=lf
+migration_lock.toml text eol=lf
