@@ -1,5 +1,5 @@
 import { businessRule } from '../../common/errors/app-error.js';
-import type { Decimal} from '../../common/money/money.js';
+import type { Decimal } from '../../common/money/money.js';
 import { ZERO, dec, toAmountString } from '../../common/money/money.js';
 
 /**

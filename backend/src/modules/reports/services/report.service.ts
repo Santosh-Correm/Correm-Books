@@ -1,6 +1,6 @@
 import { badRequest } from '../../../common/errors/app-error.js';
 import type { ServiceContext } from '../../../common/http/context.js';
-import type { Decimal} from '../../../common/money/money.js';
+import type { Decimal } from '../../../common/money/money.js';
 import { ZERO, dec, toAmountString } from '../../../common/money/money.js';
 import { daysBetween, fromDbDate, money, toDbDate, todayIst } from '../../../common/utils/db-values.js';
 import type { AccountSubtype } from '../../../generated/tenant/client.js';

@@ -129,6 +129,11 @@ export class TestClient {
     return this.capture(await (body === undefined ? t : t.send(body as object)));
   }
 
+  async put(path: string, body?: unknown, opts: { headers?: Headers; csrf?: boolean } = {}): Promise<request.Response> {
+    const t = this.prepare(request(this.app).put(path), opts.headers ?? {}, opts.csrf ?? true);
+    return this.capture(await (body === undefined ? t : t.send(body as object)));
+  }
+
   async delete(path: string, opts: { headers?: Headers; csrf?: boolean } = {}): Promise<request.Response> {
     return this.capture(await this.prepare(request(this.app).delete(path), opts.headers ?? {}, opts.csrf ?? true));
   }

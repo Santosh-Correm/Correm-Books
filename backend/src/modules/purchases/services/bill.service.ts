@@ -1,7 +1,7 @@
 import { businessRule, conflict, invalidTransition, notFound } from '../../../common/errors/app-error.js';
 import { registerUniqueConstraint } from '../../../common/errors/database-errors.js';
 import { assertVersionedUpdate, type ServiceContext, type TxContext } from '../../../common/http/context.js';
-import type { Decimal} from '../../../common/money/money.js';
+import type { Decimal } from '../../../common/money/money.js';
 import { ZERO, dec, toAmountString } from '../../../common/money/money.js';
 import { offsetOf, type PageQuery } from '../../../common/pagination/pagination.js';
 import { addDays, fromDbDate, money, toDbDate, todayIst } from '../../../common/utils/db-values.js';
