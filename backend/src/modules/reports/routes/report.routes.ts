@@ -2,7 +2,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { ApiRouter } from '../../../common/http/endpoint.js';
 import { PageMetaSchema } from '../../../common/pagination/pagination.js';
 import { z } from '../../../openapi/zod.js';
-import { requirePermission } from '../../../platform/permissions/access.middleware.js';
+import { PERMISSION, requirePermission, type PermissionTagged } from '../../../platform/permissions/access.middleware.js';
 import type { SecurityEventService } from '../../../platform/security-events/security-events.service.js';
 import type { ReportController } from '../controllers/report.controller.js';
 import { AgeingQuery, AsOfQuery, GeneralLedgerQuery, PeriodQuery } from '../validators/report.schema.js';
@@ -65,7 +65,9 @@ const GstSummaryDto = z
 function viewOrExport(events: SecurityEventService, resource: 'reports' | 'gst'): RequestHandler[] {
   const view = requirePermission(events, resource, 'view');
   const exportCsv = requirePermission(events, resource, 'export');
-  return [(req: Request, res: Response, next: NextFunction) => (req.query['format'] === 'csv' ? exportCsv : view)(req, res, next)];
+  const handler: PermissionTagged = (req: Request, res: Response, next: NextFunction) => (req.query['format'] === 'csv' ? exportCsv : view)(req, res, next);
+  handler[PERMISSION] = `${resource}:view (format=csv: ${resource}:export)`;
+  return [handler];
 }
 
 /** Module 9 routes (mounted under /api/v1). */

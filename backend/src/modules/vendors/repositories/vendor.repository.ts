@@ -108,12 +108,10 @@ export class VendorRepository {
 
   /** Whether any ledger line or document refers to the vendor (then it can only be deactivated). */
   async hasActivity(db: TenantDb, organisationId: number, id: string): Promise<boolean> {
-    const [line, bill, payment] = await Promise.all([
-      db.journalLine.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } }),
-      db.bill.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } }),
-      db.vendorPayment.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } }),
-    ]);
-    return line !== null || bill !== null || payment !== null;
+    // Sequential on purpose: inside a transaction all queries share one connection.
+    if (await db.journalLine.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    if (await db.bill.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    return (await db.vendorPayment.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) !== null;
   }
 
   all(db: TenantDb, organisationId: number): Promise<VendorFull[]> {

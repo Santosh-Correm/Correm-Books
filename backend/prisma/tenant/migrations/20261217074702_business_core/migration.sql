@@ -1016,7 +1016,13 @@ DECLARE
   credits numeric;
   line_count integer;
 BEGIN
-  entry_id := CASE TG_TABLE_NAME WHEN 'journal_entries' THEN NEW.id ELSE NEW.journal_entry_id END;
+  -- Separate IF branches: PL/pgSQL resolves NEW's fields only in the branch
+  -- that runs (a CASE expression would resolve both against one row type).
+  IF TG_TABLE_NAME = 'journal_entries' THEN
+    entry_id := NEW.id;
+  ELSE
+    entry_id := NEW.journal_entry_id;
+  END IF;
   SELECT total_amount INTO total FROM journal_entries WHERE id = entry_id;
   SELECT coalesce(sum(debit), 0), coalesce(sum(credit), 0), count(*)
     INTO debits, credits, line_count

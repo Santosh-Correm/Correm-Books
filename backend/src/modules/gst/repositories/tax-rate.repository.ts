@@ -27,10 +27,8 @@ export class TaxRateRepository {
   }
 
   async isUsed(db: TenantDb, organisationId: number, id: string): Promise<boolean> {
-    const [inv, bill] = await Promise.all([
-      db.invoiceLine.findFirst({ where: { organisationId, taxRateId: id }, select: { id: true } }),
-      db.billLine.findFirst({ where: { organisationId, taxRateId: id }, select: { id: true } }),
-    ]);
-    return inv !== null || bill !== null;
+    // Sequential on purpose: inside a transaction all queries share one connection.
+    if (await db.invoiceLine.findFirst({ where: { organisationId, taxRateId: id }, select: { id: true } })) return true;
+    return (await db.billLine.findFirst({ where: { organisationId, taxRateId: id }, select: { id: true } })) !== null;
   }
 }

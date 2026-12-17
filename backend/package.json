@@ -24,7 +24,9 @@
     "migrate": "tsx src/database/migrations/cli.ts",
     "migrate:dist": "node dist/database/migrations/cli.js",
     "openapi:generate": "tsx src/openapi/generate.ts",
-    "check": "npm run db:generate && npm run typecheck && npm run lint && npm run migrate -- verify && npm run test && npm run build"
+    "check": "npm run db:generate && npm run typecheck && npm run lint && npm run migrate -- verify && npm run test && npm run build",
+    "docs:routes": "tsx src/openapi/route-register.ts",
+    "docs:api": "npm run openapi:generate && npm run docs:routes"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.3.0",

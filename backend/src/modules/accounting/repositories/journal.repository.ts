@@ -5,6 +5,7 @@ export type JournalWithLines = JournalEntry & { lines: (JournalLine & { account:
 
 export interface JournalFilter {
   sourceType?: string | undefined;
+  sourceId?: string | undefined;
   sourceModule?: string | undefined;
   from?: Date | undefined;
   to?: Date | undefined;
@@ -53,6 +54,7 @@ export class JournalRepository {
     const where: Prisma.JournalEntryWhereInput = {
       organisationId,
       ...(f.sourceType ? { sourceType: f.sourceType } : {}),
+      ...(f.sourceId ? { sourceId: f.sourceId } : {}),
       ...(f.sourceModule ? { sourceModule: f.sourceModule } : {}),
       ...(f.from || f.to ? { entryDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
       ...(f.accountId ? { lines: { some: { accountId: f.accountId } } } : {}),

@@ -83,8 +83,8 @@ export class LedgerService {
     const [lines, total, opening, closing] = await Promise.all([
       this.ledger.accountLines(db, organisationId, { ...range, skip: q.skip, take: q.take }),
       this.ledger.countAccountLines(db, organisationId, range),
-      this.ledger.netBefore(db, organisationId, q.accountId, toDbDate(q.from)),
-      this.ledger.netBefore(db, organisationId, q.accountId, new Date(toDbDate(q.to).getTime() + 86_400_000)),
+      this.ledger.netBefore(db, organisationId, q.accountId, toDbDate(q.from), { customerId: q.customerId, vendorId: q.vendorId }),
+      this.ledger.netBefore(db, organisationId, q.accountId, new Date(toDbDate(q.to).getTime() + 86_400_000), { customerId: q.customerId, vendorId: q.vendorId }),
     ]);
     const sign = (net: Decimal) => (DEBIT_NORMAL.has(account.type) ? net : net.negated());
     return {

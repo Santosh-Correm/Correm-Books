@@ -60,8 +60,12 @@ export function requireOrganisationAccess(deps: {
 }
 
 /** Step 7: module/action permission, enforced on the server for every protected endpoint. */
+/** Permission a middleware enforces, published in the OpenAPI document as x-permission. */
+export const PERMISSION = Symbol('permission');
+export type PermissionTagged = RequestHandler & { [PERMISSION]?: string };
+
 export function requirePermission(events: SecurityEventService, resource: Resource, action: Action): RequestHandler {
-  return (req, _res, next) => {
+  const handler: PermissionTagged = (req, _res, next) => {
     const tenant = req.tenant;
     if (!tenant) {
       next(unauthenticated());
@@ -81,6 +85,8 @@ export function requirePermission(events: SecurityEventService, resource: Resour
     }
     next();
   };
+  handler[PERMISSION] = `${resource}:${action}`;
+  return handler;
 }
 
 /** The tenant context of a request that passed requireOrganisationAccess. */

@@ -97,7 +97,7 @@ describe('invoice tax computation (server-side)', () => {
 
   it('ignores client-sent totals (strict body) and rejects invalid lines', async () => {
     await admin.fails(admin.post('/invoices', { customerId: intraCustomer, total: '1.00', lines: [consulting('100')] }), 400, 'VALIDATION_FAILED');
-    await admin.fails(admin.post('/invoices', { customerId: intraCustomer, lines: [consulting('100', { quantity: '0' })] }), 400);
+    await admin.fails(admin.post('/invoices', { customerId: intraCustomer, lines: [consulting('100', { quantity: '0' })] }), 422, 'line_invalid');
     await admin.fails(admin.post('/invoices', { customerId: intraCustomer, lines: [] }), 400);
   });
 
@@ -272,8 +272,41 @@ describe('tenant isolation', () => {
     await beta.fails(beta.get(`/invoices/${inv.id}`), 404);
     await beta.fails(beta.get(`/customers/${intraCustomer}`), 404);
     await beta.fails(beta.post(`/invoices/${inv.id}/void`, { reason: 'cross-org attempt' }), 404);
-    await beta.fails(beta.post('/invoices', { customerId: intraCustomer, lines: [{ description: 'x', quantity: '1', rate: '1' }] }), 404);
+    // A body that references another organisation's record is answered exactly like an unknown id: nothing is revealed.
+    const line = [{ description: 'x', quantity: '1', rate: '1' }];
+    const crossOrg = await beta.fails(beta.post('/invoices', { customerId: intraCustomer, lines: line }), 422, 'customer_unknown');
+    const unknown = await beta.fails(beta.post('/invoices', { customerId: '01900000-0000-7000-8000-000000000000', lines: line }), 422, 'customer_unknown');
+    expect(crossOrg.message).toBe(unknown.message);
     const list = await beta.ok<unknown[]>(beta.get('/invoices'));
     expect(list).toHaveLength(0);
+  });
+});
+
+describe('remaining sales routes', () => {
+  it('mark-sent, payment list/detail, sales register and the general ledger drill-down', async () => {
+    const inv = await approved(intraCustomer, '2026-11-26', '1000');
+    const sent = await admin.ok<Invoice & { sentAt: string | null }>(admin.post(`/invoices/${inv.id}/mark-sent`));
+    expect(sent.status).toBe('sent');
+    expect(sent.sentAt).not.toBeNull();
+    const draftOnly = await draft(intraCustomer, '2026-11-26', [consulting('1')]);
+    await admin.fails(admin.post(`/invoices/${draftOnly.id}/mark-sent`), 409, 'INVALID_STATE_TRANSITION');
+
+    const pay = await admin.ok<Payment>(admin.post('/customer-payments', { customerId: intraCustomer, paymentDate: '2026-11-27', amount: '1180.00', mode: 'cheque', reference: 'CHQ 001234', allocations: [{ invoiceId: inv.id, amount: '1180.00' }] }, idem()), 201);
+    expect(await admin.ok<Payment>(admin.get(`/customer-payments/${pay.id}`))).toMatchObject({ id: pay.id, amountApplied: '1180.00' });
+    const list = await admin.client.get(`/api/v1/customer-payments?customerId=${intraCustomer}&status=recorded&pageSize=100`);
+    expect((list.body as { data: Payment[] }).data.map((p) => p.id)).toContain(pay.id);
+    expect((await admin.ok<{ status: string }[]>(admin.get('/invoices?status=paid'))).every((i) => i.status === 'paid')).toBe(true);
+
+    const register = await admin.ok<{ rows: { partyId: string; documents: number }[] }>(admin.get('/reports/sales-by-customer?from=2026-04-01&to=2026-12-31'));
+    expect(register.rows.find((r) => r.partyId === intraCustomer)?.documents).toBeGreaterThan(0);
+
+    const ar = await admin.accountId('accounts_receivable');
+    const gl = await admin.client.get(`/api/v1/reports/general-ledger?accountId=${ar}&from=2026-04-01&to=2026-12-31&pageSize=5`);
+    expect(gl.status).toBe(200);
+    const body = gl.body as { data: { openingBalance: string; closingBalance: string; lines: unknown[] }; meta: { total: number } };
+    expect(body.data.lines.length).toBeLessThanOrEqual(5);
+    expect(body.meta.total).toBeGreaterThan(5);
+    const tb = await admin.ok<{ rows: { accountId: string; debit: string }[] }>(admin.get('/reports/trial-balance?asOf=2026-12-31'));
+    expect(body.data.closingBalance).toBe(tb.rows.find((r) => r.accountId === ar)?.debit);
   });
 });

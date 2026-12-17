@@ -65,9 +65,10 @@ export class JournalService {
     return this.mustFind(ctx.db, ctx.organisationId, id);
   }
 
-  list(ctx: ServiceContext, f: { sourceType?: string | undefined; sourceModule?: string | undefined; from?: string | undefined; to?: string | undefined; accountId?: string | undefined }, page: PageQuery) {
+  list(ctx: ServiceContext, f: { sourceType?: string | undefined; sourceId?: string | undefined; sourceModule?: string | undefined; from?: string | undefined; to?: string | undefined; accountId?: string | undefined }, page: PageQuery) {
     const filter: JournalFilter = {
       sourceType: f.sourceType,
+      sourceId: f.sourceId,
       sourceModule: f.sourceModule,
       accountId: f.accountId,
       from: f.from ? toDbDate(f.from) : undefined,

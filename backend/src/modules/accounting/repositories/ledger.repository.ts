@@ -54,11 +54,19 @@ export class LedgerRepository {
        ORDER BY a.code NULLS LAST, a.name`;
   }
 
-  /** Net (debit − credit) of an account before a date: the opening balance of a ledger view. */
-  async netBefore(db: TenantDb, organisationId: number, accountId: string, before: Date): Promise<Prisma.Decimal> {
+  /**
+   * Net (debit − credit) of an account before a date: the opening balance of a
+   * ledger view — of one customer or vendor when a party is given (statements).
+   */
+  async netBefore(db: TenantDb, organisationId: number, accountId: string, before: Date, party: { customerId?: string | undefined; vendorId?: string | undefined } = {}): Promise<Prisma.Decimal> {
+    const partyFilter = party.customerId
+      ? Prisma.sql`AND customer_id = ${party.customerId}::uuid`
+      : party.vendorId
+        ? Prisma.sql`AND vendor_id = ${party.vendorId}::uuid`
+        : Prisma.empty;
     const rows = await db.$queryRaw<{ net: Prisma.Decimal }[]>`
       SELECT coalesce(sum(debit - credit), 0) AS net FROM journal_lines
-       WHERE organisation_id = ${organisationId} AND account_id = ${accountId}::uuid AND entry_date < ${before}`;
+       WHERE organisation_id = ${organisationId} AND account_id = ${accountId}::uuid AND entry_date < ${before} ${partyFilter}`;
     return rows[0]?.net ?? new Prisma.Decimal(0);
   }
 

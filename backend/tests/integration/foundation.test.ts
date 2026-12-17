@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { databaseUrlFor, quoteDbName, runDatabaseDdl } from '../../src/database/ddl.js';
@@ -89,12 +90,22 @@ describe('API conventions', () => {
 });
 
 describe('OpenAPI', () => {
-  it('documents every implemented endpoint from the same definitions that serve them', async () => {
+  type Spec = { openapi: string; paths: Record<string, Record<string, { 'x-permission'?: string; security?: unknown[] }>> };
+  const operations = (spec: Spec) =>
+    Object.entries(spec.paths)
+      .flatMap(([p, ops]) => Object.keys(ops).map((m) => `${m.toUpperCase()} ${p}`))
+      .sort();
+
+  it('serves the committed specification (docs/api/openapi.json is regenerated with every route change)', async () => {
     const res = await client.get('/api/docs/openapi.json');
     expect(res.status).toBe(200);
-    expect(res.body.openapi).toBe('3.1.0');
-    expect(Object.keys(res.body.paths as object).sort()).toEqual(
-      [
+    const served = res.body as Spec;
+    expect(served.openapi).toBe('3.1.0');
+    const committed = JSON.parse(readFileSync(new URL('../../docs/api/openapi.json', import.meta.url), 'utf8')) as Spec;
+    // A difference here means a route changed without `npm run docs:api`.
+    expect(operations(served)).toEqual(operations(committed));
+    expect(Object.keys(served.paths)).toEqual(
+      expect.arrayContaining([
         '/api/auth/dev/fixtures',
         '/api/auth/dev/login',
         '/api/auth/logout',
@@ -108,7 +119,30 @@ describe('OpenAPI', () => {
         '/api/v1/me',
         '/api/v1/sessions',
         '/api/v1/sessions/{id}',
-      ].sort(),
+      ]),
     );
+  });
+
+  it('every organisation API declares the permission it checks, except an explicit list of member-level endpoints', async () => {
+    const served = (await client.get('/api/docs/openapi.json')).body as Spec;
+    // Available to every signed-in member with a seat: their own identity, sessions and preferences, and GST reference data.
+    const memberLevel = [
+      'GET /api/v1/me',
+      'GET /api/v1/sessions',
+      'DELETE /api/v1/sessions/{id}',
+      'GET /api/v1/settings/preferences/me',
+      'PUT /api/v1/settings/preferences/me',
+      'GET /api/v1/gst/states',
+      'POST /api/v1/gst/gstin-check',
+    ].sort();
+    const untagged = Object.entries(served.paths)
+      .filter(([p]) => p.startsWith('/api/v1/'))
+      .flatMap(([p, ops]) => Object.entries(ops).filter(([, op]) => !op['x-permission']).map(([m]) => `${m.toUpperCase()} ${p}`))
+      .sort();
+    expect(untagged).toEqual(memberLevel);
+    for (const [p, ops] of Object.entries(served.paths)) {
+      if (!p.startsWith('/api/v1/')) continue;
+      for (const op of Object.values(ops)) expect(op.security?.length, p).toBeGreaterThan(0);
+    }
   });
 });

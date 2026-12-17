@@ -65,6 +65,7 @@ export const ReverseJournalBody = z.object({ date: IsoDate, reason: z.string().t
 
 export const JournalListQuery = PageQuerySchema.extend({
   sourceType: z.string().max(50).optional(),
+  sourceId: z.uuid().optional().openapi({ description: 'Entries of one source document (with sourceType)' }),
   sourceModule: z.string().max(50).optional(),
   accountId: z.uuid().optional(),
   from: IsoDate.optional(),

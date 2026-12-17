@@ -181,7 +181,12 @@ export class JournalPostingService {
     if (original.reversalOfId) throw conflict('A reversal entry cannot itself be reversed.');
     const already = await this.journals.findReversalOf(ctx.db, original.id);
     if (already) {
-      if (already.idempotencyKey === input.idempotencyKey) {
+      // Only an exact retry (same key, date and reason) gets the existing reversal back.
+      const sameRequest =
+        already.idempotencyKey === input.idempotencyKey &&
+        fromDbDate(already.entryDate) === input.date &&
+        already.description === `Reversal of entry ${original.entryNumber.toString()}: ${input.reason}`;
+      if (sameRequest) {
         return { journalEntryId: already.id, entryNumber: already.entryNumber.toString(), totalAmount: money(already.totalAmount), replayed: true };
       }
       throw conflict('This journal entry has already been reversed.', { reversalId: already.id });

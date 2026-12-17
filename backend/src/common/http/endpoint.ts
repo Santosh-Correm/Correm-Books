@@ -4,6 +4,7 @@ import type { ZodType } from 'zod';
 import { ERROR_DESCRIPTIONS, ErrorResponseSchema } from '../../openapi/registry.js';
 import { z } from '../../openapi/zod.js';
 import { validationFailed, type ErrorDetail } from '../errors/app-error.js';
+import { PERMISSION, type PermissionTagged } from '../../platform/permissions/access.middleware.js';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 type RouteRequest = NonNullable<RouteConfig['request']>;
@@ -117,6 +118,10 @@ export class ApiRouter {
         content: { 'application/json': { schema: ErrorResponseSchema } },
       };
     }
+    const permissions = (spec.middleware ?? []).flatMap((m) => {
+      const p = (m as PermissionTagged)[PERMISSION];
+      return p ? [p] : [];
+    });
     const security =
       spec.auth === 'session' ? [{ sessionCookie: [] }] : spec.auth === 'suite-signature' ? [{ suiteSignature: [] }] : [];
     this.registry.registerPath({
@@ -132,6 +137,7 @@ export class ApiRouter {
         ...(spec.body ? { body: { content: { 'application/json': { schema: spec.body } } } } : {}),
       },
       responses,
+      ...(permissions.length > 0 ? { 'x-permission': permissions.join(' | ') } : {}),
     });
   }
 }
