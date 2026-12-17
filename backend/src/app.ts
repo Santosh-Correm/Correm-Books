@@ -175,7 +175,7 @@ export function createApp(deps: AppDependencies): BuiltApp {
     }
     next();
   });
-  registerV1Modules(new ApiRouter(v1, registry, '/api/v1'), { config, sessions, events });
+  registerV1Modules(new ApiRouter(v1, registry, '/api/v1'), { config, sessions, events, logger });
   app.use('/api/v1', limiter(config.rateLimit.apiPerMinute, 'session-or-ip'), v1);
 
   if (!config.isProduction) {

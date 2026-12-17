@@ -29,6 +29,10 @@ model Invoice {
   dueDate         DateTime      @map("due_date") @db.Date
   paymentTermDays Int           @map("payment_term_days")
   orderNumber     String?       @map("order_number")
+  /// The estimate this invoice was converted from, if any.
+  estimateId      String?       @map("estimate_id") @db.Uuid
+  /// The sales order this invoice bills, if any (its lines link to the order's lines).
+  salesOrderId    String?       @map("sales_order_id") @db.Uuid
   placeOfSupply   String        @map("place_of_supply") @db.Char(2)
   supplyType      SupplyType    @map("supply_type")
   gstTreatment    GstTreatment  @map("gst_treatment")
@@ -45,7 +49,10 @@ model Invoice {
   taxTotal        Decimal       @map("tax_total") @db.Decimal(20, 4)
   roundOff        Decimal       @map("round_off") @db.Decimal(20, 4)
   total           Decimal       @db.Decimal(20, 4)
+  /// Amount settled so far: payments plus credits applied.
   amountPaid      Decimal       @default(0) @map("amount_paid") @db.Decimal(20, 4)
+  /// The part of amountPaid that came from credit notes.
+  creditsApplied  Decimal       @default(0) @map("credits_applied") @db.Decimal(20, 4)
   balanceDue      Decimal       @map("balance_due") @db.Decimal(20, 4)
   status          InvoiceStatus @default(draft)
   notes           String?
@@ -60,48 +67,58 @@ model Invoice {
 
   organisation OrgIdentity                 @relation(fields: [organisationId], references: [organisationId])
   customer     Customer                    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  estimate     Estimate?                   @relation(fields: [estimateId], references: [id], onDelete: Restrict)
+  salesOrder   SalesOrder?                 @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
   lines        InvoiceLine[]
   allocations  CustomerPaymentAllocation[]
+  creditNotes  CreditNote[]
+  credits      CreditNoteApplication[]
 
   @@unique([organisationId, invoiceNumber], map: "invoices_number_key")
   @@index([organisationId, customerId, invoiceDate], map: "invoices_customer_idx")
   @@index([organisationId, status, dueDate], map: "invoices_status_due_idx")
   @@index([organisationId, invoiceDate], map: "invoices_date_idx")
+  @@index([salesOrderId], map: "invoices_sales_order_idx")
+  @@index([estimateId], map: "invoices_estimate_idx")
   @@map("invoices")
 }
 
 model InvoiceLine {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  organisationId Int           @map("organisation_id")
-  invoiceId      String        @map("invoice_id") @db.Uuid
-  lineNumber     Int           @map("line_number")
-  itemId         String?       @map("item_id") @db.Uuid
-  description    String
-  hsnSac         String?       @map("hsn_sac")
-  quantity       Decimal       @db.Decimal(18, 6)
-  unit           String?
-  rate           Decimal       @db.Decimal(20, 4)
-  discountType   DiscountType? @map("discount_type")
-  discountValue  Decimal?      @map("discount_value") @db.Decimal(20, 4)
-  taxRateId      String?       @map("tax_rate_id") @db.Uuid
-  taxRatePercent Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  organisationId   Int           @map("organisation_id")
+  invoiceId        String        @map("invoice_id") @db.Uuid
+  lineNumber       Int           @map("line_number")
+  itemId           String?       @map("item_id") @db.Uuid
+  description      String
+  hsnSac           String?       @map("hsn_sac")
+  quantity         Decimal       @db.Decimal(18, 6)
+  unit             String?
+  rate             Decimal       @db.Decimal(20, 4)
+  discountType     DiscountType? @map("discount_type")
+  discountValue    Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId        String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent   Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
   /// Income account credited with the taxable value.
-  accountId      String        @map("account_id") @db.Uuid
-  grossAmount    Decimal       @map("gross_amount") @db.Decimal(20, 4)
-  discountAmount Decimal       @map("discount_amount") @db.Decimal(20, 4)
-  taxableAmount  Decimal       @map("taxable_amount") @db.Decimal(20, 4)
-  cgstAmount     Decimal       @map("cgst_amount") @db.Decimal(20, 4)
-  sgstAmount     Decimal       @map("sgst_amount") @db.Decimal(20, 4)
-  igstAmount     Decimal       @map("igst_amount") @db.Decimal(20, 4)
-  totalAmount    Decimal       @map("total_amount") @db.Decimal(20, 4)
+  accountId        String        @map("account_id") @db.Uuid
+  grossAmount      Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount   Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount    Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount       Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount       Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount       Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount      Decimal       @map("total_amount") @db.Decimal(20, 4)
+  /// The sales order line this line bills, if any.
+  salesOrderLineId String?       @map("sales_order_line_id") @db.Uuid
 
-  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
-  invoice      Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  item         Item?       @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  taxRate      TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
-  account      Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  organisation   OrgIdentity     @relation(fields: [organisationId], references: [organisationId])
+  invoice        Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item           Item?           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate        TaxRate?        @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account        Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  salesOrderLine SalesOrderLine? @relation(fields: [salesOrderLineId], references: [id], onDelete: Restrict)
 
   @@unique([invoiceId, lineNumber], map: "invoice_lines_invoice_line_key")
+  @@index([salesOrderLineId], map: "invoice_lines_sales_order_line_idx")
   @@map("invoice_lines")
 }
 
@@ -151,4 +168,143 @@ model CustomerPaymentAllocation {
   @@unique([paymentId, invoiceId], map: "customer_payment_allocations_key")
   @@index([invoiceId], map: "customer_payment_allocations_invoice_idx")
   @@map("customer_payment_allocations")
+}
+
+enum CreditNoteStatus {
+  draft
+  open
+  closed
+  void
+
+  @@map("credit_note_status")
+}
+
+/// A credit note reduces what a customer owes (returns, price corrections, cancelled services).
+/// Posting at approval mirrors an invoice: Dr income / Dr output GST / Cr Accounts Receivable.
+/// Its balance is used by applying it to open invoices or refunding it.
+model CreditNote {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organisationId   Int              @map("organisation_id")
+  creditNoteNumber String           @map("credit_note_number")
+  customerId       String           @map("customer_id") @db.Uuid
+  creditNoteDate   DateTime         @map("credit_note_date") @db.Date
+  /// The invoice being corrected, when there is one (GST: original invoice reference).
+  invoiceId        String?          @map("invoice_id") @db.Uuid
+  reason           String?
+  placeOfSupply    String           @map("place_of_supply") @db.Char(2)
+  supplyType       SupplyType       @map("supply_type")
+  gstTreatment     GstTreatment     @map("gst_treatment")
+  customerGstin    String?          @map("customer_gstin")
+  taxInclusive     Boolean          @default(false) @map("tax_inclusive")
+  subTotal         Decimal          @map("sub_total") @db.Decimal(20, 4)
+  discountTotal    Decimal          @map("discount_total") @db.Decimal(20, 4)
+  taxableTotal     Decimal          @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal        Decimal          @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal        Decimal          @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal        Decimal          @map("igst_total") @db.Decimal(20, 4)
+  taxTotal         Decimal          @map("tax_total") @db.Decimal(20, 4)
+  roundOff         Decimal          @map("round_off") @db.Decimal(20, 4)
+  total            Decimal          @db.Decimal(20, 4)
+  amountApplied    Decimal          @default(0) @map("amount_applied") @db.Decimal(20, 4)
+  amountRefunded   Decimal          @default(0) @map("amount_refunded") @db.Decimal(20, 4)
+  balance          Decimal          @db.Decimal(20, 4)
+  status           CreditNoteStatus @default(draft)
+  notes            String?
+  approvedAt       DateTime?        @map("approved_at") @db.Timestamptz(6)
+  voidedAt         DateTime?        @map("voided_at") @db.Timestamptz(6)
+  voidReason       String?          @map("void_reason")
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity             @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoice      Invoice?                @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  lines        CreditNoteLine[]
+  applications CreditNoteApplication[]
+  refunds      CreditNoteRefund[]
+
+  @@unique([organisationId, creditNoteNumber], map: "credit_notes_number_key")
+  @@index([organisationId, customerId, creditNoteDate], map: "credit_notes_customer_idx")
+  @@index([organisationId, status], map: "credit_notes_status_idx")
+  @@index([invoiceId], map: "credit_notes_invoice_idx")
+  @@map("credit_notes")
+}
+
+model CreditNoteLine {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId Int           @map("organisation_id")
+  creditNoteId   String        @map("credit_note_id") @db.Uuid
+  lineNumber     Int           @map("line_number")
+  itemId         String?       @map("item_id") @db.Uuid
+  description    String
+  hsnSac         String?       @map("hsn_sac")
+  quantity       Decimal       @db.Decimal(18, 6)
+  unit           String?
+  rate           Decimal       @db.Decimal(20, 4)
+  discountType   DiscountType? @map("discount_type")
+  discountValue  Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId      String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  /// Income account debited with the taxable value.
+  accountId      String        @map("account_id") @db.Uuid
+  grossAmount    Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount  Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount     Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount     Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount     Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount    Decimal       @map("total_amount") @db.Decimal(20, 4)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  creditNote   CreditNote  @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  item         Item?       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate      TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account      Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([creditNoteId, lineNumber], map: "credit_note_lines_line_key")
+  @@map("credit_note_lines")
+}
+
+/// Part of a credit note's balance used to settle an invoice of the same customer (no ledger effect:
+/// both sides are already on the customer's receivable).
+model CreditNoteApplication {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  creditNoteId   String   @map("credit_note_id") @db.Uuid
+  invoiceId      String   @map("invoice_id") @db.Uuid
+  appliedDate    DateTime @map("applied_date") @db.Date
+  amount         Decimal  @db.Decimal(20, 4)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  creditNote   CreditNote  @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  invoice      Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([creditNoteId], map: "credit_note_applications_note_idx")
+  @@index([invoiceId], map: "credit_note_applications_invoice_idx")
+  @@map("credit_note_applications")
+}
+
+/// Money paid back to the customer from a credit note. Posting: Dr Accounts Receivable / Cr bank or cash.
+model CreditNoteRefund {
+  id                String                @id @default(uuid(7)) @db.Uuid
+  organisationId    Int                   @map("organisation_id")
+  creditNoteId      String                @map("credit_note_id") @db.Uuid
+  refundDate        DateTime              @map("refund_date") @db.Date
+  amount            Decimal               @db.Decimal(20, 4)
+  mode              PaymentMode
+  paidFromAccountId String                @map("paid_from_account_id") @db.Uuid
+  reference         String?
+  status            DocumentPaymentStatus @default(recorded)
+  voidedAt          DateTime?             @map("voided_at") @db.Timestamptz(6)
+  voidReason        String?               @map("void_reason")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  creditNote   CreditNote  @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  paidFrom     Account     @relation(fields: [paidFromAccountId], references: [id], onDelete: Restrict)
+
+  @@index([creditNoteId], map: "credit_note_refunds_note_idx")
+  @@map("credit_note_refunds")
 }

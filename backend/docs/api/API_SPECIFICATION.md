@@ -73,6 +73,12 @@ permission; cells that could be read as spreadsheet formulas are neutralised.
 | `allocation_amount`, `over_allocation`, `duplicate_allocation`, `invoice_not_open`, `bill_not_open`, `invoice_other_customer`, `bill_other_vendor`, `bank_account_unknown`, `payment_void` | Payments and allocations |
 | `gstin_invalid`, `pan_mismatch`, `state_mismatch`, `gst_details_inconsistent`, `gst_registration_incomplete`, `composition_requires_registration`, `contact_details_inconsistent`, `bank_details_inconsistent`, `opening_balance_date_required` | Customers, vendors and settings |
 | `item_type_locked`, `sac_invalid`, `inventory_tracking_unavailable` | Items |
+| `credit_note_not_open`, `credit_note_in_use`, `invoice_unknown`, `vendor_credit_not_open`, `vendor_credit_in_use`, `bill_unknown` (plus `invoice_other_customer`, `bill_other_vendor`, `over_allocation`, `invalid_date`) | Credit notes and vendor credits |
+| `paid_through_required`, `paid_through_not_allowed`, `employee_required`, `employee_not_allowed`, `not_reimbursable`, `already_reimbursed`, `expense_reimbursed` (plus `customer_required`, `gst_not_applicable`, `organisation_state_required`, `invalid_date`) | Expenses |
+| `same_account`, `use_payment`, `direction_mismatch`, `match_mismatch`, `void_payment_first`, `not_a_bank_account`, `version_required`, `statement_date_order`, `reconciliation_in_progress`, `reconciliation_difference`, `reconciliation_not_latest`, `reconciliation_lines_conflict`, `ledger_line_unknown`, `ledger_line_other_account`, `ledger_line_after_statement`, `ledger_line_cleared`, `reconciled_transaction` (the last also from any module voiding a reconciled transaction) | Banking |
+| `estimate_expired`, `estimate_has_documents`, `sales_order_line_unknown`, `sales_order_mixed`, `sales_order_other_customer`, `sales_order_not_open`, `order_quantity_exceeded`, `order_invoiced`, `order_fully_invoiced`, `order_has_draft_invoices` (plus `invalid_date`) | Estimates, sales orders, invoices that bill an order |
+| `purchase_order_line_unknown`, `purchase_order_mixed`, `purchase_order_other_vendor`, `purchase_order_not_open`, `order_quantity_exceeded`, `order_billed`, `order_fully_billed`, `order_has_draft_bills` | Purchase orders, bills that bill an order |
+| `file_empty`, `file_too_large`, `file_type_not_allowed`, `attachment_limit`, `attachment_duplicate` (an oversized body is refused earlier with 413 `PAYLOAD_TOO_LARGE`) | Attachments |
 
 The authoritative list is in the services (`businessRule('<rule>', …)`); new rules are added there.
 
@@ -92,22 +98,56 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | Event | Version | Aggregate | Description |
 |---|---|---|---|
 | `accounting.journal.posted` | 1 | journal_entry | A journal entry was posted to the general ledger (including reversals, which carry reversalOfId). |
+| `banking.reconciliation.completed` | 1 | bank_reconciliation | A bank reconciliation was completed: the cleared ledger lines agree with the statement balance. |
+| `banking.reconciliation.undone` | 1 | bank_reconciliation | The latest completed reconciliation of an account was reopened. |
+| `banking.statement_line.explained` | 1 | bank_statement_line | A statement line was matched to a ledger entry or categorised (an entry or document was created for it). |
+| `banking.statement_line.released` | 1 | bank_statement_line | A statement line was unmatched or uncategorised (or its entry was reversed elsewhere) and is open again. |
+| `banking.statement.imported` | 1 | bank_statement_import | A bank statement file was imported (duplicates of earlier imports skipped). |
+| `banking.transfer.recorded` | 1 | bank_transfer | Money was transferred between two of the organisation's accounts and posted. |
+| `banking.transfer.voided` | 1 | bank_transfer | A transfer was voided and its posting reversed. |
 | `customers.customer.created` | 1 | customer | A customer was created. |
 | `customers.customer.deleted` | 1 | customer | An unused customer was deleted. |
 | `customers.customer.updated` | 1 | customer | A customer was changed (including status). |
+| `documents.attachment.added` | 1 | attachment | A file was attached to a record. |
+| `documents.attachment.removed` | 1 | attachment | An attached file was removed (the file is deleted from disk). |
+| `expenses.expense.approved` | 1 | expense | An expense was approved and posted to the ledger. |
+| `expenses.expense.reimbursed` | 1 | expense | An employee-paid expense was reimbursed and the payment posted. |
+| `expenses.expense.reimbursement_voided` | 1 | expense | The reimbursement of an expense was voided (its posting reversed); the employee is owed again. |
+| `expenses.expense.rejected` | 1 | expense | A submitted expense was rejected; it can be corrected and resubmitted. |
+| `expenses.expense.submitted` | 1 | expense | An expense was submitted for approval. |
+| `expenses.expense.voided` | 1 | expense | An approved expense was voided and its posting reversed. |
 | `inventory.item.created` | 1 | item | An item was created. |
 | `inventory.item.updated` | 1 | item | An item was changed (including status). |
 | `purchases.bill.approved` | 1 | bill | A bill was approved (opened) and posted to the ledger. |
-| `purchases.bill.payment_applied` | 1 | bill | A vendor payment was applied to (or released from) a bill. |
+| `purchases.bill.payment_applied` | 1 | bill | A vendor payment or vendor credit was applied to (or released from) a bill. |
 | `purchases.bill.voided` | 1 | bill | A bill was voided and its posting reversed. |
 | `purchases.payment.recorded` | 1 | vendor_payment | A payment to a vendor was recorded and posted. |
 | `purchases.payment.voided` | 1 | vendor_payment | A vendor payment was voided; allocations were removed and the posting reversed. |
+| `purchases.purchase_order.closed` | 1 | purchase_order | A purchase order was closed: fully billed (automatic) or closed by hand. |
+| `purchases.purchase_order.issued` | 1 | purchase_order | A purchase order was issued to the vendor and can be billed. |
+| `purchases.purchase_order.reopened` | 1 | purchase_order | A closed purchase order is open again (reopened by hand, or a bill against it was voided). |
+| `purchases.purchase_order.voided` | 1 | purchase_order | A purchase order was cancelled (voided). |
+| `purchases.vendor_credit.applied` | 1 | vendor_credit | Vendor credit balance was applied to (or released from) bills. |
+| `purchases.vendor_credit.approved` | 1 | vendor_credit | A vendor credit was approved and posted (reduces the payable and input tax). |
+| `purchases.vendor_credit.refunded` | 1 | vendor_credit | A refund was received from the vendor against a vendor credit and posted. |
+| `purchases.vendor_credit.voided` | 1 | vendor_credit | A vendor credit was voided and its posting reversed. |
+| `sales.credit_note.applied` | 1 | credit_note | Credit note balance was applied to (or released from) invoices. |
+| `sales.credit_note.approved` | 1 | credit_note | A credit note was approved and posted (reduces the customer receivable and output tax). |
+| `sales.credit_note.refunded` | 1 | credit_note | Part of a credit note was refunded to the customer and posted. |
+| `sales.credit_note.voided` | 1 | credit_note | A credit note was voided and its posting reversed. |
+| `sales.estimate.accepted` | 1 | estimate | The customer accepted an estimate. |
+| `sales.estimate.converted` | 1 | estimate | An estimate was converted into a draft invoice or sales order. |
+| `sales.estimate.declined` | 1 | estimate | The customer declined an estimate. |
 | `sales.invoice.approved` | 1 | invoice | An invoice was approved and posted to the ledger. |
-| `sales.invoice.payment_applied` | 1 | invoice | A payment was applied to an invoice (status may now be partially paid or paid). |
+| `sales.invoice.payment_applied` | 1 | invoice | A payment or credit note was applied to (or released from) an invoice; status may now be partially paid or paid. |
 | `sales.invoice.sent` | 1 | invoice | An invoice was marked as sent to the customer. |
 | `sales.invoice.voided` | 1 | invoice | An invoice was voided and its posting reversed. |
 | `sales.payment.recorded` | 1 | customer_payment | A customer payment was recorded and posted. |
 | `sales.payment.voided` | 1 | customer_payment | A customer payment was voided; allocations were removed and the posting reversed. |
+| `sales.sales_order.closed` | 1 | sales_order | A sales order was closed: fully invoiced (automatic) or closed by hand. |
+| `sales.sales_order.confirmed` | 1 | sales_order | A sales order was confirmed and can be invoiced. |
+| `sales.sales_order.reopened` | 1 | sales_order | A closed sales order is open again (reopened by hand, or an invoice against it was voided). |
+| `sales.sales_order.voided` | 1 | sales_order | A sales order was voided. |
 | `settings.updated` | 1 | settings | Organisation settings changed (business profile, tax or document preferences). |
 | `vendors.vendor.created` | 1 | vendor | A vendor was created. |
 | `vendors.vendor.deleted` | 1 | vendor | An unused vendor was deleted. |

@@ -31,6 +31,8 @@ export interface EndpointSpec<P extends ZodType | undefined, Q extends ZodType |
   params?: P;
   query?: Q;
   body?: B;
+  /** Documents a raw (non-JSON) request body of this media type, read by the route's own body parser. */
+  binaryBody?: string;
   /** Success response. `schema` describes `data` inside the envelope. */
   success: { status: 200 | 201 | 204 | 302; description: string; schema?: ZodType; meta?: ZodType; contentType?: string };
   errors?: (keyof typeof ERROR_DESCRIPTIONS)[];
@@ -135,6 +137,7 @@ export class ApiRouter {
         ...(spec.params ? { params: spec.params as RouteRequest['params'] } : {}),
         ...(spec.query ? { query: spec.query as RouteRequest['query'] } : {}),
         ...(spec.body ? { body: { content: { 'application/json': { schema: spec.body } } } } : {}),
+        ...(spec.binaryBody ? { body: { required: true, content: { [spec.binaryBody]: { schema: z.string().openapi({ format: 'binary' }) } } } } : {}),
       },
       responses,
       ...(permissions.length > 0 ? { 'x-permission': permissions.join(' | ') } : {}),

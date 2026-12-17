@@ -14,6 +14,7 @@ event/audit · Ts = automated test exercising it · Dc = documented (OpenAPI + d
 decision or credential; see DECISION_LOG B-xx).
 
 Test files: `tests/cross-module/order-to-cash.test.ts` (OTC), `tests/cross-module/procure-to-pay.test.ts` (P2P),
+`tests/cross-module/credits.test.ts` (CR), `tests/cross-module/expenses.test.ts` (EXP), `tests/cross-module/banking.test.ts` (BNK), `tests/cross-module/orders.test.ts` (ORD), `tests/cross-module/attachments.test.ts` (ATT),
 `tests/integration/accounting.test.ts` (ACC), `tests/integration/master-data.test.ts` (MD), plus the foundation
 suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation`, `idempotency`, `rate-limit`,
 `foundation`, `database`) and unit suites.
@@ -36,9 +37,9 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Statement (ledger, party-filtered opening/closing) and outstanding receivable | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ACC, OTC | ✓ | VERIFIED_COMPLETE |
 | Audit history (audit log filtered by entity) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | access-control | ✓ | VERIFIED_COMPLETE |
 | Notes | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | ✓ | IMPLEMENTED_BUT_UNTESTED |
-| Attachments | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED (needs the upload service, M15) |
+| Attachments | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE (Documents module) |
 
-**Module status: PARTIALLY COMPLETE** (attachments missing).
+**Module status: PARTIALLY COMPLETE** (attachments now verified; see the rows above for what remains).
 
 ## M02 Vendors — `src/modules/vendors`
 
@@ -49,9 +50,9 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Opening payable posted to the ledger | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MD | ✓ | VERIFIED_COMPLETE |
 | Search, pagination, duplicate detection, import/export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MD | ✓ | VERIFIED_COMPLETE |
 | Statement, outstanding payable, purchase history (bills filtered by vendor) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | MD, P2P | ✓ | VERIFIED_COMPLETE |
-| Attachments | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Attachments | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE (Documents module) |
 
-**Module status: PARTIALLY COMPLETE** (attachments missing).
+**Module status: PARTIALLY COMPLETE** (attachments now verified; see the rows above for what remains).
 
 ## M03 Sales — `src/modules/sales`
 
@@ -64,9 +65,13 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Payments received: idempotent record, Dr deposit / Cr AR, allocations, later allocation, void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | OTC | ✓ | VERIFIED_COMPLETE |
 | Partial / full payment status, concurrency-safe allocation (no over-payment) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | OTC | ✓ | VERIFIED_COMPLETE |
 | Invoice → journal drill-down | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | OTC | ✓ | VERIFIED_COMPLETE |
-| Estimates / quotations | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
-| Sales orders, delivery challans | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
-| Credit notes, sales returns, refunds | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Estimates / quotations: draft → sent → accepted / declined, expiry, server-side GST, no posting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Estimate → draft invoice or sales order (lines copied, tax recomputed); deleting the draft releases the estimate | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Sales orders: draft → confirmed → closed (auto when fully invoiced, or by hand) / void; edit while no invoices | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Order → invoice, line-linked partial invoicing; never beyond ordered quantity (drafts count; order row locked); reopen on invoice void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Delivery challans | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Credit notes: draft → approve (exact mirror posting of an invoice), apply to open invoices, remove application, refund (idempotent), void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | CR | ✓ | VERIFIED_COMPLETE |
+| Sales returns with stock movement; refunds of unapplied customer advances | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
 | Recurring invoices | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED (needs M13 scheduler) |
 | Payment reminders, e-mail delivery, PDF | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | BLOCKED (B-05 providers) |
 
@@ -81,10 +86,12 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 | Reverse charge (RCM payable, total excludes tax) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
 | Void unpaid bill | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
 | Vendor payments: idempotent record, allocation, later allocation, void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | P2P | ✓ | VERIFIED_COMPLETE |
-| Purchase orders | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
-| Vendor credits, debit notes, purchase returns | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Purchase orders: draft → issued → closed (auto when fully billed, or by hand) / cancelled; edit while no bills | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Order → bill, line-linked partial billing; never beyond ordered quantity; reopen on bill void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ORD | ✓ | VERIFIED_COMPLETE |
+| Vendor credits (debit notes): draft → approve (mirror of a bill, incl. reverse charge), apply to open bills, refund received (idempotent), void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | CR | ✓ | VERIFIED_COMPLETE |
+| Purchase returns with stock movement | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
 | Recurring bills, bill approvals (multi-level) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED (M13) |
-| Attachments | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Attachments | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE (Documents module) |
 
 **Module status: PARTIALLY COMPLETE.**
 
@@ -105,11 +112,21 @@ suites (`access-control`, `session`, `sso`, `suite-lifecycle`, `tenant-isolation
 
 **Module status: PARTIALLY COMPLETE** (core engine verified; recurring journals and budgets missing).
 
-## M06 Banking — not started
+## M06 Banking — `src/modules/banking`
 
-Bank and cash accounts exist only as chart-of-accounts accounts (payments post to them). Bank transactions,
-CSV statement import, categorisation, matching, reconciliation, transfers and duplicate-import prevention:
-**NOT_IMPLEMENTED**. Live bank feeds: **BLOCKED (B-06)** and must not be claimed.
+| Feature | DB | Rt | Ct | Sv | Rp | Vd | DTO | Pm | Tn | Tx | Ev | Ts | Dc | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Bank / card / cash accounts: create with ledger account, encrypted account number (last four only), details update, balances | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| Transfers between own accounts (idempotent), void | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| CSV statement import: column mapping, Indian date/amount formats, all-or-nothing validation, duplicate rows skipped on re-import | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK + unit | ✓ | VERIFIED_COMPLETE |
+| Match suggestions and matching to existing ledger entries (one line per entry, DB-enforced) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| Categorise: posting to an account, transfer, customer payment (Sales), vendor payment (Purchases) with allocations; uncategorise; exclude/restore; delete | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| Voiding a document anywhere releases its statement lines (ledger reversal hook) | ✓ | n/a | n/a | ✓ | ✓ | n/a | n/a | n/a | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| Reconciliation: start, clear/unclear, complete at zero difference, undo latest, delete; reconciled transactions cannot be reversed | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | BNK | ✓ | VERIFIED_COMPLETE |
+| Bank rules (auto-categorisation), cheque register, OFX/MT940/PDF statements | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+| Live bank feeds | — | — | — | — | — | — | — | — | — | — | — | — | — | BLOCKED (B-06); never claimed |
+
+**Module status: PARTIALLY COMPLETE** (statement-based banking verified; bank rules and other formats missing; no live feeds).
 
 ## M07 Inventory — `src/modules/inventory`
 
@@ -152,7 +169,19 @@ CSV statement import, categorisation, matching, reconciliation, transfers and du
 
 **Module status: PARTIALLY COMPLETE.**
 
-## M10 Expenses · M11 Payroll · M12 Projects
+## M10 Expenses — `src/modules/expenses`
+
+| Feature | DB | Rt | Ct | Sv | Rp | Vd | DTO | Pm | Tn | Tx | Ev | Ts | Dc | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Company- and employee-paid expenses, server-side GST (intra/inter-state), categories per line, vendor/customer, billable | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
+| Approval workflow: submit, approve (posts), reject with reason, edit and resubmit; staff cannot approve | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
+| Employee reimbursement: idempotent, once per approval (concurrency-safe), void and reimburse again | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
+| Void (reversal on the expense date; refused while reimbursed) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | EXP | ✓ | VERIFIED_COMPLETE |
+| Receipts (attachments), mileage, per-diem, multi-level approval policies, converting billable expenses into invoices | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+
+**Module status: PARTIALLY COMPLETE** (core verified; receipts, mileage and billable-to-invoice missing).
+
+## M11 Payroll · M12 Projects
 
 **NOT_IMPLEMENTED.** Payroll is additionally **BLOCKED (B-03)**: it must not be represented as compliant.
 
@@ -185,6 +214,18 @@ CSV statement import, categorisation, matching, reconciliation, transfers and du
 
 Webhooks (signature, idempotency), e-mail / storage / PDF / payment adapters, integration logs:
 **NOT_IMPLEMENTED**; providers **BLOCKED (B-05)**. CSV import/export exists per module (M01, M02).
+
+## M16 Documents — `src/modules/documents`
+
+| Feature | DB | Rt | Ct | Sv | Rp | Vd | DTO | Pm | Tn | Tx | Ev | Ts | Dc | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Attach files to customers, vendors, items, estimates, orders, invoices, credit notes, payments, bills, vendor credits, expenses, manual journals | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Type from bytes (PDF, PNG, JPEG, WebP, xlsx, docx, text/CSV; never HTML/SVG/executables), size limit (413), 10 per record, duplicate refused | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ATT + unit | ✓ | VERIFIED_COMPLETE |
+| Per-organisation folder, random stored names, file removed with the row and with the organisation | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ | ✓ | ✓ | ✓ | ATT | ✓ | VERIFIED_COMPLETE |
+| Download only after sign-in, record-level permission, `attachment` disposition, `nosniff`, sandbox CSP; other organisations get 404 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | n/a | n/a | ATT | ✓ | VERIFIED_COMPLETE |
+| Orphan-file cleanup job, virus scanning, PDF generation of documents | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | NOT_IMPLEMENTED |
+
+**Module status: PARTIALLY COMPLETE** (attachments complete; generated PDFs and cleanup job missing).
 
 ## M16 Settings — `src/modules/settings`
 

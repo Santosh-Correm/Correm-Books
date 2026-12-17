@@ -274,7 +274,7 @@ export class ReportService {
         ledgerBalance: toAmountString(ledgerTotal),
         documentsOutstanding: toAmountString(outstanding),
         difference: toAmountString(ledgerTotal.minus(outstanding)),
-        explanation: 'Any difference is opening balances, unapplied payments (advances) and manual journals on the control account, which are not documents.',
+        explanation: 'Any difference is opening balances, unapplied payments (advances), unused credit note / vendor credit balances and manual journals on the control account, which are not open documents.',
       },
     };
   }

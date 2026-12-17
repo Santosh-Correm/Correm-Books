@@ -1,8 +1,12 @@
 import type { ApiRouter } from '../common/http/endpoint.js';
 import { FieldEncryptor } from '../common/security/crypto.js';
+import type { Logger } from '../common/logging/logger.js';
 import type { AppConfig } from '../config/env.js';
 import { registerAccountingModule } from '../modules/accounting/index.js';
+import { registerBankingModule } from '../modules/banking/index.js';
 import { registerCustomersModule } from '../modules/customers/index.js';
+import { registerDocumentsModule } from '../modules/documents/index.js';
+import { registerExpensesModule } from '../modules/expenses/index.js';
 import { registerGstModule } from '../modules/gst/index.js';
 import { registerInventoryModule } from '../modules/inventory/index.js';
 import { registerPurchasesModule } from '../modules/purchases/index.js';
@@ -18,6 +22,7 @@ export interface ModuleDependencies {
   config: AppConfig;
   sessions: SessionService;
   events: SecurityEventService;
+  logger?: Logger;
 }
 
 /**
@@ -31,10 +36,14 @@ export function registerV1Modules(api: ApiRouter, deps: ModuleDependencies): voi
   registerAccountingModule(api, { events }); // M05
   registerGstModule(api, { events }); // M08
   registerCustomersModule(api, { events }); // M01
-  registerVendorsModule(api, { events, encryptor: new FieldEncryptor(deps.config.encryption.activeKey, deps.config.encryption.previousKeys) }); // M02
+  const encryptor = new FieldEncryptor(deps.config.encryption.activeKey, deps.config.encryption.previousKeys);
+  registerVendorsModule(api, { events, encryptor }); // M02
   registerInventoryModule(api, { events }); // M07
   registerSalesModule(api, { events }); // M03
   registerPurchasesModule(api, { events }); // M04
+  registerExpensesModule(api, { events }); // M10
+  registerBankingModule(api, { events, encryptor }); // M06
+  registerDocumentsModule(api, { events, dataDir: deps.config.dataDir, maxBytes: deps.config.attachments.maxBytes, ...(deps.logger ? { logger: deps.logger } : {}) }); // M16 documents
   registerReportsModule(api, { events }); // M09
   registerSecurityModule(api, deps); // M14
 }

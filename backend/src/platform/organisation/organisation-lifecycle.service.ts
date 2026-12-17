@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Writable } from 'node:stream';
 import type pg from 'pg';
 import { notFound, organisationDeleted } from '../../common/errors/app-error.js';
+import { organisationFilesDir } from '../../common/storage/org-files.js';
 import type { Logger } from '../../common/logging/logger.js';
 import { quoteDbName, runDatabaseDdl, withConnection } from '../../database/ddl.js';
 import type { ControlClient } from '../../database/prisma-client.js';
@@ -66,10 +67,7 @@ export class OrganisationLifecycleService {
   }
 
   filesDir(org: Organisation): string {
-    const root = path.resolve(this.opts.dataDir, 'orgs');
-    const dir = path.resolve(root, String(org.id));
-    if (path.dirname(dir) !== root) throw new Error('organisation files path escaped the data directory');
-    return dir;
+    return organisationFilesDir(this.opts.dataDir, org.id);
   }
 
   private async fileStats(dir: string): Promise<{ count: number; bytes: number }> {

@@ -1,11 +1,11 @@
 import { businessRule, conflict, notFound } from '../../../common/errors/app-error.js';
-import { assertVersionedUpdate, type ServiceContext } from '../../../common/http/context.js';
+import { assertVersionedUpdate, type ServiceContext, type TxContext } from '../../../common/http/context.js';
 import { nameKey } from '../../../common/utils/db-values.js';
 import { inTransaction } from '../../../database/transaction-manager.js';
 import type { TenantDb } from '../../../database/prisma-client.js';
 import type { Account, AccountSubtype } from '../../../generated/tenant/client.js';
 import { auditService, diffFields } from '../../security/index.js';
-import { DEFAULT_CHART, PAYMENT_ACCOUNT_SUBTYPES, SYSTEM_ONLY_SUBTYPES, TYPE_OF_SUBTYPE, type SystemAccountKey } from '../constants/chart-of-accounts.js';
+import { DEFAULT_CHART, INPUT_TAX_KEYS, NOT_FOR_PAYMENT_KEYS, PAYMENT_ACCOUNT_SUBTYPES, SYSTEM_ONLY_SUBTYPES, TYPE_OF_SUBTYPE, type SystemAccountKey } from '../constants/chart-of-accounts.js';
 import { AccountRepository, type AccountFilter } from '../repositories/account.repository.js';
 
 export interface AccountInput {
@@ -75,31 +75,35 @@ export class AccountService {
       purpose === 'income'
         ? a.type === 'income'
         : purpose === 'payment'
-          ? PAYMENT_ACCOUNT_SUBTYPES.has(a.subtype)
-          : (a.type === 'expense' || a.type === 'asset') && !SYSTEM_ONLY_SUBTYPES.has(a.subtype);
+          ? PAYMENT_ACCOUNT_SUBTYPES.has(a.subtype) && !(a.systemKey !== null && NOT_FOR_PAYMENT_KEYS.has(a.systemKey))
+          : (a.type === 'expense' || a.type === 'asset') && !SYSTEM_ONLY_SUBTYPES.has(a.subtype) && !(a.systemKey !== null && INPUT_TAX_KEYS.has(a.systemKey));
     if (!ok) throw businessRule('account_not_allowed', `${label}: account "${a.name}" cannot be used here.`);
     return a;
   }
 
   async create(ctx: ServiceContext, input: AccountInput): Promise<Account> {
+    return inTransaction(ctx.db, (tx) => this.createIn({ ...ctx, db: tx }, input));
+  }
+
+  /** Creates an account inside the caller's transaction (e.g. a bank account with its details). */
+  async createIn(ctx: TxContext, input: AccountInput): Promise<Account> {
     if (SYSTEM_ONLY_SUBTYPES.has(input.subtype)) {
       throw businessRule('system_subtype', 'Receivable and payable accounts are maintained by the system.');
     }
-    return inTransaction(ctx.db, async (tx) => {
-      if (input.parentId) await this.checkParent(tx, ctx.organisationId, input.parentId, input.subtype, null);
-      const account = await this.repo.create(tx, {
-        organisationId: ctx.organisationId,
-        name: input.name.trim(),
-        nameKey: nameKey(input.name),
-        code: input.code ?? null,
-        type: TYPE_OF_SUBTYPE[input.subtype],
-        subtype: input.subtype,
-        parentId: input.parentId ?? null,
-        description: input.description ?? null,
-      });
-      await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'account.created', entityType: 'account', entityId: account.id, metadata: { name: account.name, subtype: account.subtype } });
-      return account;
+    const tx = ctx.db;
+    if (input.parentId) await this.checkParent(tx, ctx.organisationId, input.parentId, input.subtype, null);
+    const account = await this.repo.create(tx, {
+      organisationId: ctx.organisationId,
+      name: input.name.trim(),
+      nameKey: nameKey(input.name),
+      code: input.code ?? null,
+      type: TYPE_OF_SUBTYPE[input.subtype],
+      subtype: input.subtype,
+      parentId: input.parentId ?? null,
+      description: input.description ?? null,
     });
+    await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'account.created', entityType: 'account', entityId: account.id, metadata: { name: account.name, subtype: account.subtype } });
+    return account;
   }
 
   async update(ctx: ServiceContext, id: string, input: AccountUpdateInput): Promise<Account> {

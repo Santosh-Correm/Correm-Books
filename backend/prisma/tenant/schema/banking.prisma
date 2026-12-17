@@ -1,0 +1,200 @@
+// Module 6 — Banking: bank and credit card accounts, statement import,
+// matching and categorisation, transfers and reconciliation.
+// The money itself lives in the ledger (journal_lines on the account's ledger
+// account); these tables hold bank details, the bank's own statement, and
+// which ledger lines have been reconciled.
+
+/// Bank or credit card details of a ledger account (subtype bank or credit_card).
+/// The account number is stored encrypted (AES-256-GCM); only its last four
+/// digits are kept in clear for display.
+model BankAccount {
+  id                     String   @id @default(uuid(7)) @db.Uuid
+  organisationId         Int      @map("organisation_id")
+  accountId              String   @unique @map("account_id") @db.Uuid
+  bankName               String?  @map("bank_name")
+  accountHolderName      String?  @map("account_holder_name")
+  accountNumberEncrypted String?  @map("account_number_encrypted")
+  accountNumberLast4     String?  @map("account_number_last4")
+  ifsc                   String?
+  branch                 String?
+  isPrimary              Boolean  @default(false) @map("is_primary")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version                Int      @default(1)
+
+  organisation    OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
+  account         Account               @relation("BankAccountLedger", fields: [accountId], references: [id], onDelete: Restrict)
+  imports         BankStatementImport[]
+  statementLines  BankStatementLine[]
+  reconciliations BankReconciliation[]
+
+  @@index([organisationId], map: "bank_accounts_org_idx")
+  @@map("bank_accounts")
+}
+
+/// One uploaded statement file (CSV) and what became of its rows.
+model BankStatementImport {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  bankAccountId  String   @map("bank_account_id") @db.Uuid
+  fileName       String?  @map("file_name")
+  totalRows      Int      @map("total_rows")
+  importedRows   Int      @map("imported_rows")
+  duplicateRows  Int      @map("duplicate_rows")
+  importedBy     String?  @map("imported_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  bankAccount  BankAccount         @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  lines        BankStatementLine[]
+
+  @@index([bankAccountId, createdAt], map: "bank_statement_imports_account_idx")
+  @@map("bank_statement_imports")
+}
+
+enum BankLineDirection {
+  deposit
+  withdrawal
+
+  @@map("bank_line_direction")
+}
+
+enum BankStatementLineStatus {
+  uncategorized
+  matched
+  categorized
+  excluded
+
+  @@map("bank_statement_line_status")
+}
+
+enum BankCategorization {
+  account
+  transfer
+  customer_payment
+  vendor_payment
+
+  @@map("bank_categorization")
+}
+
+/// A line of the bank's statement. `matched` links it to an existing ledger
+/// entry; `categorized` means banking created the entry (or document) for it.
+/// Each ledger entry explains at most one line of a bank account.
+model BankStatementLine {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  organisationId   Int                     @map("organisation_id")
+  bankAccountId    String                  @map("bank_account_id") @db.Uuid
+  importId         String?                 @map("import_id") @db.Uuid
+  transactionDate  DateTime                @map("transaction_date") @db.Date
+  description      String
+  reference        String?
+  direction        BankLineDirection
+  amount           Decimal                 @db.Decimal(20, 2)
+  /// sha256 of date, direction, amount, description, reference and the row's
+  /// occurrence among identical rows of its file: re-importing a statement
+  /// (or an overlapping one) skips the rows already imported.
+  dedupeHash       String                  @map("dedupe_hash")
+  status           BankStatementLineStatus @default(uncategorized)
+  journalEntryId   String?                 @map("journal_entry_id") @db.Uuid
+  categorization   BankCategorization?
+  counterAccountId String?                 @map("counter_account_id") @db.Uuid
+  /// The document banking created when categorising (transfer or payment id).
+  documentId       String?                 @map("document_id") @db.Uuid
+  notes            String?
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version          Int                     @default(1)
+
+  organisation   OrgIdentity          @relation(fields: [organisationId], references: [organisationId])
+  bankAccount    BankAccount          @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  import         BankStatementImport? @relation(fields: [importId], references: [id], onDelete: Restrict)
+  journalEntry   JournalEntry?        @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  counterAccount Account?             @relation("BankLineCounterAccount", fields: [counterAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([bankAccountId, dedupeHash], map: "bank_statement_lines_dedupe_key")
+  @@index([bankAccountId, status, transactionDate], map: "bank_statement_lines_account_status_idx")
+  @@index([journalEntryId], map: "bank_statement_lines_journal_idx")
+  @@map("bank_statement_lines")
+}
+
+enum BankTransferStatus {
+  posted
+  void
+
+  @@map("bank_transfer_status")
+}
+
+/// Money moved between two of the organisation's bank, cash or card accounts.
+model BankTransfer {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organisationId Int                @map("organisation_id")
+  fromAccountId  String             @map("from_account_id") @db.Uuid
+  toAccountId    String             @map("to_account_id") @db.Uuid
+  transferDate   DateTime           @map("transfer_date") @db.Date
+  amount         Decimal            @db.Decimal(20, 2)
+  reference      String?
+  description    String?
+  status         BankTransferStatus @default(posted)
+  voidedAt       DateTime?          @map("voided_at") @db.Timestamptz(6)
+  voidReason     String?            @map("void_reason")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  version        Int                @default(1)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  fromAccount  Account     @relation("BankTransferFrom", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccount    Account     @relation("BankTransferTo", fields: [toAccountId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, transferDate], map: "bank_transfers_org_date_idx")
+  @@map("bank_transfers")
+}
+
+enum BankReconciliationStatus {
+  in_progress
+  completed
+
+  @@map("bank_reconciliation_status")
+}
+
+/// Agreement of the ledger with one bank statement: the lines ticked as
+/// cleared, plus the opening balance (the previous completed reconciliation's
+/// closing balance), must equal the statement's closing balance.
+model BankReconciliation {
+  id                     String                   @id @default(uuid(7)) @db.Uuid
+  organisationId         Int                      @map("organisation_id")
+  bankAccountId          String                   @map("bank_account_id") @db.Uuid
+  statementDate          DateTime                 @map("statement_date") @db.Date
+  /// In the account's natural direction: money in the bank, or owed on the card.
+  statementEndingBalance Decimal                  @map("statement_ending_balance") @db.Decimal(20, 2)
+  openingBalance         Decimal                  @map("opening_balance") @db.Decimal(20, 2)
+  status                 BankReconciliationStatus @default(in_progress)
+  completedAt            DateTime?                @map("completed_at") @db.Timestamptz(6)
+  completedBy            String?                  @map("completed_by")
+  createdAt              DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version                Int                      @default(1)
+
+  organisation OrgIdentity              @relation(fields: [organisationId], references: [organisationId])
+  bankAccount  BankAccount              @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  lines        BankReconciliationLine[]
+
+  @@index([bankAccountId, statementDate], map: "bank_reconciliations_account_idx")
+  @@map("bank_reconciliations")
+}
+
+/// A ledger line cleared in a reconciliation (a line is cleared at most once).
+model BankReconciliationLine {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organisationId   Int      @map("organisation_id")
+  reconciliationId String   @map("reconciliation_id") @db.Uuid
+  journalLineId    String   @unique @map("journal_line_id") @db.Uuid
+  /// In the account's natural direction (positive increases the balance).
+  amount           Decimal  @db.Decimal(20, 2)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation   OrgIdentity        @relation(fields: [organisationId], references: [organisationId])
+  reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Cascade)
+  journalLine    JournalLine        @relation(fields: [journalLineId], references: [id], onDelete: Restrict)
+
+  @@index([reconciliationId], map: "bank_reconciliation_lines_reconciliation_idx")
+  @@map("bank_reconciliation_lines")
+}

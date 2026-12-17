@@ -33,9 +33,31 @@ export async function runDatabaseDdl(adminUrl: string, statements: string[], tim
   await client.connect();
   try {
     await client.query(`SET statement_timeout = ${String(Math.trunc(timeoutMs))}`);
-    for (const statement of statements) await client.query(statement);
+    for (const statement of statements) await runWithDropRetry(client, statement);
   } finally {
     await client.end();
+  }
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * DROP DATABASE … WITH (FORCE) fails, rather than waits, when a session it may
+ * not terminate is connected at that moment — typically an autovacuum worker
+ * that finishes within seconds — or when a connection arrives during the drop.
+ * Those two cases are retried a few times; anything else fails at once.
+ */
+async function runWithDropRetry(client: pg.Client, statement: string, attempts = 6): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await client.query(statement);
+      return;
+    } catch (err) {
+      const e = err as { code?: string; message?: string };
+      const transient = /^\s*DROP DATABASE/i.test(statement) && (e.code === '55006' || (e.code === '42501' && /terminate process/i.test(e.message ?? '')));
+      if (!transient || attempt >= attempts) throw err;
+      await sleep(500 * attempt);
+    }
   }
 }
 

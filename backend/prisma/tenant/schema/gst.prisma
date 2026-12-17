@@ -23,10 +23,16 @@ model TaxRate {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
-  items        Item[]
-  invoiceLines InvoiceLine[]
-  billLines    BillLine[]
+  organisation       OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  items              Item[]
+  invoiceLines       InvoiceLine[]
+  estimateLines      EstimateLine[]
+  salesOrderLines    SalesOrderLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  billLines          BillLine[]
+  creditNoteLines    CreditNoteLine[]
+  vendorCreditLines  VendorCreditLine[]
+  expenseLines       ExpenseLine[]
 
   @@unique([organisationId, nameKey], map: "tax_rates_name_key")
   @@map("tax_rates")

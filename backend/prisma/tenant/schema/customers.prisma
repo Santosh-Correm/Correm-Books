@@ -43,7 +43,11 @@ model Customer {
   contactPersons CustomerContactPerson[]
   journalLines   JournalLine[]
   invoices       Invoice[]
+  estimates      Estimate[]
+  salesOrders    SalesOrder[]
   payments       CustomerPayment[]
+  creditNotes    CreditNote[]
+  expenses       Expense[]
 
   @@unique([organisationId, nameKey], map: "customers_name_key")
   @@index([organisationId, status], map: "customers_status_idx")

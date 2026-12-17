@@ -42,7 +42,9 @@ export class ReportRepository {
                i.invoice_date AS "documentDate", i.due_date AS "dueDate", i.total,
                i.total - coalesce((SELECT sum(a.amount) FROM customer_payment_allocations a
                                      JOIN customer_payments p ON p.id = a.payment_id
-                                    WHERE a.invoice_id = i.id AND p.status = 'recorded' AND p.payment_date <= ${asOf}), 0) AS balance
+                                    WHERE a.invoice_id = i.id AND p.status = 'recorded' AND p.payment_date <= ${asOf}), 0)
+                         - coalesce((SELECT sum(ca.amount) FROM credit_note_applications ca
+                                    WHERE ca.invoice_id = i.id AND ca.applied_date <= ${asOf}), 0) AS balance
           FROM invoices i JOIN customers c ON c.id = i.customer_id
          WHERE i.organisation_id = ${organisationId} AND i.status NOT IN ('draft', 'void') AND i.invoice_date <= ${asOf}
       ) t WHERE balance > 0
@@ -56,7 +58,9 @@ export class ReportRepository {
                b.bill_date AS "documentDate", b.due_date AS "dueDate", b.total,
                b.total - coalesce((SELECT sum(a.amount) FROM vendor_payment_allocations a
                                      JOIN vendor_payments p ON p.id = a.payment_id
-                                    WHERE a.bill_id = b.id AND p.status = 'recorded' AND p.payment_date <= ${asOf}), 0) AS balance
+                                    WHERE a.bill_id = b.id AND p.status = 'recorded' AND p.payment_date <= ${asOf}), 0)
+                         - coalesce((SELECT sum(va.amount) FROM vendor_credit_applications va
+                                    WHERE va.bill_id = b.id AND va.applied_date <= ${asOf}), 0) AS balance
           FROM bills b JOIN vendors v ON v.id = b.vendor_id
          WHERE b.organisation_id = ${organisationId} AND b.status NOT IN ('draft', 'void') AND b.bill_date <= ${asOf}
       ) t WHERE balance > 0

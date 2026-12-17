@@ -124,6 +124,20 @@ export class TestClient {
     return this.capture(await this.prepare(request(this.app).get(path), headers, false).redirects(0));
   }
 
+  /** GET a binary response (downloads): the body is collected as a Buffer. */
+  async getBinary(path: string): Promise<request.Response> {
+    const t = this.prepare(request(this.app).get(path), {}, false)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          done(null, Buffer.concat(chunks));
+        });
+      });
+    return this.capture(await t);
+  }
+
   async post(path: string, body?: unknown, opts: { headers?: Headers; csrf?: boolean } = {}): Promise<request.Response> {
     const t = this.prepare(request(this.app).post(path), opts.headers ?? {}, opts.csrf ?? true);
     return this.capture(await (body === undefined ? t : t.send(body as object)));

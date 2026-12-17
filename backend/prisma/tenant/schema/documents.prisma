@@ -1,0 +1,46 @@
+// Module 16 — Documents (owned by modules/documents).
+// Files attached to records (receipts on expenses, vendor invoices on bills,
+// signed quotes on estimates…). The bytes live on disk in the organisation's
+// own folder under a random name; this table holds only the metadata.
+
+enum AttachmentEntity {
+  customer
+  vendor
+  item
+  estimate
+  sales_order
+  invoice
+  credit_note
+  customer_payment
+  purchase_order
+  bill
+  vendor_credit
+  vendor_payment
+  expense
+  manual_journal
+
+  @@map("attachment_entity")
+}
+
+model Attachment {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organisationId Int              @map("organisation_id")
+  entityType     AttachmentEntity @map("entity_type")
+  entityId       String           @map("entity_id") @db.Uuid
+  /// Display name (path and unsafe characters removed; extension of the detected type).
+  fileName       String           @map("file_name")
+  /// Random name of the file in the organisation's attachments folder (never derived from input).
+  storedName     String           @map("stored_name")
+  /// Type detected from the bytes, served on download.
+  contentType    String           @map("content_type")
+  sizeBytes      Int              @map("size_bytes")
+  sha256         String           @db.Char(64)
+  uploadedBy     String           @map("uploaded_by")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+
+  @@unique([organisationId, storedName], map: "attachments_stored_name_key")
+  @@index([organisationId, entityType, entityId], map: "attachments_entity_idx")
+  @@map("attachments")
+}

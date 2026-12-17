@@ -35,7 +35,10 @@ model Vendor {
   bankAccounts   VendorBankAccount[]
   journalLines   JournalLine[]
   bills          Bill[]
+  purchaseOrders PurchaseOrder[]
   payments       VendorPayment[]
+  vendorCredits  VendorCredit[]
+  expenses       Expense[]
 
   @@unique([organisationId, nameKey], map: "vendors_name_key")
   @@index([organisationId, status], map: "vendors_status_idx")

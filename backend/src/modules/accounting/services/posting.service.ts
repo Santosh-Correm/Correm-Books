@@ -63,11 +63,26 @@ export interface PostingResult {
  * audit record. The database independently refuses unbalanced, back-dated
  * (locked) or modified journals.
  */
+/**
+ * Called inside the reversing transaction, before a reversal is posted. A
+ * hook may refuse (throw a business rule) or bring its own records in line
+ * (e.g. banking releases statement lines the entry explained). This lets
+ * modules that depend on accounting react without accounting depending on them.
+ */
+export type ReversalHook = (ctx: TxContext, entry: JournalWithLines) => Promise<void>;
+
 export class JournalPostingService {
+  private readonly reversalHooks = new Map<string, ReversalHook>();
+
   constructor(
     private readonly accounts = new AccountRepository(),
     private readonly journals = new JournalRepository(),
   ) {}
+
+  /** Registers (or replaces) a named reversal hook; see ReversalHook. */
+  onReverse(name: string, hook: ReversalHook): void {
+    this.reversalHooks.set(name, hook);
+  }
 
   async post(ctx: TxContext, request: JournalPostingRequest, options: { allowInactiveAccounts?: boolean; reversalOfId?: string } = {}): Promise<PostingResult> {
     const { db, organisationId } = ctx;
@@ -192,6 +207,7 @@ export class JournalPostingService {
       throw conflict('This journal entry has already been reversed.', { reversalId: already.id });
     }
     if (input.date < fromDbDate(original.entryDate)) throw businessRule('reversal_before_original', 'A reversal cannot be dated before the entry it reverses.');
+    for (const hook of this.reversalHooks.values()) await hook(ctx, original);
     const lines = reversedLines(
       original.lines.map((l) => ({
         accountId: l.accountId,

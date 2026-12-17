@@ -78,6 +78,8 @@ const EnvSchema = z.object({
   OUTBOX_LEASE_SECONDS: intFromEnv(10, 3600, 300),
   JOB_CONCURRENCY: intFromEnv(1, 64, 4),
   DATA_DIR: z.string().min(1).default('.local/data'),
+  /** Largest file one attachment upload may carry (bytes). */
+  ATTACHMENT_MAX_BYTES: intFromEnv(1024, 25 * 1024 * 1024, 10 * 1024 * 1024),
 
   AUTH_MODE: z.enum(['sso', 'dev']).default('sso'),
   SUITE_ISSUER: z.string().min(1).optional(),
@@ -228,6 +230,7 @@ export interface AppConfig {
   jobs: { concurrency: number };
   cors: { allowedOrigins: string[] };
   dataDir: string;
+  attachments: { maxBytes: number };
   auth: {
     mode: 'sso' | 'dev';
     sessionIdleMinutes: number;
@@ -288,6 +291,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     jobs: { concurrency: env.JOB_CONCURRENCY },
     cors: { allowedOrigins: env.CORS_ALLOWED_ORIGINS },
     dataDir: path.resolve(env.DATA_DIR),
+    attachments: { maxBytes: env.ATTACHMENT_MAX_BYTES },
     auth: {
       mode: env.AUTH_MODE,
       sessionIdleMinutes: env.SESSION_IDLE_MINUTES,

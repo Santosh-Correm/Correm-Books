@@ -13,7 +13,7 @@ import { accountService } from './services/account.service.js';
 import { journalService } from './services/journal.service.js';
 import { ledgerService } from './services/ledger.service.js';
 
-export { postingService, JournalPostingService, type JournalPostingRequest, type PostingLineInput, type PostingResult } from './services/posting.service.js';
+export { postingService, JournalPostingService, type JournalPostingRequest, type PostingLineInput, type PostingResult, type ReversalHook } from './services/posting.service.js';
 export { ledgerService, LedgerService, normalBalance, type AccountBalance } from './services/ledger.service.js';
 export { accountService, AccountService } from './services/account.service.js';
 export { journalService } from './services/journal.service.js';

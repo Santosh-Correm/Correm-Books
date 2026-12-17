@@ -1,0 +1,93 @@
+// Module 4 � Purchases: purchase orders. A PO does not post; it becomes bills.
+// Bills and bill lines keep a link to the order (line) they bill.
+
+enum PurchaseOrderStatus {
+  draft
+  issued
+  closed
+  void
+
+  @@map("purchase_order_status")
+}
+
+/// An order placed with a vendor. Billed in one or more bills; closes when
+/// every line is fully billed (or when closed by hand).
+model PurchaseOrder {
+  id                   String              @id @default(uuid(7)) @db.Uuid
+  organisationId       Int                 @map("organisation_id")
+  purchaseOrderNumber  String              @map("purchase_order_number")
+  vendorId             String              @map("vendor_id") @db.Uuid
+  orderDate            DateTime            @map("order_date") @db.Date
+  expectedDeliveryDate DateTime?           @map("expected_delivery_date") @db.Date
+  reference            String?
+  sourceOfSupply       String              @map("source_of_supply") @db.Char(2)
+  supplyType           SupplyType          @map("supply_type")
+  gstTreatment         GstTreatment        @map("gst_treatment")
+  vendorGstin          String?             @map("vendor_gstin")
+  reverseCharge        Boolean             @default(false) @map("reverse_charge")
+  taxInclusive         Boolean             @default(false) @map("tax_inclusive")
+  subTotal             Decimal             @map("sub_total") @db.Decimal(20, 4)
+  discountTotal        Decimal             @map("discount_total") @db.Decimal(20, 4)
+  taxableTotal         Decimal             @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal            Decimal             @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal            Decimal             @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal            Decimal             @map("igst_total") @db.Decimal(20, 4)
+  taxTotal             Decimal             @map("tax_total") @db.Decimal(20, 4)
+  roundOff             Decimal             @map("round_off") @db.Decimal(20, 4)
+  total                Decimal             @db.Decimal(20, 4)
+  status               PurchaseOrderStatus @default(draft)
+  autoClosed           Boolean             @default(false) @map("auto_closed")
+  notes                String?
+  issuedAt             DateTime?           @map("issued_at") @db.Timestamptz(6)
+  closedAt             DateTime?           @map("closed_at") @db.Timestamptz(6)
+  voidedAt             DateTime?           @map("voided_at") @db.Timestamptz(6)
+  voidReason           String?             @map("void_reason")
+  version              Int                 @default(1)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  vendor       Vendor              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  lines        PurchaseOrderLine[]
+  bills        Bill[]
+
+  @@unique([organisationId, purchaseOrderNumber], map: "purchase_orders_number_key")
+  @@index([organisationId, vendorId, orderDate], map: "purchase_orders_vendor_idx")
+  @@index([organisationId, status, orderDate], map: "purchase_orders_status_idx")
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  organisationId  Int           @map("organisation_id")
+  purchaseOrderId String        @map("purchase_order_id") @db.Uuid
+  lineNumber      Int           @map("line_number")
+  itemId          String?       @map("item_id") @db.Uuid
+  description     String
+  hsnSac          String?       @map("hsn_sac")
+  quantity        Decimal       @db.Decimal(18, 6)
+  unit            String?
+  rate            Decimal       @db.Decimal(20, 4)
+  discountType    DiscountType? @map("discount_type")
+  discountValue   Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId       String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent  Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  accountId       String        @map("account_id") @db.Uuid
+  grossAmount     Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount  Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount   Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount      Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount      Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount      Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount     Decimal       @map("total_amount") @db.Decimal(20, 4)
+
+  organisation  OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  item          Item?         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate       TaxRate?      @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  billLines     BillLine[]
+
+  @@unique([purchaseOrderId, lineNumber], map: "purchase_order_lines_line_key")
+  @@map("purchase_order_lines")
+}

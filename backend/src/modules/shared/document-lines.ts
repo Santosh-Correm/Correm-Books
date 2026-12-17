@@ -108,7 +108,12 @@ export async function computeDocumentLines(
     return { percent, kind: t.kind };
   });
   if (!options.gstAllowed && taxPercents.some((t) => t.percent !== null && dec(t.percent).gt(0))) {
-    throw businessRule('gst_not_applicable', 'This business is not registered for regular GST, so it cannot charge GST on sales. Remove the GST rates or update the GST registration in Settings.');
+    throw businessRule(
+      'gst_not_applicable',
+      options.use === 'sale'
+        ? 'This business is not registered for regular GST, so it cannot charge GST on sales. Remove the GST rates or update the GST registration in Settings.'
+        : 'This supplier cannot charge GST (unregistered, composition or overseas). Remove the GST rates, or use reverse charge where it applies.',
+    );
   }
 
   let result: TaxDocumentResult;

@@ -8,16 +8,20 @@ import { addDays, fromDbDate, money, toDbDate, todayIst } from '../../../common/
 import { inTransaction } from '../../../database/transaction-manager.js';
 import { emitEvent } from '../../../events/outbox/outbox.repository.js';
 import { Prisma } from '../../../generated/tenant/client.js';
-import { ledgerService, postingService, type PostingLineInput } from '../../accounting/index.js';
+import { ledgerService, postingService } from '../../accounting/index.js';
 import { customerService, type CustomerFull } from '../../customers/index.js';
-import { FOREIGN_STATE_CODE, supplyTypeOf } from '../../gst/index.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
-import { computeDocumentLines, totalsByAccount, type ComputedDocument } from '../../shared/document-lines.js';
+import { movesMoney } from '../../shared/document-posting.js';
 import { settle } from '../../shared/settlement.js';
+import { storedLineAsInput } from '../../shared/stored-lines.js';
 import { OPEN_STATUSES, paymentStatus } from '../domain/invoice-status.js';
+import { salesAmountsOf } from '../domain/amounts.js';
+import { salesPostingLines } from '../domain/posting.js';
 import { SalesEvents } from '../events/sales.events.js';
 import { InvoiceRepository, type InvoiceFilter, type InvoiceFull } from '../repositories/invoice.repository.js';
+import { checkSalesOrderLinks, refreshSalesOrderStatus, releaseEstimate } from './order-links.js';
+import { computeSalesDocument } from './sales-document.js';
 import type { InvoiceCreateInput, InvoiceUpdateInput } from '../validators/sales.schema.js';
 
 registerUniqueConstraint('invoices_number_key', 'An invoice with this number already exists.', 'invoiceNumber');
@@ -35,6 +39,11 @@ function addressSnapshot(c: CustomerFull, kind: 'billing' | 'shipping'): Address
  * partially paid → paid; approved/sent invoices without payments can be voided
  * (posting reversed). Only drafts are edited or deleted.
  *
+ * An invoice may come from an estimate (estimateId) and its lines may bill
+ * lines of one confirmed sales order (salesOrderLineId): quantities are
+ * checked against what is left on the order, the order closes itself when
+ * fully invoiced and reopens when such an invoice is voided.
+ *
  * Posting at approval (through the accounting engine):
  *   Dr Accounts Receivable (customer)  total
  *   Cr income account(s)               taxable value per account
@@ -45,14 +54,25 @@ export class InvoiceService {
   constructor(private readonly repo = new InvoiceRepository()) {}
 
   async create(ctx: ServiceContext, input: InvoiceCreateInput): Promise<InvoiceFull> {
-    return inTransaction(ctx.db, async (tx) => {
-      const txc = { ...ctx, db: tx };
-      const prepared = await this.prepare(txc, input);
-      const invoiceNumber = input.invoiceNumber ?? (await settingsService.nextNumber(txc, 'invoice'));
-      const invoice = await this.repo.create(tx, { ...prepared.header, organisationId: ctx.organisationId, invoiceNumber, status: 'draft' }, prepared.lineRows(ctx.organisationId));
-      await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'invoice.created', entityType: 'invoice', entityId: invoice.id, metadata: { invoiceNumber, total: money(invoice.total) } });
-      return invoice;
+    return inTransaction(ctx.db, (tx) => this.createIn({ ...ctx, db: tx }, input));
+  }
+
+  /** Creates a draft inside the caller's transaction (estimate and sales order conversion). */
+  async createIn(ctx: TxContext, input: InvoiceCreateInput, origin: { estimateId?: string } = {}): Promise<InvoiceFull> {
+    const prepared = await this.prepare(ctx, input);
+    const invoiceNumber = input.invoiceNumber ?? (await settingsService.nextNumber(ctx, 'invoice'));
+    const invoice = await this.repo.create(
+      ctx.db,
+      { ...prepared.header, organisationId: ctx.organisationId, invoiceNumber, status: 'draft', estimateId: origin.estimateId ?? null },
+      prepared.lineRows(ctx.organisationId),
+    );
+    await auditService.record(ctx.db, ctx.organisationId, ctx.actor, {
+      action: 'invoice.created',
+      entityType: 'invoice',
+      entityId: invoice.id,
+      metadata: { invoiceNumber, total: money(invoice.total), ...(origin.estimateId ? { estimateId: origin.estimateId } : {}), ...(invoice.salesOrderId ? { salesOrderId: invoice.salesOrderId } : {}) },
     });
+    return invoice;
   }
 
   async update(ctx: ServiceContext, id: string, input: InvoiceUpdateInput): Promise<InvoiceFull> {
@@ -70,14 +90,9 @@ export class InvoiceService {
         taxInclusive: input.taxInclusive ?? before.taxInclusive,
         notes: input.notes === undefined ? before.notes : input.notes,
         terms: input.terms === undefined ? before.terms : input.terms,
-        lines:
-          input.lines ??
-          before.lines.map((l) => ({
-            itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: l.quantity.toString(), unit: l.unit, rate: l.rate.toString(),
-            discountType: l.discountType, discountValue: l.discountValue?.toString() ?? null, taxRateId: l.taxRateId, accountId: l.accountId,
-          })),
+        lines: input.lines ?? before.lines.map((l) => ({ ...storedLineAsInput(l), salesOrderLineId: l.salesOrderLineId })),
       };
-      const prepared = await this.prepare(txc, merged);
+      const prepared = await this.prepare(txc, merged, id);
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, input.version, { ...prepared.header, ...(input.invoiceNumber ? { invoiceNumber: input.invoiceNumber } : {}) }), true, 'Invoice');
       await this.repo.replaceLines(tx, ctx.organisationId, id, prepared.lineRows(ctx.organisationId));
       const after = await this.get(txc, id);
@@ -96,6 +111,7 @@ export class InvoiceService {
       const inv = await this.locked({ ...ctx, db: tx }, id);
       if (inv.status !== 'draft') throw invalidTransition('Invoice', inv.status, 'deleted (only drafts can be deleted; void it instead)');
       await this.repo.delete(tx, ctx.organisationId, id);
+      if (inv.estimateId) await releaseEstimate(tx, ctx.organisationId, inv.estimateId);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'invoice.deleted', entityType: 'invoice', entityId: id, metadata: { invoiceNumber: inv.invoiceNumber } });
     });
   }
@@ -109,8 +125,11 @@ export class InvoiceService {
       if (inv.version !== version) throw conflict('Invoice was changed by someone else. Reload it and try again.');
       const customer = await customerService.requireActive(txc, inv.customerId);
       await this.checkCreditLimit(txc, customer, money(inv.total));
+      // The order may have been closed or voided since the draft was saved.
+      await checkSalesOrderLinks(txc, { customerId: inv.customerId, invoiceId: id, lines: inv.lines.map((l) => ({ salesOrderLineId: l.salesOrderLineId, quantity: l.quantity.toString() })) });
       await this.post(txc, inv);
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { status: 'approved', approvedAt: new Date() }), true, 'Invoice');
+      if (inv.salesOrderId) await refreshSalesOrderStatus(txc, inv.salesOrderId);
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'invoice.approved', entityType: 'invoice', entityId: id, metadata: { invoiceNumber: inv.invoiceNumber, total: money(inv.total) } });
       await this.emit(txc, SalesEvents.invoiceApproved.eventType, after, `invoice:${id}:approved`);
@@ -144,6 +163,7 @@ export class InvoiceService {
       const posting = await postingService.activePostingFor(txc, 'invoice', id);
       if (posting) await postingService.reverse(txc, posting.id, { date: fromDbDate(inv.invoiceDate), reason: `Invoice ${inv.invoiceNumber} voided: ${reason}`, idempotencyKey: `invoice:${id}:void` });
       await this.repo.update(tx, ctx.organisationId, id, inv.version, { status: 'void', voidedAt: new Date(), voidReason: reason });
+      if (inv.salesOrderId) await refreshSalesOrderStatus(txc, inv.salesOrderId);
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'invoice.voided', entityType: 'invoice', entityId: id, metadata: { reason } });
       await this.emit(txc, SalesEvents.invoiceVoided.eventType, after, `invoice:${id}:voided`);
@@ -157,6 +177,11 @@ export class InvoiceService {
     return inv;
   }
 
+  /** The invoice, or null when it does not exist in this organisation (for references in request bodies). */
+  find(ctx: Pick<TxContext, 'db' | 'organisationId'>, id: string): Promise<InvoiceFull | null> {
+    return this.repo.find(ctx.db, ctx.organisationId, id);
+  }
+
   list(ctx: ServiceContext, f: InvoiceFilter, sort: Parameters<InvoiceRepository['list']>[3], page: PageQuery) {
     return this.repo.list(ctx.db, ctx.organisationId, f, sort, offsetOf(page), page.pageSize);
   }
@@ -166,83 +191,72 @@ export class InvoiceService {
    * payment service inside its transaction; the invoice row is locked first so
    * concurrent payments cannot over-apply.
    */
-  async applyPayment(ctx: TxContext, invoiceId: string, customerId: string, amount: Decimal): Promise<InvoiceFull> {
+  applyPayment(ctx: TxContext, invoiceId: string, customerId: string, amount: Decimal): Promise<InvoiceFull> {
+    return this.settleWith(ctx, invoiceId, customerId, amount, 'payment');
+  }
+
+  /** Applies (positive) or removes (negative) part of a credit note's balance. */
+  applyCredit(ctx: TxContext, invoiceId: string, customerId: string, amount: Decimal): Promise<InvoiceFull> {
+    return this.settleWith(ctx, invoiceId, customerId, amount, 'credit');
+  }
+
+  // ---- internals ----------------------------------------------------------------
+
+  private async settleWith(ctx: TxContext, invoiceId: string, customerId: string, amount: Decimal, source: 'payment' | 'credit'): Promise<InvoiceFull> {
     const inv = await this.locked(ctx, invoiceId);
     if (inv.customerId !== customerId) throw businessRule('invoice_other_customer', `Invoice ${inv.invoiceNumber} belongs to another customer.`);
-    if (amount.gt(0) && !OPEN_STATUSES.includes(inv.status)) throw businessRule('invoice_not_open', `Invoice ${inv.invoiceNumber} is ${inv.status} and cannot receive payments.`);
+    if (amount.gt(0) && !OPEN_STATUSES.includes(inv.status)) throw businessRule('invoice_not_open', `Invoice ${inv.invoiceNumber} is ${inv.status} and cannot be settled.`);
     const { paid, balance } = settle({ number: `invoice ${inv.invoiceNumber}`, total: money(inv.total), amountPaid: money(inv.amountPaid), balanceDue: money(inv.balanceDue) }, amount);
+    const credits = source === 'credit' ? dec(money(inv.creditsApplied)).plus(amount) : dec(money(inv.creditsApplied));
     const status = paymentStatus({ amountPaidZero: paid.isZero(), balanceDueZero: balance.isZero(), sent: inv.sentAt !== null });
-    await this.repo.update(ctx.db, ctx.organisationId, invoiceId, inv.version, { amountPaid: toAmountString(paid), balanceDue: toAmountString(balance), status });
+    await this.repo.update(ctx.db, ctx.organisationId, invoiceId, inv.version, { amountPaid: toAmountString(paid), creditsApplied: toAmountString(credits), balanceDue: toAmountString(balance), status });
     const after = await this.get(ctx, invoiceId);
     await emitEvent(ctx.db, ctx.organisationId, {
       eventType: SalesEvents.invoicePaymentApplied.eventType,
       aggregateType: 'invoice',
       aggregateId: invoiceId,
-      idempotencyKey: `invoice:${invoiceId}:payment:v${String(after.version)}`,
+      idempotencyKey: `invoice:${invoiceId}:settlement:v${String(after.version)}`,
       correlationId: ctx.actor.requestId,
-      payload: { invoiceId, invoiceNumber: after.invoiceNumber, customerId, total: money(after.total), status: after.status, amountApplied: toAmountString(amount), balanceDue: money(after.balanceDue) },
+      payload: { invoiceId, invoiceNumber: after.invoiceNumber, customerId, total: money(after.total), status: after.status, amountApplied: toAmountString(amount), balanceDue: money(after.balanceDue), source },
     });
     return after;
   }
-
-  // ---- internals ----------------------------------------------------------------
 
   private async locked(ctx: Pick<TxContext, 'db' | 'organisationId'>, id: string): Promise<InvoiceFull> {
     if (!(await this.repo.lock(ctx.db, ctx.organisationId, id))) throw notFound('Invoice');
     return this.get(ctx, id);
   }
 
-  /** Validates the customer and computes header and lines (server-side totals; client totals are never trusted). */
-  private async prepare(ctx: TxContext, input: InvoiceCreateInput) {
+  /**
+   * Validates the customer and the sales order links and computes header and
+   * lines (server-side totals; client totals are never trusted).
+   */
+  private async prepare(ctx: TxContext, input: InvoiceCreateInput, invoiceId?: string) {
     const customer = await customerService.requireActive(ctx, input.customerId);
-    const settings = await settingsService.get(ctx.db, ctx.organisationId);
+    const salesOrderId = await checkSalesOrderLinks(ctx, { customerId: customer.id, invoiceId, lines: input.lines });
     const invoiceDate = input.invoiceDate ?? todayIst();
     const terms = input.paymentTermDays ?? customer.paymentTermDays ?? (await settingsService.defaultTermDays(ctx.db, ctx.organisationId));
     const dueDate = input.dueDate ?? addDays(invoiceDate, terms);
     if (dueDate < invoiceDate) throw businessRule('due_before_date', 'The due date cannot be before the invoice date.');
-    const placeOfSupply = input.placeOfSupply ?? customer.placeOfSupply ?? settings.stateCode;
-    if (!placeOfSupply) throw businessRule('place_of_supply_required', "Set the customer's place of supply (or your business state in Settings).");
-    const exportOrSez = customer.gstTreatment === 'overseas' || customer.gstTreatment === 'special_economic_zone' || placeOfSupply === FOREIGN_STATE_CODE;
-    const supplyType = exportOrSez ? 'inter_state' : supplyTypeOf(settings.stateCode, placeOfSupply);
-    const computed: ComputedDocument = await computeDocumentLines(ctx, input.lines, {
-      use: 'sale',
-      supplyType,
-      taxInclusive: input.taxInclusive ?? settings.pricesIncludeTax,
-      roundTotalToRupee: settings.roundOffTotals,
-      gstAllowed: settings.gstRegistered && !settings.compositionScheme,
-    });
-    const t = computed.totals;
+    const doc = await computeSalesDocument(ctx, customer, input);
     return {
-      computed,
+      computed: doc.computed,
       header: {
+        ...doc.header,
         customerId: customer.id,
+        salesOrderId,
         invoiceDate: toDbDate(invoiceDate),
         dueDate: toDbDate(dueDate),
         paymentTermDays: terms,
         orderNumber: input.orderNumber ?? null,
-        placeOfSupply,
-        supplyType,
-        gstTreatment: customer.gstTreatment,
-        customerGstin: customer.gstin,
         billingAddress: addressSnapshot(customer, 'billing') ?? Prisma.DbNull,
         shippingAddress: addressSnapshot(customer, 'shipping') ?? Prisma.DbNull,
-        taxInclusive: input.taxInclusive ?? settings.pricesIncludeTax,
-        subTotal: t.subTotal,
-        discountTotal: t.discountTotal,
-        taxableTotal: t.taxableTotal,
-        cgstTotal: t.cgstTotal,
-        sgstTotal: t.sgstTotal,
-        igstTotal: t.igstTotal,
-        taxTotal: t.taxTotal,
-        roundOff: t.roundOff,
-        total: t.total,
         amountPaid: '0',
-        balanceDue: t.total,
-        notes: input.notes ?? settings.invoiceNotes,
-        terms: input.terms ?? settings.invoiceTerms,
+        balanceDue: doc.header.total,
+        notes: input.notes ?? doc.settings.invoiceNotes,
+        terms: input.terms ?? doc.settings.invoiceTerms,
       },
-      lineRows: (organisationId: number) =>
-        computed.lines.map(({ taxKind: _k, ...l }) => ({ ...l, organisationId })),
+      lineRows: (organisationId: number) => doc.lineRows(organisationId).map((row, i) => ({ ...row, salesOrderLineId: input.lines[i]?.salesOrderLineId ?? null })),
     };
   }
 
@@ -259,20 +273,8 @@ export class InvoiceService {
   }
 
   private async post(ctx: TxContext, inv: InvoiceFull): Promise<void> {
-    const total = money(inv.total);
-    if (dec(total).isZero()) return; // nothing to post for a zero-value invoice
-    const computedLines = inv.lines.map((l) => ({ accountId: l.accountId, taxableAmount: money(l.taxableAmount) }));
-    const byAccount = totalsByAccount(computedLines, (l) => l.taxableAmount);
-    const lines: PostingLineInput[] = [
-      { systemKey: 'accounts_receivable', debit: total, customerId: inv.customerId, description: `Invoice ${inv.invoiceNumber}` },
-      ...[...byAccount].map(([accountId, amount]) => ({ accountId, credit: amount })),
-      { systemKey: 'output_cgst', credit: money(inv.cgstTotal), taxComponent: 'cgst' },
-      { systemKey: 'output_sgst', credit: money(inv.sgstTotal), taxComponent: 'sgst' },
-      { systemKey: 'output_igst', credit: money(inv.igstTotal), taxComponent: 'igst' },
-    ];
-    const roundOff = dec(money(inv.roundOff));
-    if (roundOff.gt(0)) lines.push({ systemKey: 'round_off', credit: toAmountString(roundOff) });
-    if (roundOff.lt(0)) lines.push({ systemKey: 'round_off', debit: toAmountString(roundOff.negated()) });
+    const lines = salesPostingLines(salesAmountsOf(inv, `Invoice ${inv.invoiceNumber}`));
+    if (!movesMoney(lines)) return; // nothing to post for a zero-value invoice
     await postingService.post(ctx, {
       sourceModule: 'sales',
       sourceType: 'invoice',

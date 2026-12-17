@@ -70,12 +70,26 @@ model Account {
   children     Account[]   @relation("AccountTree")
 
   journalLines           JournalLine[]
-  itemsSales             Item[]            @relation("ItemSalesAccount")
-  itemsPurchase          Item[]            @relation("ItemPurchaseAccount")
+  itemsSales             Item[]               @relation("ItemSalesAccount")
+  itemsPurchase          Item[]               @relation("ItemPurchaseAccount")
   invoiceLines           InvoiceLine[]
+  estimateLines          EstimateLine[]
+  salesOrderLines        SalesOrderLine[]
+  purchaseOrderLines     PurchaseOrderLine[]
   customerPaymentDeposit CustomerPayment[]
   billLines              BillLine[]
   vendorPaymentsPaidFrom VendorPayment[]
+  creditNoteLines        CreditNoteLine[]
+  creditNoteRefunds      CreditNoteRefund[]
+  vendorCreditLines      VendorCreditLine[]
+  vendorCreditRefunds    VendorCreditRefund[]
+  expenseLines           ExpenseLine[]
+  expensesPaidThrough    Expense[]            @relation("ExpensePaidThrough")
+  expensesReimbursedFrom Expense[]            @relation("ExpenseReimbursedFrom")
+  bankAccount            BankAccount?         @relation("BankAccountLedger")
+  bankLinesCounter       BankStatementLine[]  @relation("BankLineCounterAccount")
+  bankTransfersFrom      BankTransfer[]       @relation("BankTransferFrom")
+  bankTransfersTo        BankTransfer[]       @relation("BankTransferTo")
 
   @@unique([organisationId, nameKey], map: "accounts_name_key")
   @@unique([organisationId, code], map: "accounts_code_key")
@@ -109,10 +123,11 @@ model JournalEntry {
   postedByName   String?   @map("posted_by_name")
   correlationId  String?   @map("correlation_id")
 
-  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
-  reversalOf   JournalEntry? @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy   JournalEntry? @relation("Reversal")
-  lines        JournalLine[]
+  organisation       OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  reversalOf         JournalEntry?       @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy         JournalEntry?       @relation("Reversal")
+  lines              JournalLine[]
+  bankStatementLines BankStatementLine[]
 
   @@unique([organisationId, idempotencyKey], map: "journal_entries_idempotency_key")
   @@index([organisationId, entryDate], map: "journal_entries_date_idx")
@@ -137,11 +152,12 @@ model JournalLine {
   /// GST component of a tax line (tax ledger and GST reports).
   taxComponent   TaxComponent? @map("tax_component")
 
-  organisation OrgIdentity  @relation(fields: [organisationId], references: [organisationId])
-  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
-  account      Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  customer     Customer?    @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  vendor       Vendor?      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  organisation OrgIdentity             @relation(fields: [organisationId], references: [organisationId])
+  journalEntry JournalEntry            @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  account      Account                 @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  customer     Customer?               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  vendor       Vendor?                 @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  reconciled   BankReconciliationLine?
 
   @@unique([journalEntryId, lineNumber], map: "journal_lines_entry_line_key")
   @@index([organisationId, accountId, entryDate], map: "journal_lines_account_date_idx")

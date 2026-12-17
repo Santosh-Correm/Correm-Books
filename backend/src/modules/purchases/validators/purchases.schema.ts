@@ -5,6 +5,11 @@ import { PlaceOfSupplySchema } from '../../gst/index.js';
 import { DocumentLineBody } from '../../shared/document-lines.js';
 import { updateBodyOf } from '../../../common/validation/update-body.js';
 
+/** A bill line, optionally billing a line of an issued purchase order. */
+export const BillLineBody = DocumentLineBody.extend({
+  purchaseOrderLineId: z.uuid().optional().nullable().openapi({ description: 'The purchase order line this line bills (quantity is checked against what is left on the order)' }),
+}).strict();
+
 const billFields = {
   vendorId: z.uuid(),
   billNumber: z.string().trim().min(1).max(50).openapi({ description: "The vendor's own invoice number (unique per vendor)" }),
@@ -16,7 +21,7 @@ const billFields = {
   reverseCharge: z.boolean().optional().openapi({ description: 'Tax is payable by your organisation (reverse charge), not charged by the vendor' }),
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
-  lines: z.array(DocumentLineBody).min(1).max(200),
+  lines: z.array(BillLineBody).min(1).max(200),
 };
 
 export const BillCreateBody = z.object(billFields).strict();

@@ -35,3 +35,15 @@ export function defaultStateCode(p: Pick<PartyGstFields, 'gstTreatment' | 'gstin
   if (p.gstTreatment === 'overseas') return FOREIGN_STATE_CODE;
   return p.gstin ? stateCodeOfGstin(p.gstin) : null;
 }
+
+/**
+ * Suppliers that may charge GST on their own invoice. Composition dealers may
+ * not collect tax (CGST Act s.10(4)); unregistered parties and consumers have no
+ * GSTIN; overseas suppliers do not charge Indian GST (imports of services are
+ * taxed under reverse charge instead).
+ */
+const SUPPLIER_MAY_CHARGE_GST: ReadonlySet<GstTreatment> = new Set(['registered_business', 'special_economic_zone', 'deemed_export']);
+
+export function supplierMayChargeGst(treatment: GstTreatment): boolean {
+  return SUPPLIER_MAY_CHARGE_GST.has(treatment);
+}

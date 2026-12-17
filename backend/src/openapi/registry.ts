@@ -26,6 +26,7 @@ export const ERROR_DESCRIPTIONS: Record<number, string> = {
   404: 'Not found in this organisation (RESOURCE_NOT_FOUND)',
   409: 'Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION)',
   410: 'Organisation deleted (ORGANISATION_DELETED)',
+  413: 'Request body too large (PAYLOAD_TOO_LARGE)',
   422: 'Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED)',
   429: 'Too many requests (RATE_LIMITED)',
   503: 'Temporarily unavailable (SERVICE_UNAVAILABLE)',

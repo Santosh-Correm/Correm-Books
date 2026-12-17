@@ -1,0 +1,187 @@
+// Module 3 � Sales: estimates (quotations) and sales orders. Neither posts to
+// the ledger; they become invoices. Invoices and invoice lines keep a link to
+// the order (line) they bill, from which invoiced quantities are derived.
+
+enum EstimateStatus {
+  draft
+  sent
+  accepted
+  declined
+  converted
+
+  @@map("estimate_status")
+}
+
+/// A quotation to a customer. Converting it creates a draft invoice or sales order.
+model Estimate {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organisationId Int            @map("organisation_id")
+  estimateNumber String         @map("estimate_number")
+  customerId     String         @map("customer_id") @db.Uuid
+  estimateDate   DateTime       @map("estimate_date") @db.Date
+  expiryDate     DateTime?      @map("expiry_date") @db.Date
+  reference      String?
+  placeOfSupply  String         @map("place_of_supply") @db.Char(2)
+  supplyType     SupplyType     @map("supply_type")
+  gstTreatment   GstTreatment   @map("gst_treatment")
+  customerGstin  String?        @map("customer_gstin")
+  taxInclusive   Boolean        @default(false) @map("tax_inclusive")
+  subTotal       Decimal        @map("sub_total") @db.Decimal(20, 4)
+  discountTotal  Decimal        @map("discount_total") @db.Decimal(20, 4)
+  taxableTotal   Decimal        @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal      Decimal        @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal      Decimal        @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal      Decimal        @map("igst_total") @db.Decimal(20, 4)
+  taxTotal       Decimal        @map("tax_total") @db.Decimal(20, 4)
+  roundOff       Decimal        @map("round_off") @db.Decimal(20, 4)
+  total          Decimal        @db.Decimal(20, 4)
+  status         EstimateStatus @default(draft)
+  notes          String?
+  terms          String?
+  sentAt         DateTime?      @map("sent_at") @db.Timestamptz(6)
+  acceptedAt     DateTime?      @map("accepted_at") @db.Timestamptz(6)
+  declinedAt     DateTime?      @map("declined_at") @db.Timestamptz(6)
+  convertedAt    DateTime?      @map("converted_at") @db.Timestamptz(6)
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity    @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lines        EstimateLine[]
+  invoices     Invoice[]
+  salesOrders  SalesOrder[]
+
+  @@unique([organisationId, estimateNumber], map: "estimates_number_key")
+  @@index([organisationId, customerId, estimateDate], map: "estimates_customer_idx")
+  @@index([organisationId, status, estimateDate], map: "estimates_status_idx")
+  @@map("estimates")
+}
+
+model EstimateLine {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId Int           @map("organisation_id")
+  estimateId     String        @map("estimate_id") @db.Uuid
+  lineNumber     Int           @map("line_number")
+  itemId         String?       @map("item_id") @db.Uuid
+  description    String
+  hsnSac         String?       @map("hsn_sac")
+  quantity       Decimal       @db.Decimal(18, 6)
+  unit           String?
+  rate           Decimal       @db.Decimal(20, 4)
+  discountType   DiscountType? @map("discount_type")
+  discountValue  Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId      String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  accountId      String        @map("account_id") @db.Uuid
+  grossAmount    Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount  Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount     Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount     Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount     Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount    Decimal       @map("total_amount") @db.Decimal(20, 4)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  estimate     Estimate    @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  item         Item?       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate      TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account      Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([estimateId, lineNumber], map: "estimate_lines_line_key")
+  @@map("estimate_lines")
+}
+
+enum SalesOrderStatus {
+  draft
+  confirmed
+  closed
+  void
+
+  @@map("sales_order_status")
+}
+
+/// A customer's confirmed order. Invoiced in one or more invoices; closes when
+/// every line is fully invoiced (or when closed by hand).
+model SalesOrder {
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organisationId       Int              @map("organisation_id")
+  salesOrderNumber     String           @map("sales_order_number")
+  customerId           String           @map("customer_id") @db.Uuid
+  orderDate            DateTime         @map("order_date") @db.Date
+  expectedShipmentDate DateTime?        @map("expected_shipment_date") @db.Date
+  reference            String?
+  estimateId           String?          @map("estimate_id") @db.Uuid
+  placeOfSupply        String           @map("place_of_supply") @db.Char(2)
+  supplyType           SupplyType       @map("supply_type")
+  gstTreatment         GstTreatment     @map("gst_treatment")
+  customerGstin        String?          @map("customer_gstin")
+  taxInclusive         Boolean          @default(false) @map("tax_inclusive")
+  subTotal             Decimal          @map("sub_total") @db.Decimal(20, 4)
+  discountTotal        Decimal          @map("discount_total") @db.Decimal(20, 4)
+  taxableTotal         Decimal          @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal            Decimal          @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal            Decimal          @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal            Decimal          @map("igst_total") @db.Decimal(20, 4)
+  taxTotal             Decimal          @map("tax_total") @db.Decimal(20, 4)
+  roundOff             Decimal          @map("round_off") @db.Decimal(20, 4)
+  total                Decimal          @db.Decimal(20, 4)
+  status               SalesOrderStatus @default(draft)
+  /// Closed because everything was invoiced (reopens if an invoice is voided), not by hand.
+  autoClosed           Boolean          @default(false) @map("auto_closed")
+  notes                String?
+  terms                String?
+  confirmedAt          DateTime?        @map("confirmed_at") @db.Timestamptz(6)
+  closedAt             DateTime?        @map("closed_at") @db.Timestamptz(6)
+  voidedAt             DateTime?        @map("voided_at") @db.Timestamptz(6)
+  voidReason           String?          @map("void_reason")
+  version              Int              @default(1)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity      @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  estimate     Estimate?        @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  lines        SalesOrderLine[]
+  invoices     Invoice[]
+
+  @@unique([organisationId, salesOrderNumber], map: "sales_orders_number_key")
+  @@index([organisationId, customerId, orderDate], map: "sales_orders_customer_idx")
+  @@index([organisationId, status, orderDate], map: "sales_orders_status_idx")
+  @@map("sales_orders")
+}
+
+model SalesOrderLine {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId Int           @map("organisation_id")
+  salesOrderId   String        @map("sales_order_id") @db.Uuid
+  lineNumber     Int           @map("line_number")
+  itemId         String?       @map("item_id") @db.Uuid
+  description    String
+  hsnSac         String?       @map("hsn_sac")
+  quantity       Decimal       @db.Decimal(18, 6)
+  unit           String?
+  rate           Decimal       @db.Decimal(20, 4)
+  discountType   DiscountType? @map("discount_type")
+  discountValue  Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId      String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  accountId      String        @map("account_id") @db.Uuid
+  grossAmount    Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount  Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount     Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount     Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount     Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount    Decimal       @map("total_amount") @db.Decimal(20, 4)
+
+  organisation OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  salesOrder   SalesOrder    @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  item         Item?         @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate      TaxRate?      @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account      Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  invoiceLines InvoiceLine[]
+
+  @@unique([salesOrderId, lineNumber], map: "sales_order_lines_line_key")
+  @@map("sales_order_lines")
+}

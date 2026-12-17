@@ -5,6 +5,11 @@ import { PlaceOfSupplySchema } from '../../gst/index.js';
 import { DocumentLineBody } from '../../shared/document-lines.js';
 import { updateBodyOf } from '../../../common/validation/update-body.js';
 
+/** An invoice line, optionally billing a line of a confirmed sales order. */
+export const InvoiceLineBody = DocumentLineBody.extend({
+  salesOrderLineId: z.uuid().optional().nullable().openapi({ description: 'The sales order line this line bills (quantity is checked against what is left on the order)' }),
+}).strict();
+
 const invoiceFields = {
   customerId: z.uuid(),
   invoiceNumber: z.string().trim().regex(/^[A-Za-z0-9/_-]{1,40}$/, 'Invoice numbers use letters, digits, "/", "_" and "-" (max 40; GST allows up to 16 for e-invoices).').optional().openapi({ description: 'Leave empty to take the next number of the invoice series' }),
@@ -16,7 +21,7 @@ const invoiceFields = {
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
   terms: OptionalText(5000),
-  lines: z.array(DocumentLineBody).min(1).max(200),
+  lines: z.array(InvoiceLineBody).min(1).max(200),
 };
 
 export const InvoiceCreateBody = z.object(invoiceFields).strict();

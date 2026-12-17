@@ -31,6 +31,15 @@ export const SYSTEM_ONLY_SUBTYPES: ReadonlySet<AccountSubtype> = new Set(['accou
 /** Accounts money can be received into or paid from. */
 export const PAYMENT_ACCOUNT_SUBTYPES: ReadonlySet<AccountSubtype> = new Set(['cash', 'bank', 'credit_card', 'other_current_asset']);
 
+/**
+ * System accounts that hold tax or stock balances: they have a payment-capable
+ * subtype but money is never received into or paid out of them directly.
+ */
+export const NOT_FOR_PAYMENT_KEYS: ReadonlySet<string> = new Set(['input_cgst', 'input_sgst', 'input_igst', 'tds_receivable', 'inventory_asset']);
+
+/** Input GST accounts: debited only by the GST computation, never chosen as a purchase or expense line's account. */
+export const INPUT_TAX_KEYS: ReadonlySet<string> = new Set(['input_cgst', 'input_sgst', 'input_igst']);
+
 export const SYSTEM_ACCOUNT_KEYS = [
   'petty_cash',
   'undeposited_funds',

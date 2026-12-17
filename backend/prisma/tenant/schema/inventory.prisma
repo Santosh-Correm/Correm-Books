@@ -32,12 +32,17 @@ model Item {
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organisation    OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
-  salesAccount    Account?      @relation("ItemSalesAccount", fields: [salesAccountId], references: [id], onDelete: Restrict)
-  purchaseAccount Account?      @relation("ItemPurchaseAccount", fields: [purchaseAccountId], references: [id], onDelete: Restrict)
-  taxRate         TaxRate?      @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
-  invoiceLines    InvoiceLine[]
-  billLines       BillLine[]
+  organisation       OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  salesAccount       Account?            @relation("ItemSalesAccount", fields: [salesAccountId], references: [id], onDelete: Restrict)
+  purchaseAccount    Account?            @relation("ItemPurchaseAccount", fields: [purchaseAccountId], references: [id], onDelete: Restrict)
+  taxRate            TaxRate?            @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  invoiceLines       InvoiceLine[]
+  estimateLines      EstimateLine[]
+  salesOrderLines    SalesOrderLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  billLines          BillLine[]
+  creditNoteLines    CreditNoteLine[]
+  vendorCreditLines  VendorCreditLine[]
 
   @@unique([organisationId, nameKey], map: "items_name_key")
   @@unique([organisationId, sku], map: "items_sku_key")

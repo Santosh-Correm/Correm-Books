@@ -14,14 +14,17 @@ export const BillSummaryDto = z
 export const BillDto = z
   .object({
     id: z.string(), billNumber: z.string(), vendor: party, billDate: z.string(), dueDate: z.string(), paymentTermDays: z.number(), orderNumber: z.string().nullable(),
+    purchaseOrderId: z.string().nullable().openapi({ description: 'The purchase order this bill bills' }),
     sourceOfSupply: z.string(), supplyType: z.string(), gstTreatment: z.string(), vendorGstin: z.string().nullable(), reverseCharge: z.boolean(), taxInclusive: z.boolean(),
     subTotal: z.string(), discountTotal: z.string(), taxableTotal: z.string(), cgstTotal: z.string(), sgstTotal: z.string(), igstTotal: z.string(), taxTotal: z.string(),
-    roundOff: z.string(), total: z.string().openapi({ description: 'Payable to the vendor (excludes reverse-charge tax)' }), amountPaid: z.string(), balanceDue: z.string(),
+    roundOff: z.string(), total: z.string().openapi({ description: 'Payable to the vendor (excludes reverse-charge tax)' }),
+    amountPaid: z.string().openapi({ description: 'Payments made against the bill' }), creditsApplied: z.string().openapi({ description: 'Vendor credits applied to the bill' }), balanceDue: z.string(),
     status: z.string(), overdue: z.boolean(), notes: z.string().nullable(), approvedAt: z.string().nullable(), voidedAt: z.string().nullable(), voidReason: z.string().nullable(), version: z.number(),
     lines: z.array(z.object({
       lineNumber: z.number(), itemId: z.string().nullable(), description: z.string(), hsnSac: z.string().nullable(), quantity: z.string(), unit: z.string().nullable(), rate: z.string(),
       discountType: z.string().nullable(), discountValue: z.string().nullable(), taxRateId: z.string().nullable(), taxRatePercent: z.string().nullable(), accountId: z.string(),
       grossAmount: z.string(), discountAmount: z.string(), taxableAmount: z.string(), cgstAmount: z.string(), sgstAmount: z.string(), igstAmount: z.string(), totalAmount: z.string(),
+      purchaseOrderLineId: z.string().nullable(),
     })),
   })
   .openapi('Bill');
@@ -38,15 +41,15 @@ export function toBillSummaryDto(b: Bill & { vendor: { id: string; displayName: 
 export function toBillDto(b: BillFull, today: string): z.output<typeof BillDto> {
   return {
     ...toBillSummaryDto(b, today),
-    paymentTermDays: b.paymentTermDays, orderNumber: b.orderNumber, sourceOfSupply: b.sourceOfSupply, supplyType: b.supplyType, gstTreatment: b.gstTreatment,
+    paymentTermDays: b.paymentTermDays, orderNumber: b.orderNumber, purchaseOrderId: b.purchaseOrderId, sourceOfSupply: b.sourceOfSupply, supplyType: b.supplyType, gstTreatment: b.gstTreatment,
     vendorGstin: b.vendorGstin, taxInclusive: b.taxInclusive, subTotal: money(b.subTotal), discountTotal: money(b.discountTotal), taxableTotal: money(b.taxableTotal),
     cgstTotal: money(b.cgstTotal), sgstTotal: money(b.sgstTotal), igstTotal: money(b.igstTotal), taxTotal: money(b.taxTotal), roundOff: money(b.roundOff),
-    amountPaid: money(b.amountPaid), notes: b.notes, approvedAt: b.approvedAt?.toISOString() ?? null, voidedAt: b.voidedAt?.toISOString() ?? null, voidReason: b.voidReason,
+    amountPaid: toAmountString(dec(money(b.amountPaid)).minus(dec(money(b.creditsApplied)))), creditsApplied: money(b.creditsApplied), notes: b.notes, approvedAt: b.approvedAt?.toISOString() ?? null, voidedAt: b.voidedAt?.toISOString() ?? null, voidReason: b.voidReason,
     lines: b.lines.map((l) => ({
       lineNumber: l.lineNumber, itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: plain(l.quantity), unit: l.unit, rate: plain(l.rate),
       discountType: l.discountType, discountValue: plainOrNull(l.discountValue), taxRateId: l.taxRateId, taxRatePercent: plainOrNull(l.taxRatePercent), accountId: l.accountId,
       grossAmount: money(l.grossAmount), discountAmount: money(l.discountAmount), taxableAmount: money(l.taxableAmount), cgstAmount: money(l.cgstAmount),
-      sgstAmount: money(l.sgstAmount), igstAmount: money(l.igstAmount), totalAmount: money(l.totalAmount),
+      sgstAmount: money(l.sgstAmount), igstAmount: money(l.igstAmount), totalAmount: money(l.totalAmount), purchaseOrderLineId: l.purchaseOrderLineId,
     })),
   };
 }

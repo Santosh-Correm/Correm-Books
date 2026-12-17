@@ -1,0 +1,108 @@
+// Module 10 — Expenses (owned by modules/expenses).
+// An expense is submitted, approved (and then posted through the accounting
+// engine) or rejected. Company-paid expenses credit the paid-through account;
+// employee-paid expenses credit Employee Reimbursements until reimbursed.
+
+enum ExpenseStatus {
+  draft
+  submitted
+  rejected
+  approved
+  reimbursed
+  void
+
+  @@map("expense_status")
+}
+
+enum ExpensePaidBy {
+  company
+  employee
+
+  @@map("expense_paid_by")
+}
+
+model Expense {
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  organisationId          Int           @map("organisation_id")
+  expenseNumber           String        @map("expense_number")
+  expenseDate             DateTime      @map("expense_date") @db.Date
+  vendorId                String?       @map("vendor_id") @db.Uuid
+  /// Billable expenses are charged on to this customer.
+  customerId              String?       @map("customer_id") @db.Uuid
+  billable                Boolean       @default(false)
+  paidBy                  ExpensePaidBy @map("paid_by")
+  /// Bank, cash or credit card account that paid (company-paid expenses).
+  paidThroughAccountId    String?       @map("paid_through_account_id") @db.Uuid
+  /// Who paid personally and is owed a reimbursement (employee-paid expenses).
+  employeeName            String?       @map("employee_name")
+  reference               String?
+  sourceOfSupply          String?       @map("source_of_supply") @db.Char(2)
+  supplyType              SupplyType    @map("supply_type")
+  taxInclusive            Boolean       @default(false) @map("tax_inclusive")
+  subTotal                Decimal       @map("sub_total") @db.Decimal(20, 4)
+  taxableTotal            Decimal       @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal               Decimal       @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal               Decimal       @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal               Decimal       @map("igst_total") @db.Decimal(20, 4)
+  taxTotal                Decimal       @map("tax_total") @db.Decimal(20, 4)
+  roundOff                Decimal       @map("round_off") @db.Decimal(20, 4)
+  total                   Decimal       @db.Decimal(20, 4)
+  status                  ExpenseStatus @default(draft)
+  notes                   String?
+  submittedAt             DateTime?     @map("submitted_at") @db.Timestamptz(6)
+  submittedBy             String?       @map("submitted_by")
+  approvedAt              DateTime?     @map("approved_at") @db.Timestamptz(6)
+  approvedBy              String?       @map("approved_by")
+  rejectedAt              DateTime?     @map("rejected_at") @db.Timestamptz(6)
+  rejectionReason         String?       @map("rejection_reason")
+  reimbursedAt            DateTime?     @map("reimbursed_at") @db.Timestamptz(6)
+  reimbursementDate       DateTime?     @map("reimbursement_date") @db.Date
+  reimbursedFromAccountId String?       @map("reimbursed_from_account_id") @db.Uuid
+  reimbursementReference  String?       @map("reimbursement_reference")
+  voidedAt                DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidReason              String?       @map("void_reason")
+  version                 Int           @default(1)
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  vendor         Vendor?       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  paidThrough    Account?      @relation("ExpensePaidThrough", fields: [paidThroughAccountId], references: [id], onDelete: Restrict)
+  reimbursedFrom Account?      @relation("ExpenseReimbursedFrom", fields: [reimbursedFromAccountId], references: [id], onDelete: Restrict)
+  lines          ExpenseLine[]
+
+  @@unique([organisationId, expenseNumber], map: "expenses_number_key")
+  @@index([organisationId, expenseDate], map: "expenses_date_idx")
+  @@index([organisationId, status], map: "expenses_status_idx")
+  @@index([organisationId, customerId, billable], map: "expenses_billable_idx")
+  @@index([organisationId, vendorId], map: "expenses_vendor_idx")
+  @@map("expenses")
+}
+
+model ExpenseLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  expenseId      String   @map("expense_id") @db.Uuid
+  lineNumber     Int      @map("line_number")
+  /// Expense (category) or asset account debited.
+  accountId      String   @map("account_id") @db.Uuid
+  description    String
+  hsnSac         String?  @map("hsn_sac")
+  taxRateId      String?  @map("tax_rate_id") @db.Uuid
+  taxRatePercent Decimal? @map("tax_rate_percent") @db.Decimal(7, 4)
+  amount         Decimal  @db.Decimal(20, 4)
+  taxableAmount  Decimal  @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount     Decimal  @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount     Decimal  @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount     Decimal  @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(20, 4)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  expense      Expense     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  account      Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  taxRate      TaxRate?    @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, lineNumber], map: "expense_lines_line_key")
+  @@map("expense_lines")
+}
