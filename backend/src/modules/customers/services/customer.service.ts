@@ -215,7 +215,7 @@ export class CustomerService {
   // ---- internals ----------------------------------------------------------------
 
   /** Validates cross-field rules and fills derived defaults. Throws a 422 on inconsistency. */
-  private normalise(input: CustomerCreateInput): CustomerCreateInput {
+  private normalise(input: CustomerCreateInput): CustomerCreateInput & { customerType: 'business' | 'individual' } {
     const placeOfSupply = input.placeOfSupply ?? defaultStateCode({ gstTreatment: input.gstTreatment, gstin: input.gstin ?? null });
     const pan = input.pan ?? (input.gstin ? input.gstin.slice(2, 12) : null);
     const problems = gstTreatmentProblems({ gstTreatment: input.gstTreatment, gstin: input.gstin ?? null, pan, stateCode: placeOfSupply });
@@ -224,7 +224,14 @@ export class CustomerService {
     if (listProblems.length > 0) throw businessRule('contact_details_inconsistent', listProblems.join(' '));
     const opening = input.openingBalance ?? '0';
     if (dec(opening).gt(0) && !input.openingBalanceDate) throw businessRule('opening_balance_date_required', 'An opening balance needs the date it was carried over (usually the day before you start).');
-    return { ...input, placeOfSupply, pan, openingBalance: opening, openingBalanceDate: dec(opening).gt(0) ? (input.openingBalanceDate ?? null) : null };
+    return {
+      ...input,
+      customerType: input.customerType ?? 'business',
+      placeOfSupply,
+      pan,
+      openingBalance: opening,
+      openingBalanceDate: dec(opening).gt(0) ? (input.openingBalanceDate ?? null) : null,
+    };
   }
 
   /**

@@ -3,6 +3,7 @@ import { Email, IsoDate, Money, OptionalText, Phone, sortParam } from '../../../
 import { AddressBody, ContactPersonBody } from '../../../common/validation/party.js';
 import { z } from '../../../openapi/zod.js';
 import { GstinSchema, PanSchema, PlaceOfSupplySchema } from '../../gst/index.js';
+import { updateBodyOf } from '../../../common/validation/update-body.js';
 
 export const GST_TREATMENTS = [
   'registered_business',
@@ -15,7 +16,7 @@ export const GST_TREATMENTS = [
 ] as const;
 
 const fields = {
-  customerType: z.enum(['business', 'individual']),
+  customerType: z.enum(['business', 'individual']).optional().openapi({ description: 'Defaults to business for a new customer' }),
   displayName: z.string().trim().min(1).max(200),
   salutation: OptionalText(20),
   firstName: OptionalText(100),
@@ -41,11 +42,7 @@ const fields = {
 export const CustomerCreateBody = z.object(fields).strict();
 export type CustomerCreateInput = z.output<typeof CustomerCreateBody>;
 
-export const CustomerUpdateBody = z
-  .object({ version: z.number().int().min(1), ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) } as {
-    version: z.ZodNumber;
-  } & { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
-  .strict();
+export const CustomerUpdateBody = updateBodyOf(fields);
 export type CustomerUpdateInput = z.output<typeof CustomerUpdateBody>;
 
 export const CustomerListQuery = PageQuerySchema.extend({

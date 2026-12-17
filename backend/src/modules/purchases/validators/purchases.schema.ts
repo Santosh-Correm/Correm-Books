@@ -3,6 +3,7 @@ import { IsoDate, OptionalText, PositiveMoney, sortParam } from '../../../common
 import { z } from '../../../openapi/zod.js';
 import { PlaceOfSupplySchema } from '../../gst/index.js';
 import { DocumentLineBody } from '../../shared/document-lines.js';
+import { updateBodyOf } from '../../../common/validation/update-body.js';
 
 const billFields = {
   vendorId: z.uuid(),
@@ -21,11 +22,7 @@ const billFields = {
 export const BillCreateBody = z.object(billFields).strict();
 export type BillCreateInput = z.output<typeof BillCreateBody>;
 
-export const BillUpdateBody = z
-  .object({ version: z.number().int().min(1), ...Object.fromEntries(Object.entries(billFields).map(([k, v]) => [k, v.optional()])) } as {
-    version: z.ZodNumber;
-  } & { [K in keyof typeof billFields]: z.ZodOptional<(typeof billFields)[K]> })
-  .strict();
+export const BillUpdateBody = updateBodyOf(billFields);
 export type BillUpdateInput = z.output<typeof BillUpdateBody>;
 
 export const VersionBody = z.object({ version: z.number().int().min(1) }).strict();

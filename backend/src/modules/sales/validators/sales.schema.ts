@@ -3,6 +3,7 @@ import { IsoDate, OptionalText, PositiveMoney, sortParam } from '../../../common
 import { z } from '../../../openapi/zod.js';
 import { PlaceOfSupplySchema } from '../../gst/index.js';
 import { DocumentLineBody } from '../../shared/document-lines.js';
+import { updateBodyOf } from '../../../common/validation/update-body.js';
 
 const invoiceFields = {
   customerId: z.uuid(),
@@ -21,11 +22,7 @@ const invoiceFields = {
 export const InvoiceCreateBody = z.object(invoiceFields).strict();
 export type InvoiceCreateInput = z.output<typeof InvoiceCreateBody>;
 
-export const InvoiceUpdateBody = z
-  .object({ version: z.number().int().min(1), ...Object.fromEntries(Object.entries(invoiceFields).map(([k, v]) => [k, v.optional()])) } as {
-    version: z.ZodNumber;
-  } & { [K in keyof typeof invoiceFields]: z.ZodOptional<(typeof invoiceFields)[K]> })
-  .strict();
+export const InvoiceUpdateBody = updateBodyOf(invoiceFields);
 export type InvoiceUpdateInput = z.output<typeof InvoiceUpdateBody>;
 
 export const VersionBody = z.object({ version: z.number().int().min(1) }).strict();

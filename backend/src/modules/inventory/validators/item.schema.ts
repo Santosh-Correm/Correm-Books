@@ -1,6 +1,7 @@
 import { PageQuerySchema } from '../../../common/pagination/pagination.js';
 import { OptionalText, UnitRate, Quantity, sortParam } from '../../../common/validation/fields.js';
 import { z } from '../../../openapi/zod.js';
+import { updateBodyOf } from '../../../common/validation/update-body.js';
 
 /** HSN (goods: 4, 6 or 8 digits) or SAC (services: 6 digits starting 99). */
 const HsnSac = z.string().trim().regex(/^[0-9]{4}([0-9]{2}){0,2}$/, 'HSN/SAC must be 4, 6 or 8 digits.');
@@ -26,11 +27,7 @@ const fields = {
 export const ItemCreateBody = z.object(fields).strict();
 export type ItemCreateInput = z.output<typeof ItemCreateBody>;
 
-export const ItemUpdateBody = z
-  .object({ version: z.number().int().min(1), ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) } as {
-    version: z.ZodNumber;
-  } & { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
-  .strict();
+export const ItemUpdateBody = updateBodyOf(fields);
 export type ItemUpdateInput = z.output<typeof ItemUpdateBody>;
 
 const bool = z.enum(['true', 'false']).optional().transform((v) => (v === undefined ? undefined : v === 'true'));

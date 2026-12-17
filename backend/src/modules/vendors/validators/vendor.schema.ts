@@ -3,6 +3,7 @@ import { Email, IsoDate, Money, OptionalText, Phone, sortParam } from '../../../
 import { AddressBody, ContactPersonBody } from '../../../common/validation/party.js';
 import { z } from '../../../openapi/zod.js';
 import { GstinSchema, PanSchema, PlaceOfSupplySchema } from '../../gst/index.js';
+import { updateBodyOf } from '../../../common/validation/update-body.js';
 
 export const GST_TREATMENTS = [
   'registered_business',
@@ -53,11 +54,7 @@ const fields = {
 export const VendorCreateBody = z.object(fields).strict();
 export type VendorCreateInput = z.output<typeof VendorCreateBody>;
 
-export const VendorUpdateBody = z
-  .object({ version: z.number().int().min(1), ...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()])) } as {
-    version: z.ZodNumber;
-  } & { [K in keyof typeof fields]: z.ZodOptional<(typeof fields)[K]> })
-  .strict();
+export const VendorUpdateBody = updateBodyOf(fields);
 export type VendorUpdateInput = z.output<typeof VendorUpdateBody>;
 
 export const VendorListQuery = PageQuerySchema.extend({
