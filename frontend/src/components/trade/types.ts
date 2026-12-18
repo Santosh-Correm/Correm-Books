@@ -5,8 +5,8 @@ import type { SavedTotals, StoredLine } from '@/components/common/document-lines
 import type { Action, Resource } from '@/utils/permissions';
 import type { DocFormValues } from './doc-form-model';
 
-/** The seven line-item documents of Sales and Purchases. */
-export type DocKind = 'invoice' | 'estimate' | 'sales_order' | 'credit_note' | 'bill' | 'purchase_order' | 'vendor_credit';
+/** The line-item documents of Sales and Purchases. */
+export type DocKind = 'invoice' | 'estimate' | 'sales_order' | 'credit_note' | 'bill' | 'purchase_order' | 'vendor_credit' | 'delivery_challan' | 'purchase_return';
 export type Side = 'sale' | 'purchase';
 
 export interface DocSummary {
@@ -18,6 +18,10 @@ export interface DocSummary {
   secondDate?: string | null;
   reference?: string | null;
   status: string;
+  /** Status to show when it differs from the stored one (e.g. a derived "invoiced"); `status` drives the rules. */
+  displayStatus?: string;
+  /** Sub-type of the document (e.g. the challan type), when the config has `fields.docType`. */
+  docType?: string | null;
   overdue?: boolean;
   total: string;
   balance?: string;
@@ -46,6 +50,10 @@ export interface DocFull {
   reason?: string | null;
   linkedDocId?: string | null;
   status: string;
+  /** Status to show when it differs from the stored one (e.g. a derived "invoiced"); `status` drives the rules. */
+  displayStatus?: string;
+  /** Sub-type of the document (e.g. the challan type), when the config has `fields.docType`. */
+  docType?: string | null;
   overdue?: boolean;
   state: string | null;
   supplyType: string | null;
@@ -80,6 +88,7 @@ export interface DocListQuery {
   from?: string;
   to?: string;
   overdue?: boolean;
+  docType?: string;
 }
 
 export interface DocApi {
@@ -105,6 +114,8 @@ export interface DocAction {
   label: string;
   /** Shown as a button (primary) instead of in the More menu. */
   primary?: boolean;
+  /** A primary action of lesser weight: drawn as an outline button. */
+  outline?: boolean;
   tone?: 'primary' | 'danger';
   permission: Action;
   when: (d: DocFull) => boolean;
@@ -125,6 +136,8 @@ export interface DocFields {
   linkedDoc?: 'invoice' | 'bill';
   reverseCharge?: boolean;
   terms?: boolean;
+  /** A required sub-type chosen from a list (e.g. the challan type): form select, list column and filter, printed on the document. */
+  docType?: { label: string; options: { value: string; label: string }[] };
 }
 
 export interface DocConfig {
@@ -136,7 +149,8 @@ export interface DocConfig {
   basePath: string;
   /** Journal source type for drill-down (GET /journals?sourceType=…&sourceId=…). */
   journalSource?: string;
-  attachmentEntity: AttachmentEntity;
+  /** Omitted for documents that cannot carry attachments (no Attachments tab). */
+  attachmentEntity?: AttachmentEntity;
   auditEntity: string;
   description: string;
   emptyText: string;
@@ -159,6 +173,14 @@ export interface DocConfig {
   fieldMap: Record<string, string>;
   /** Document-specific panel on the detail page (payments, credit applications, refunds …). */
   Panel?: ComponentType<{ doc: DocFull }>;
+  /** Tab label of `Panel` (default "Payments and links"). */
+  panelLabel?: string;
   /** Title printed on the document (TAX INVOICE, ESTIMATE …). */
   printTitle: string;
+  /** Heading of the party block on the printed document (default "Bill to" / "Vendor"). */
+  partyHeading?: string;
+  /** A note shown above the document's tabs (e.g. that it posts nothing). */
+  notice?: (d: DocFull) => ReactNode;
+  /** The New form accepts ?cloneFrom=<id>: it starts as a copy of that document (new number, today's date). */
+  cloneable?: boolean;
 }

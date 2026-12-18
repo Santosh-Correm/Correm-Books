@@ -30,10 +30,21 @@ button. Backend gaps are listed in full in `FRONTEND_BACKEND_API_GAPS.md` (G-01 
 
 ## Functional limits
 
-- **Not available yet** (honest pages, no dead buttons): payroll, projects, stock and warehouses, GST
-  returns, IRN and e-way bills, recurring invoices/bills/journals, delivery challans, purchase returns,
-  budgets, approval policies beyond expenses, connectors, API keys, webhooks, notifications, user and role
-  management (stays in Correm Suite).
+- **Not available yet** (honest pages, no dead buttons): stock and warehouses, GST returns, IRN and e-way
+  bills, recurring journals, approval policies beyond expenses, connectors, API keys, webhooks,
+  notifications, user and role management (stays in Correm Suite). Recurring invoices and bills, delivery
+  challans, purchase returns, budgets, employees and payroll, projects and timesheets were built on
+  2026-12-18.
+- **Payroll is manual** (backend D-50, B-03): amounts are entered by hand; PF, ESI, professional tax and
+  TDS are not calculated and nothing is filed. Pay statements and the payroll summary say so on the page
+  and in print. Employees and payroll are visible to admins and accountants only (D-49).
+- **Delivery challans have no attachments** (the attachment entity list has no challan type) and generate
+  no e-way bill (B-04).
+- **Recurring documents** are created by the worker every 15 minutes; a generated bill carries a stand-in
+  number `<profile>/<YYYYMMDD>` until the vendor's own number is entered (D-45).
+- **Projects:** the project's "Invoiced" figure keeps the pre-tax amount of the draft as it was created;
+  editing that draft in Sales later does not update it (voiding or deleting it does). Time on fixed-cost
+  projects is tracked but never invoiced.
 - **Printing** uses the browser's print dialog on a print-styled page; there is no server PDF and no
   e-mail sending (G-05).
 - **Single currency:** amounts are in the organisation's base currency (G-35).
@@ -68,8 +79,14 @@ does not warn about it; whether it should is an owner decision.
 
 ## Technical notes
 
-- The browser stores only the theme choice in `localStorage` (to avoid a flash before the account
-  preference loads). No token, session or business data is stored in the browser.
+- The browser stores only UI state in `localStorage`: the theme choice (to avoid a flash before the
+  account preference loads), the sidebar state and, while a timesheet timer runs, its start time
+  (`cb.timer.<user id>`). `sessionStorage` holds one flag that stops a page from reloading itself more
+  than once. No token, session or business data is stored in the browser.
+- **Page code that cannot load** (a new version was deployed while a tab was open, or the connection
+  dropped) reloads the page once to fetch the current version; if that does not help, the page says so
+  and offers Reload, while the header and sidebar keep working. The router never shows its developer
+  error screen.
 - First load downloads about 273 kB of gzip-compressed JavaScript (React, data, UI and app chunks); charts
   (about 120 kB compressed) load only with the dashboard.
 - The development server proxies `/api` to the backend. In production both must be served from one

@@ -33,6 +33,11 @@ model TaxRate {
   creditNoteLines    CreditNoteLine[]
   vendorCreditLines  VendorCreditLine[]
   expenseLines       ExpenseLine[]
+  deliveryChallanLines  DeliveryChallanLine[]
+  recurringInvoiceLines RecurringInvoiceLine[]
+  recurringBillLines    RecurringBillLine[]
+  purchaseReturnLines   PurchaseReturnLine[]
+  projects              Project[]
 
   @@unique([organisationId, nameKey], map: "tax_rates_name_key")
   @@map("tax_rates")

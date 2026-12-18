@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge';
-import { DraftIcon, ErrorIcon, PendingIcon, SuccessIcon, VoidIcon, WarningIcon, SendIcon, LockIcon } from '@/constants/icons';
+import { DraftIcon, ErrorIcon, PendingIcon, ReverseIcon, SuccessIcon, VoidIcon, WarningIcon, SendIcon, LockIcon } from '@/constants/icons';
 
 type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent';
 
@@ -18,6 +18,10 @@ const STATUS: Record<string, { tone: Tone; label?: string; icon: typeof DraftIco
   partially_applied: { tone: 'warning', icon: PendingIcon, label: 'Partially applied' },
   overdue: { tone: 'danger', icon: WarningIcon },
   expired: { tone: 'warning', icon: WarningIcon },
+  // Recurring profiles: no documents are made while stopped.
+  stopped: { tone: 'warning', icon: VoidIcon },
+  // Goods sent back (delivery challan, purchase return).
+  returned: { tone: 'info', icon: ReverseIcon },
   rejected: { tone: 'danger', icon: ErrorIcon },
   declined: { tone: 'danger', icon: ErrorIcon },
   paid: { tone: 'success', icon: SuccessIcon },
@@ -28,6 +32,8 @@ const STATUS: Record<string, { tone: Tone; label?: string; icon: typeof DraftIco
   billed: { tone: 'success', icon: SuccessIcon },
   closed: { tone: 'success', icon: SuccessIcon },
   applied: { tone: 'success', icon: SuccessIcon },
+  delivered: { tone: 'success', icon: SuccessIcon },
+  credited: { tone: 'success', icon: SuccessIcon },
   reimbursed: { tone: 'success', icon: SuccessIcon },
   completed: { tone: 'success', icon: SuccessIcon },
   reconciled: { tone: 'success', icon: SuccessIcon },
@@ -43,6 +49,7 @@ const STATUS: Record<string, { tone: Tone; label?: string; icon: typeof DraftIco
   locked: { tone: 'neutral', icon: LockIcon },
   not_invoiced: { tone: 'neutral', icon: DraftIcon, label: 'Not invoiced' },
   not_billed: { tone: 'neutral', icon: DraftIcon, label: 'Not billed' },
+  unbilled: { tone: 'neutral', icon: DraftIcon },
 };
 
 export function statusLabel(status: string): string {

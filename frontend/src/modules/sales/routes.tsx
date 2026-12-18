@@ -1,7 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { guarded } from '@/app/router/lazy';
 
-/** Sales: estimates → sales orders → invoices → payments received, plus credit notes. */
+/** Sales: estimates → sales orders → (delivery challans) → invoices → payments received, plus credit notes and recurring invoices. */
 export const salesRoutes: RouteObject[] = [
   { path: 'sales', element: <Navigate to="/sales/invoices" replace /> },
   { path: 'sales/estimates', handle: { title: 'Estimates' }, ...guarded('sales', 'view', () => import('./pages/EstimateListPage')) },
@@ -24,5 +24,11 @@ export const salesRoutes: RouteObject[] = [
   { path: 'sales/credit-notes/:id', handle: { title: 'Credit note' }, ...guarded('sales', 'view', () => import('./pages/CreditNoteDetailPage')) },
   { path: 'sales/credit-notes/:id/edit', handle: { title: 'Edit credit note' }, ...guarded('sales', 'edit', () => import('./pages/CreditNoteFormPage')) },
   { path: 'sales/recurring-invoices', handle: { title: 'Recurring invoices' }, ...guarded('sales', 'view', () => import('./pages/RecurringInvoicesPage')) },
+  { path: 'sales/recurring-invoices/new', handle: { title: 'New recurring invoice' }, ...guarded('sales', 'create', () => import('./pages/RecurringInvoiceFormPage')) },
+  { path: 'sales/recurring-invoices/:id', handle: { title: 'Recurring invoice' }, ...guarded('sales', 'view', () => import('./pages/RecurringInvoiceDetailPage')) },
+  { path: 'sales/recurring-invoices/:id/edit', handle: { title: 'Edit recurring invoice' }, ...guarded('sales', 'edit', () => import('./pages/RecurringInvoiceFormPage')) },
   { path: 'sales/delivery-challans', handle: { title: 'Delivery challans' }, ...guarded('sales', 'view', () => import('./pages/DeliveryChallansPage')) },
+  { path: 'sales/delivery-challans/new', handle: { title: 'New delivery challan' }, ...guarded('sales', 'create', () => import('./pages/DeliveryChallanFormPage')) },
+  { path: 'sales/delivery-challans/:id', handle: { title: 'Delivery challan' }, ...guarded('sales', 'view', () => import('./pages/DeliveryChallanDetailPage')) },
+  { path: 'sales/delivery-challans/:id/edit', handle: { title: 'Edit delivery challan' }, ...guarded('sales', 'edit', () => import('./pages/DeliveryChallanFormPage')) },
 ];

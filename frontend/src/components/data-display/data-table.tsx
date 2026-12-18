@@ -1,6 +1,7 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type VisibilityState } from '@tanstack/react-table';
 import { DropdownMenu as M } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigation } from 'react-router';
 import type { PageMeta } from '@/api/client';
 import { ErrorState } from '@/components/feedback/states';
 import { Button } from '@/components/ui/button';
@@ -231,8 +232,13 @@ export function TableSearch({ value, onChange, placeholder = 'Search', label }: 
     setText(value);
   }
   const debounced = useDebouncedValue(text, 300);
+  // While the user is already opening another page (a row was clicked before the search settled),
+  // applying the search would change this page's address and cancel that navigation.
+  const location = useLocation();
+  const navigation = useNavigation();
+  const leaving = navigation.state !== 'idle' && navigation.location.pathname !== location.pathname;
   useEffect(() => {
-    if (debounced !== value) onChange(debounced);
+    if (!leaving && debounced !== value) onChange(debounced);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to the debounced text
   }, [debounced]);
   return (

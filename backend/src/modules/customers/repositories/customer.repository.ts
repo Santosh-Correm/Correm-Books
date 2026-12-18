@@ -95,7 +95,15 @@ export class CustomerRepository {
     // Sequential on purpose: inside a transaction all queries share one connection.
     if (await db.journalLine.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
     if (await db.invoice.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
-    return (await db.customerPayment.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) !== null;
+    if (await db.customerPayment.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    // Documents that do not post but still refer to the customer (the database refuses the delete anyway).
+    if (await db.creditNote.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    if (await db.estimate.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    if (await db.salesOrder.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    if (await db.deliveryChallan.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    if (await db.recurringInvoice.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    if (await db.project.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) return true;
+    return (await db.expense.findFirst({ where: { organisationId, customerId: id }, select: { id: true } })) !== null;
   }
 
   all(db: TenantDb, organisationId: number): Promise<CustomerFull[]> {

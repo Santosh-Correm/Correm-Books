@@ -889,7 +889,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    documentType: "invoice" | "credit_note" | "customer_payment" | "estimate" | "sales_order" | "delivery_challan" | "purchase_order" | "vendor_payment" | "vendor_credit" | "expense" | "manual_journal";
+                    documentType: "invoice" | "credit_note" | "customer_payment" | "estimate" | "sales_order" | "delivery_challan" | "purchase_order" | "vendor_payment" | "vendor_credit" | "purchase_return" | "recurring_bill" | "expense" | "manual_journal" | "employee" | "payroll_run";
                 };
                 cookie?: never;
             };
@@ -2117,6 +2117,649 @@ export interface paths {
                 };
                 /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Budgets
+         * @description Every budget of the organisation (optionally of one financial year) with its account count and total budgeted income and expenses.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Calendar year in which the financial year starts. */
+                    fiscalYear?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Budgets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["BudgetSummary"][];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a budget
+         * @description Income and expense accounts only, each once, with one amount per period (12 monthly, 4 quarterly, 2 half-yearly, 1 yearly). Budgets never post to the ledger.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /**
+                         * @description Calendar year in which the financial year starts (2026 = 2026-27 for an April start).
+                         * @example 2026
+                         */
+                        fiscalYear: number;
+                        /**
+                         * @description monthly = 12 periods, quarterly = 4, half_yearly = 2, yearly = 1 (period 0 is the first of the financial year).
+                         * @enum {string}
+                         */
+                        period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+                        notes?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            accountId: string;
+                            /**
+                             * @description One amount per period, in order: 12 for monthly, 4 for quarterly, 2 for half-yearly, 1 for yearly.
+                             * @example [
+                             *       "10000.00",
+                             *       "10000.00",
+                             *       "12000.00",
+                             *       "12000.00"
+                             *     ]
+                             */
+                            amounts: string[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Budget"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets/fiscal-years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Financial years a budget can cover
+         * @description The organisation's financial years from three before the current one to two after, with their labels and dates (from the financial-year start month in settings).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Financial years */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["BudgetFiscalYears"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets/prefill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prefill a budget from last year's actuals
+         * @description For each account and period of the given financial year, the actual net movement of the same period one year earlier, from the ledger (income: credits − debits; expenses: debits − credits). An optional adjustPercent raises (or lowers) every amount by that percentage, computed with exact decimals and rounded to 2 decimals. Negative results become 0.00. Nothing is saved.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Calendar year in which the financial year starts. */
+                    fiscalYear: number;
+                    /** @description monthly = 12 periods, quarterly = 4, half_yearly = 2, yearly = 1 (period 0 is the first of the financial year). */
+                    period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+                    /** @description Where the figures come from: the actuals of the financial year before. */
+                    basis?: "previous_year_actuals";
+                    /** @description Comma-separated account ids (income and expense accounts). */
+                    accountIds: string;
+                    /** @description Increase (or, negative, decrease) every amount by this percentage; applied with exact decimals and rounded to 2 decimals. */
+                    adjustPercent?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Amounts per account and period */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["BudgetPrefill"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One budget with its amounts per account and period */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Budget */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Budget"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change a budget
+         * @description Lines, when sent, replace every line. Changing the period needs the lines again with one amount per new period. Inactive accounts may stay on a budget but cannot be added.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        name?: string;
+                        /**
+                         * @description Calendar year in which the financial year starts (2026 = 2026-27 for an April start).
+                         * @example 2026
+                         */
+                        fiscalYear?: number;
+                        /**
+                         * @description Changing the period needs the lines again, with one amount per new period.
+                         * @enum {string}
+                         */
+                        period?: "monthly" | "quarterly" | "half_yearly" | "yearly";
+                        notes?: string | null;
+                        /** @description Replaces every line of the budget when sent. */
+                        lines?: {
+                            /** Format: uuid */
+                            accountId: string;
+                            /**
+                             * @description One amount per period, in order: 12 for monthly, 4 for quarterly, 2 for half-yearly, 1 for yearly.
+                             * @example [
+                             *       "10000.00",
+                             *       "10000.00",
+                             *       "12000.00",
+                             *       "12000.00"
+                             *     ]
+                             */
+                            amounts: string[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Budget"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a budget */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets/{id}/vs-actuals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Budget vs Actuals
+         * @description Per account and period: budget, actual (from the ledger: every posted entry dated in the period, reversals included), variance (actual − budget) and variance % (null when the budget is zero); totals for income, expenses and net (income − expenses) per period and for the included periods together.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Last period (0-based) to include; all periods when left out. E.g. 5 = the first six months of a monthly budget. */
+                    through?: number | null;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Budget vs Actuals */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["BudgetVsActuals"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9212,6 +9855,1844 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery-challans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Delivery challans: filter by status (incl. invoiced), type, customer, dates; search; paginate */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    /** @description "invoiced": open or delivered challans with an invoice that is not void; "open" / "delivered" exclude those */
+                    status?: "draft" | "open" | "delivered" | "returned" | "void" | "invoiced";
+                    /** @description Why the goods move: job work, supply on approval, supply of liquid gas, or others */
+                    challanType?: "job_work" | "supply_on_approval" | "supply_of_liquid_gas" | "others";
+                    customerId?: string;
+                    from?: string;
+                    to?: string;
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of delivery challans */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallanSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a draft delivery challan
+         * @description Goods sent without a sale (job work, supply on approval, liquid gas, others). Nothing is posted; amounts and GST are computed on the server as for an invoice.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        customerId: string;
+                        /** @description Leave empty to take the next number of the delivery challan series */
+                        challanNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        challanDate?: string;
+                        /**
+                         * @description Why the goods move: job work, supply on approval, supply of liquid gas, or others
+                         * @enum {string}
+                         */
+                        challanType: "job_work" | "supply_on_approval" | "supply_of_liquid_gas" | "others";
+                        reference?: string | null;
+                        /** @example 27 */
+                        placeOfSupply?: string;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        terms?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft delivery challan */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One delivery challan with its lines and linked invoice */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit a draft challan, or an open / delivered one that is not invoiced */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** Format: uuid */
+                        customerId?: string;
+                        /** @description Leave empty to take the next number of the delivery challan series */
+                        challanNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        challanDate?: string;
+                        /**
+                         * @description Why the goods move: job work, supply on approval, supply of liquid gas, or others
+                         * @enum {string}
+                         */
+                        challanType?: "job_work" | "supply_on_approval" | "supply_of_liquid_gas" | "others";
+                        reference?: string | null;
+                        /** @example 27 */
+                        placeOfSupply?: string;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        terms?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a draft delivery challan */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a draft challan as open (the goods are on their way) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/deliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an open challan as delivered */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the goods of an open or delivered challan came back (not while invoiced) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Convert a delivered or returned challan that is not invoiced back to open */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void an open or delivered challan that is not invoiced (drafts are deleted instead) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided delivery challan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["DeliveryChallan"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/delivery-challans/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert an open or delivered challan into a draft invoice
+         * @description Copies customer, lines and prices into a draft invoice (tax recomputed) and links it. While that invoice is not void the challan counts as invoiced; voiding the invoice frees it, deleting the draft removes the link.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description Defaults to today
+                         * @example 2026-12-17
+                         */
+                        invoiceDate?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft invoice linked to the challan */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Invoice"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recurring invoice profiles: filter by status and customer; search by name; paginate */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "active" | "stopped" | "expired";
+                    customerId?: string;
+                    /** @description Part of the profile name */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of profiles */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoiceSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a recurring invoice profile
+         * @description The start date must be today or later. When the first invoice is due today it is made right after the profile is saved; if that fails the profile is still saved and lastError says why. Approving automatically needs the approve permission.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Unique in the organisation (case does not matter) */
+                        profileName: string;
+                        /** Format: uuid */
+                        customerId: string;
+                        /** @enum {string} */
+                        frequencyUnit: "week" | "month" | "year";
+                        /** @description Repeat every N units; defaults to 1 */
+                        frequencyInterval?: number;
+                        /**
+                         * Format: date
+                         * @description Date of the first invoice: today or later
+                         * @example 2026-12-17
+                         */
+                        startDate: string;
+                        /**
+                         * Format: date
+                         * @description Last date an invoice may be dated; null = never expires
+                         * @example 2026-12-17
+                         */
+                        endDate?: string | null;
+                        /** @description Payment terms of each invoice in days; null = the customer's own terms */
+                        paymentTermDays?: number | null;
+                        /** @description Approve (post) each invoice as it is made instead of leaving a draft. Needs the approve permission. */
+                        autoApprove?: boolean;
+                        orderNumber?: string | null;
+                        /** @example 27 */
+                        placeOfSupply?: string;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        terms?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Profile */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoice"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One profile with its lines and the invoices it made */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recurring invoice profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoice"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Edit a profile
+         * @description A schedule change recomputes the next invoice date: the first occurrence on or after today that is later than the last invoice. The start date may only move to today or later.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @description Unique in the organisation (case does not matter) */
+                        profileName?: string;
+                        /** Format: uuid */
+                        customerId?: string;
+                        /** @enum {string} */
+                        frequencyUnit?: "week" | "month" | "year";
+                        /** @description Repeat every N units; defaults to 1 */
+                        frequencyInterval?: number;
+                        /**
+                         * Format: date
+                         * @description Date of the first invoice: today or later
+                         * @example 2026-12-17
+                         */
+                        startDate?: string;
+                        /**
+                         * Format: date
+                         * @description Last date an invoice may be dated; null = never expires
+                         * @example 2026-12-17
+                         */
+                        endDate?: string | null;
+                        /** @description Payment terms of each invoice in days; null = the customer's own terms */
+                        paymentTermDays?: number | null;
+                        /** @description Approve (post) each invoice as it is made instead of leaving a draft. Needs the approve permission. */
+                        autoApprove?: boolean;
+                        orderNumber?: string | null;
+                        /** @example 27 */
+                        placeOfSupply?: string;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        terms?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoice"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a profile (the invoices it made are kept) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-invoices/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop an active profile (no invoices until it is resumed) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoice"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-invoices/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a stopped profile from today
+         * @description Occurrences missed while stopped are skipped. An invoice due today is made right away. With no occurrence left the profile expires. A profile that approves its invoices automatically may only be resumed by someone who may approve invoices (403 otherwise).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoice"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-invoices/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create due invoices now
+         * @description Makes the invoice of every occurrence dated today or earlier that has none yet (each occurrence at most once). 422 when nothing is due.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The invoices made and the profile */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringInvoiceGeneration"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bills": {
         parameters: {
             query?: never;
@@ -12396,6 +14877,1580 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Purchase returns (filter by status incl. credited, vendor, bill, dates; search; paginate) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    /** @description "returned" = returned and not credited; "credited" = a vendor credit that is not void was made from it */
+                    status?: "draft" | "returned" | "credited" | "void";
+                    vendorId?: string;
+                    billId?: string;
+                    from?: string;
+                    to?: string;
+                    /** @description Return number or bill number */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of purchase returns */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturnSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a draft purchase return against an approved bill
+         * @description Give the quantity going back per bill line. Rate, discount, GST rate, account and HSN/SAC come from the bill line; GST is computed on the server with the bill’s source of supply and reverse charge. Nothing is posted.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The approved bill the goods were billed on (its vendor is the return’s vendor)
+                         */
+                        billId: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time); not before the bill date
+                         * @example 2026-12-17
+                         */
+                        returnDate?: string;
+                        /** @description Why the goods go back (damaged, wrong item …) */
+                        reason?: string | null;
+                        notes?: string | null;
+                        lines: {
+                            /**
+                             * Format: uuid
+                             * @description The bill line the goods came in on
+                             */
+                            billLineId: string;
+                            /** @example 1 */
+                            quantity: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft purchase return */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturn"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One purchase return with lines, its bill and its vendor credit */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Purchase return */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturn"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit a draft purchase return (date, reason, notes, quantities) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time); not before the bill date
+                         * @example 2026-12-17
+                         */
+                        returnDate?: string;
+                        /** @description Why the goods go back (damaged, wrong item …) */
+                        reason?: string | null;
+                        notes?: string | null;
+                        lines?: {
+                            /**
+                             * Format: uuid
+                             * @description The bill line the goods came in on
+                             */
+                            billLineId: string;
+                            /** @example 1 */
+                            quantity: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturn"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a draft purchase return */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bills/{id}/returnable-quantities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Per bill line: billed, already returned and still returnable quantities
+         * @description Returned counts every purchase return of the bill that is not void (drafts included).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Leave this return’s own quantities out (when editing its draft) */
+                    excludePurchaseReturnId?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Returnable quantities */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ReturnableQuantities"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-returns/{id}/mark-returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the goods as sent back to the vendor (draft → returned; nothing is posted) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Returned purchase return */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturn"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-returns/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a returned purchase return that is not credited (drafts are deleted instead) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided purchase return */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PurchaseReturn"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-returns/{id}/vendor-credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a draft vendor credit for the returned goods
+         * @description For a returned purchase return that is not credited yet. The draft vendor credit references the bill and has the return’s lines; approve it to post the debit note. While that vendor credit is not void the return shows as credited.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Draft vendor credit linked to the return */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["VendorCredit"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recurring bill profiles (filter by status, vendor; search name or number; paginate) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "active" | "stopped" | "expired";
+                    vendorId?: string;
+                    /** @description Profile name or number */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of recurring bill profiles */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBillSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a recurring bill profile
+         * @description The first bill is dated the start date (today or later). A bill due today is created right after the profile is saved; if that fails the profile is still saved and records why (lastError). Bills are numbered "<profile number>/<YYYYMMDD>": replace that with the vendor’s invoice number when reviewing the bill. autoApprove needs the approve permission.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Unique per organisation (case does not matter) */
+                        profileName: string;
+                        /** Format: uuid */
+                        vendorId: string;
+                        /** @enum {string} */
+                        frequencyUnit: "week" | "month" | "year";
+                        /** @description Repeat every N units; defaults to 1 */
+                        frequencyInterval?: number;
+                        /**
+                         * Format: date
+                         * @description Date of the first bill; today or later (defaults to today, India time)
+                         * @example 2026-12-17
+                         */
+                        startDate?: string;
+                        /**
+                         * Format: date
+                         * @description Last date a bill may be dated; null = never expires
+                         * @example 2026-12-17
+                         */
+                        endDate?: string | null;
+                        /** @description Payment terms of each bill in days; null = the vendor's terms */
+                        paymentTermDays?: number | null;
+                        /** @description Approve (post) each bill as it is created instead of leaving a draft; needs the approve permission */
+                        autoApprove?: boolean;
+                        orderNumber?: string | null;
+                        /**
+                         * @description State the supply comes from; defaults to the vendor's
+                         * @example 27
+                         */
+                        sourceOfSupply?: string;
+                        reverseCharge?: boolean;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Recurring bill profile */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBill"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-bills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One recurring bill profile with its lines and the bills it made */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recurring bill profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBill"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Edit a recurring bill profile
+         * @description A schedule change (repeat, start or end date) sets the next bill date to the first occurrence on or after today and after the last bill made. The start date can only move to today or later. Bills already made do not change.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @description Unique per organisation (case does not matter) */
+                        profileName?: string;
+                        /** Format: uuid */
+                        vendorId?: string;
+                        /** @enum {string} */
+                        frequencyUnit?: "week" | "month" | "year";
+                        /** @description Repeat every N units; defaults to 1 */
+                        frequencyInterval?: number;
+                        /**
+                         * Format: date
+                         * @description Date of the first bill; today or later (defaults to today, India time)
+                         * @example 2026-12-17
+                         */
+                        startDate?: string;
+                        /**
+                         * Format: date
+                         * @description Last date a bill may be dated; null = never expires
+                         * @example 2026-12-17
+                         */
+                        endDate?: string | null;
+                        /** @description Payment terms of each bill in days; null = the vendor's terms */
+                        paymentTermDays?: number | null;
+                        /** @description Approve (post) each bill as it is created instead of leaving a draft; needs the approve permission */
+                        autoApprove?: boolean;
+                        orderNumber?: string | null;
+                        /**
+                         * @description State the supply comes from; defaults to the vendor's
+                         * @example 27
+                         */
+                        sourceOfSupply?: string;
+                        reverseCharge?: boolean;
+                        taxInclusive?: boolean;
+                        notes?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            itemId?: string | null;
+                            description?: string | null;
+                            hsnSac?: string | null;
+                            /** @example 1 */
+                            quantity: string;
+                            unit?: string | null;
+                            /**
+                             * @description Unit price; defaults to the item's price
+                             * @example 50000
+                             */
+                            rate?: string;
+                            /** @enum {string|null} */
+                            discountType?: "percent" | "amount" | null;
+                            discountValue?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Defaults to the item's tax rate; null = no GST on the line
+                             */
+                            taxRateId?: string | null;
+                            /**
+                             * Format: uuid
+                             * @description Income (sales) or expense/asset (purchases) account; defaults from the item
+                             */
+                            accountId?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Recurring bill profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBill"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a recurring bill profile (bills already made are kept) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-bills/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop an active profile (no bills are made until it is resumed) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stopped profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBill"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-bills/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a stopped profile from the first occurrence on or after today
+         * @description Occurrences missed while stopped are not made up. A bill due today is created right away; with none left the profile expires.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Resumed (or expired) profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBill"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-bills/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the bills that are due now (every occurrence not yet made, dated today or earlier)
+         * @description At most 24 per call. 422 when nothing is due. A failure stops the pass and is returned in `error` (and kept on the profile); bills already made stay.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bills created and the profile after the pass */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["RecurringBillGeneration"];
+                        };
                     };
                 };
                 /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
@@ -15907,6 +19962,3607 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Employees (filter by status and department; search; sort; paginate) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "active" | "inactive";
+                    department?: string;
+                    /** @description Name, employee number, email or designation */
+                    search?: string;
+                    sort?: "employeeNumber" | "-employeeNumber" | "firstName" | "-firstName" | "dateOfJoining" | "-dateOfJoining" | "createdAt" | "-createdAt";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of employees */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EmployeeSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add an employee
+         * @description The employee number comes from the EMP series when left empty. The salary account number is encrypted at rest and never returned. Standing pay components are entered by the user; nothing statutory is calculated.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Leave empty to take the next number of the employee series (EMP-…) */
+                        employeeNumber?: string | null;
+                        firstName: string;
+                        lastName?: string | null;
+                        /** Format: email */
+                        email?: string | null;
+                        phone?: string | null;
+                        department?: string | null;
+                        designation?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        dateOfJoining?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        dateOfExit?: string | null;
+                        /** @example AAPFU0939F */
+                        pan?: string | null;
+                        /**
+                         * @description GST state code of the work location
+                         * @example 27
+                         */
+                        workState?: string | null;
+                        /** @description Salary bank account; null removes it */
+                        bankAccount?: {
+                            accountHolderName: string;
+                            bankName: string;
+                            ifsc: string;
+                            /** @description Write-only. Required for a new bank account; omit on update to keep the stored number. Never returned. */
+                            accountNumber?: string;
+                        } | null;
+                        notes?: string | null;
+                        /** @description Standing monthly pay used to fill new payroll runs; replaces the stored list when sent */
+                        salaryComponents?: {
+                            /** @enum {string} */
+                            kind: "earning" | "deduction";
+                            /** @example Basic */
+                            name: string;
+                            /**
+                             * @description Monthly amount entered by the user (no statutory calculation)
+                             * @example 30000.00
+                             */
+                            amount: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Employee */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Employee"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the employee directory (CSV: number, name, department, designation, email, phone, joining date, status)
+         * @description Never includes PAN, bank details or pay.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Department names in use (for filters) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Department names */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: string[];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One employee with standing pay; the salary account number is masked (last four digits only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Employee */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Employee"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit an employee (salary components are replaced when sent; omit the account number to keep the stored one) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @description Leave empty to take the next number of the employee series (EMP-…) */
+                        employeeNumber?: string | null;
+                        firstName?: string;
+                        lastName?: string | null;
+                        /** Format: email */
+                        email?: string | null;
+                        phone?: string | null;
+                        department?: string | null;
+                        designation?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        dateOfJoining?: string | null;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        dateOfExit?: string | null;
+                        /** @example AAPFU0939F */
+                        pan?: string | null;
+                        /**
+                         * @description GST state code of the work location
+                         * @example 27
+                         */
+                        workState?: string | null;
+                        /** @description Salary bank account; null removes it */
+                        bankAccount?: {
+                            accountHolderName: string;
+                            bankName: string;
+                            ifsc: string;
+                            /** @description Write-only. Required for a new bank account; omit on update to keep the stored number. Never returned. */
+                            accountNumber?: string;
+                        } | null;
+                        notes?: string | null;
+                        /** @description Standing monthly pay used to fill new payroll runs; replaces the stored list when sent */
+                        salaryComponents?: {
+                            /** @enum {string} */
+                            kind: "earning" | "deduction";
+                            /** @example Basic */
+                            name: string;
+                            /**
+                             * @description Monthly amount entered by the user (no statutory calculation)
+                             * @example 30000.00
+                             */
+                            amount: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Employee */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Employee"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Delete an employee never used on a payroll run, project or timesheet
+         * @description Refused with 409 (rule employee_in_use) once the employee has been used; deactivate them instead.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate an employee */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Employee */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Employee"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate an employee (kept for history; cannot be put on new payroll runs) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Employee */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Employee"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/employees/{id}/payroll-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll runs an employee is on, with that employee's gross, deductions and net */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of payroll runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollHistoryEntry"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payroll runs (filter by status and pay date; search the number; paginate) with totals */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "draft" | "approved" | "paid" | "void";
+                    /** @description Pay date on or after */
+                    from?: string;
+                    /** @description Pay date on or before */
+                    to?: string;
+                    /** @description Payroll number */
+                    search?: string;
+                    sort?: "payDate" | "-payDate" | "payrollNumber" | "-payrollNumber" | "periodStart" | "-periodStart" | "netTotal" | "-netTotal";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of payroll runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRunSummary"][];
+                            meta: components["schemas"]["PayrollListMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Create a draft payroll run
+         * @description Manual payroll: every earning and deduction is entered by the user. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns. The server sums each line (gross = earnings, net = gross − deductions) and the run. Employees must be active and not on another non-void run for an overlapping period.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description First day of the pay period
+                         * @example 2026-12-17
+                         */
+                        periodStart: string;
+                        /**
+                         * Format: date
+                         * @description Last day of the pay period (on or after periodStart)
+                         * @example 2026-12-17
+                         */
+                        periodEnd: string;
+                        /**
+                         * Format: date
+                         * @description Date the salary expense is posted (the journal date at approval)
+                         * @example 2026-12-17
+                         */
+                        payDate: string;
+                        /**
+                         * Format: uuid
+                         * @description Expense account debited with gross pay (e.g. Salaries and Employee Wages)
+                         */
+                        expenseAccountId: string;
+                        /**
+                         * Format: uuid
+                         * @description Liability account credited with net pay until it is paid
+                         */
+                        payableAccountId: string;
+                        /**
+                         * Format: uuid
+                         * @description Liability account credited with the deductions withheld (required when there are deductions)
+                         */
+                        deductionsAccountId?: string | null;
+                        notes?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            employeeId: string;
+                            components: {
+                                /** @enum {string} */
+                                kind: "earning" | "deduction";
+                                /** @example Basic */
+                                name: string;
+                                /**
+                                 * @description Monthly amount entered by the user (no statutory calculation)
+                                 * @example 30000.00
+                                 */
+                                amount: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft payroll run */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a new payroll run starts from: active employees with standing pay, usable accounts and suggestions
+         * @description Manual payroll: every earning and deduction is entered by the user. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns. Accounts are suggested only when they already exist in the chart; none are created.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Defaults */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollDefaults"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One payroll run with each employee's components, its accounts and ledger postings */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit a draft payroll run (lines are replaced when sent) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /**
+                         * Format: date
+                         * @description First day of the pay period
+                         * @example 2026-12-17
+                         */
+                        periodStart?: string;
+                        /**
+                         * Format: date
+                         * @description Last day of the pay period (on or after periodStart)
+                         * @example 2026-12-17
+                         */
+                        periodEnd?: string;
+                        /**
+                         * Format: date
+                         * @description Date the salary expense is posted (the journal date at approval)
+                         * @example 2026-12-17
+                         */
+                        payDate?: string;
+                        /**
+                         * Format: uuid
+                         * @description Expense account debited with gross pay (e.g. Salaries and Employee Wages)
+                         */
+                        expenseAccountId?: string;
+                        /**
+                         * Format: uuid
+                         * @description Liability account credited with net pay until it is paid
+                         */
+                        payableAccountId?: string;
+                        /**
+                         * Format: uuid
+                         * @description Liability account credited with the deductions withheld (required when there are deductions)
+                         */
+                        deductionsAccountId?: string | null;
+                        notes?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            employeeId: string;
+                            components: {
+                                /** @enum {string} */
+                                kind: "earning" | "deduction";
+                                /** @example Basic */
+                                name: string;
+                                /**
+                                 * @description Monthly amount entered by the user (no statutory calculation)
+                                 * @example 30000.00
+                                 */
+                                amount: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a draft payroll run */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a draft payroll run and post it to the ledger
+         * @description Posts one journal on the pay date: Dr the salary expense account (gross) / Cr the net pay payable account (net) / Cr the deductions account (deductions, when any). Checks the books lock date. A repeated request finds the run approved and posts nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Approved payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs/{id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the payment of the net pay of an approved run
+         * @description Posts Dr the net pay payable account / Cr the bank or cash account on the payment date. A run is paid once.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        paymentDate: string;
+                        /**
+                         * Format: uuid
+                         * @description Bank or cash account the net pay was paid from
+                         */
+                        paidThroughAccountId: string;
+                        reference?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Paid payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll-runs/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void an approved or paid run (reverses its payment and approval postings) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/staff-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active employees who can be put on a project (id, number and name only)
+         * @description For staff pickers and logging time; needs only projects:view (no access to employee records).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Active employees by name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ProjectStaffOption"][];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projects: filter by status, customer, billing method; search name or code; paginate */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "active" | "inactive";
+                    customerId?: string;
+                    billingMethod?: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
+                    /** @description Name or code contains */
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of projects with logged and unbilled minutes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ProjectSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a project for a customer, with its first tasks and staff */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        projectName: string;
+                        projectCode?: string | null;
+                        /** Format: uuid */
+                        customerId: string;
+                        /**
+                         * @description fixed_cost: a fixed price; project_hours / task_hours / staff_hours: logged hours at the project, task or staff rate
+                         * @enum {string}
+                         */
+                        billingMethod: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
+                        /**
+                         * @description Total price (fixed_cost only, > 0)
+                         * @example 59000.00
+                         */
+                        fixedCostAmount?: string | null;
+                        /**
+                         * @description Hourly rate (project_hours only, > 0)
+                         * @example 50000
+                         */
+                        hourlyRate?: string | null;
+                        /** @enum {string} */
+                        budgetType?: "none" | "hours" | "amount";
+                        /** @description Budgeted time in minutes (budgetType hours) */
+                        budgetMinutes?: number | null;
+                        /**
+                         * @description Budgeted amount (budgetType amount, > 0)
+                         * @example 59000.00
+                         */
+                        budgetAmount?: string | null;
+                        description?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Income account of invoice lines; defaults to the Sales account
+                         */
+                        incomeAccountId?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Tax rate of invoice lines; none when empty
+                         */
+                        taxRateId?: string | null;
+                        /** @description SAC of invoice lines (4, 6 or 8 digits) */
+                        sacCode?: string | null;
+                        tasks?: {
+                            name: string;
+                            description?: string | null;
+                            /**
+                             * @description Used when the project bills task hours
+                             * @example 50000
+                             */
+                            ratePerHour?: string | null;
+                            /** @description Defaults to true; time on a non-billable task is never invoiced */
+                            billable?: boolean;
+                        }[];
+                        staff?: {
+                            /** Format: uuid */
+                            employeeId: string;
+                            /**
+                             * @description Used when the project bills staff hours
+                             * @example 50000
+                             */
+                            ratePerHour?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Created project */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One project with its tasks and staff */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Edit a project (and, when given, replace its task and staff lists)
+         * @description Guarded by version. Customer and billing method are fixed once the project has invoices that are not void.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        projectName?: string;
+                        projectCode?: string | null;
+                        /** Format: uuid */
+                        customerId?: string;
+                        /**
+                         * @description fixed_cost: a fixed price; project_hours / task_hours / staff_hours: logged hours at the project, task or staff rate
+                         * @enum {string}
+                         */
+                        billingMethod?: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
+                        /**
+                         * @description Total price (fixed_cost only, > 0)
+                         * @example 59000.00
+                         */
+                        fixedCostAmount?: string | null;
+                        /**
+                         * @description Hourly rate (project_hours only, > 0)
+                         * @example 50000
+                         */
+                        hourlyRate?: string | null;
+                        /** @enum {string} */
+                        budgetType?: "none" | "hours" | "amount";
+                        /** @description Budgeted time in minutes (budgetType hours) */
+                        budgetMinutes?: number | null;
+                        /**
+                         * @description Budgeted amount (budgetType amount, > 0)
+                         * @example 59000.00
+                         */
+                        budgetAmount?: string | null;
+                        description?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Income account of invoice lines; defaults to the Sales account
+                         */
+                        incomeAccountId?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Tax rate of invoice lines; none when empty
+                         */
+                        taxRateId?: string | null;
+                        /** @description SAC of invoice lines (4, 6 or 8 digits) */
+                        sacCode?: string | null;
+                        /** @description When given, the full task list: tasks left out are deleted (refused if they have time) */
+                        tasks?: {
+                            name: string;
+                            description?: string | null;
+                            /**
+                             * @description Used when the project bills task hours
+                             * @example 50000
+                             */
+                            ratePerHour?: string | null;
+                            /** @description Defaults to true; time on a non-billable task is never invoiced */
+                            billable?: boolean;
+                            /** Format: uuid */
+                            id?: string;
+                            /** @enum {string} */
+                            status?: "active" | "inactive";
+                        }[];
+                        /** @description When given, the full staff list: staff left out are removed (refused if they logged time) */
+                        staff?: {
+                            /** Format: uuid */
+                            employeeId: string;
+                            /**
+                             * @description Used when the project bills staff hours
+                             * @example 50000
+                             */
+                            ratePerHour?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a project without time entries or invoices */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Logged, billed and unbilled time, invoices, budget usage, per task and staff
+         * @description Time is billed while its invoice is not void. The unbilled value is an estimate at current rates; the invoiced amount is before tax.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Project billing summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ProjectBillingSummary"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an inactive project active again */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a project inactive (no more time can be logged) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one draft invoice for the project's customer
+         * @description Time-based projects: unbilled billable time in [from, to], one line per task (project or task hours) or per staff member (staff hours), quantity = hours (minutes ÷ 60, 2 decimals). Fixed cost: one line for `amount` (default: what is left of the price). Nothing is posted until the draft is approved in Sales; voiding or deleting the invoice frees the time.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description Bill time logged on or after this day (time-based projects)
+                         * @example 2026-12-17
+                         */
+                        from?: string;
+                        /**
+                         * Format: date
+                         * @description Bill time logged on or before this day (time-based projects)
+                         * @example 2026-12-17
+                         */
+                        to?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        invoiceDate?: string;
+                        /**
+                         * @description Fixed-cost projects: amount to invoice; defaults to what is left of the price
+                         * @example 59000.00
+                         */
+                        amount?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft invoice made from the project */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ProjectInvoiceResult"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a task to a project */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        description?: string | null;
+                        /**
+                         * @description Used when the project bills task hours
+                         * @example 50000
+                         */
+                        ratePerHour?: string | null;
+                        /** @description Defaults to true; time on a non-billable task is never invoiced */
+                        billable?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Project with the new task */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a task (name, rate, billable, active/inactive)
+         * @description Rates and the billable flag apply to time that is not billed yet and to new time.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        description?: string | null;
+                        /**
+                         * @description Hourly rate (up to 4 decimals), before tax
+                         * @example 50000
+                         */
+                        ratePerHour?: string | null;
+                        billable?: boolean;
+                        /** @enum {string} */
+                        status?: "active" | "inactive";
+                    };
+                };
+            };
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a task without time (mark it inactive otherwise) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put an active employee on the project staff */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        employeeId: string;
+                        /**
+                         * @description Used when the project bills staff hours
+                         * @example 50000
+                         */
+                        ratePerHour?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Project with the new staff member */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/staff/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a staff member's hourly rate */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    staffId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Hourly rate (up to 4 decimals), before tax
+                         * @example 50000
+                         */
+                        ratePerHour: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Remove a staff member who has not logged time on the project */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    staffId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Project */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Project"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Time entries: filter by project, staff, task, dates, billed / unbilled, billable; paginate
+         * @description meta carries minute totals of every entry matching the filters (not only this page).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    projectId?: string;
+                    employeeId?: string;
+                    taskId?: string;
+                    from?: string;
+                    to?: string;
+                    /** @description billed = on an invoice that is not void */
+                    billing?: "billed" | "unbilled";
+                    billable?: "true" | "false";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of time entries, newest day first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TimeEntry"][];
+                            meta: components["schemas"]["TimeEntryPageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Log time on a task of an active project
+         * @description The employee must be active and on the project's staff; the task active; the day today or earlier; one employee's day at most 24 hours.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        projectId: string;
+                        /** Format: uuid */
+                        taskId: string;
+                        /** Format: uuid */
+                        employeeId: string;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        workDate: string;
+                        /** @description Whole minutes, 1–1440 */
+                        minutes: number;
+                        notes?: string | null;
+                        /** @description Defaults to the task's setting; always false on a non-billable task */
+                        billable?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Time entry */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TimeEntry"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One time entry */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Time entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TimeEntry"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit unbilled time (guarded by version) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** Format: uuid */
+                        projectId?: string;
+                        /** Format: uuid */
+                        taskId?: string;
+                        /** Format: uuid */
+                        employeeId?: string;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        workDate?: string;
+                        /** @description Whole minutes, 1–1440 */
+                        minutes?: number;
+                        notes?: string | null;
+                        /** @description Defaults to the task's setting; always false on a non-billable task */
+                        billable?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Time entry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TimeEntry"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete unbilled time */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attachments": {
         parameters: {
             query?: never;
@@ -17742,6 +25398,148 @@ export interface components {
             totalCredit: string;
             balanced: boolean;
         };
+        BudgetSummary: {
+            id: string;
+            name: string;
+            fiscalYear: components["schemas"]["BudgetFiscalYear"];
+            /** @enum {string} */
+            period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+            notes: string | null;
+            accountCount: number;
+            /** @description Total budgeted income for the year */
+            incomeTotal: string;
+            /** @description Total budgeted expenses for the year */
+            expenseTotal: string;
+            /** @description Income − expenses */
+            netTotal: string;
+            version: number;
+            createdAt: string;
+            updatedAt: string;
+        };
+        BudgetFiscalYear: {
+            /** @description Calendar year in which the financial year starts */
+            startYear: number;
+            /** @example 2026-27 */
+            label: string;
+            /** @example 2026-04-01 */
+            start: string;
+            /** @example 2027-03-31 */
+            end: string;
+        };
+        BudgetFiscalYears: {
+            fiscalYearStartMonth: number;
+            current: components["schemas"]["BudgetFiscalYear"];
+            years: components["schemas"]["BudgetFiscalYear"][];
+        };
+        BudgetPrefill: {
+            fiscalYear: components["schemas"]["BudgetFiscalYear"];
+            sourceYear: components["schemas"]["BudgetFiscalYear"] & unknown;
+            /** @enum {string} */
+            period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+            /** @enum {string} */
+            basis: "previous_year_actuals";
+            /**
+             * @description Percentage applied to the actuals
+             * @example 10.00
+             */
+            adjustPercent: string;
+            periods: components["schemas"]["BudgetPeriod"][];
+            lines: {
+                accountId: string;
+                account: components["schemas"]["BudgetAccount"];
+                /** @description Actual net movement per period of the source year, adjusted by adjustPercent (negative results become 0.00) */
+                amounts: string[];
+            }[];
+        };
+        BudgetPeriod: {
+            index: number;
+            /** @example Apr 2026 */
+            label: string;
+            /**
+             * @description Spelled out (for assistive technology)
+             * @example April 2026
+             */
+            title: string;
+            start: string;
+            end: string;
+        };
+        BudgetAccount: {
+            id: string;
+            code: string | null;
+            name: string;
+            type: string;
+            subtype: string;
+            isActive: boolean;
+        };
+        Budget: {
+            id: string;
+            name: string;
+            fiscalYear: components["schemas"]["BudgetFiscalYear"];
+            /** @enum {string} */
+            period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+            notes: string | null;
+            version: number;
+            createdAt: string;
+            updatedAt: string;
+            periods: components["schemas"]["BudgetPeriod"][];
+            lines: {
+                accountId: string;
+                account: components["schemas"]["BudgetAccount"];
+                /** @description One amount per period, in order */
+                amounts: string[];
+                total: string;
+            }[];
+            totals: {
+                income: components["schemas"]["BudgetSectionTotals"];
+                expense: components["schemas"]["BudgetSectionTotals"];
+                net: components["schemas"]["BudgetSectionTotals"];
+            };
+        };
+        BudgetSectionTotals: {
+            periods: string[];
+            total: string;
+        };
+        BudgetVsActuals: {
+            budget: {
+                id: string;
+                name: string;
+                fiscalYear: components["schemas"]["BudgetFiscalYear"];
+                /** @enum {string} */
+                period: "monthly" | "quarterly" | "half_yearly" | "yearly";
+                version: number;
+            };
+            /** @description Every period of the budget (the figures cover 0..through) */
+            periods: components["schemas"]["BudgetPeriod"][];
+            /** @description Last period included */
+            through: number;
+            accounts: (components["schemas"]["BudgetComparisonRow"] & {
+                accountId: string;
+                account: components["schemas"]["BudgetAccount"];
+                /**
+                 * @description "other": no longer an income or expense account (left out of the totals)
+                 * @enum {string}
+                 */
+                section: "income" | "expense" | "other";
+            })[];
+            totals: {
+                income: components["schemas"]["BudgetComparisonRow"];
+                expense: components["schemas"]["BudgetComparisonRow"];
+                net: components["schemas"]["BudgetComparisonRow"] & unknown;
+            };
+        };
+        BudgetVarianceCell: {
+            budget: string;
+            actual: string;
+            /** @description actual − budget */
+            variance: string;
+            /** @description variance ÷ |budget| × 100; null when the budget is zero */
+            variancePercent: string | null;
+        };
+        BudgetComparisonRow: {
+            /** @description Periods 0..through */
+            periods: components["schemas"]["BudgetVarianceCell"][];
+            total: components["schemas"]["BudgetVarianceCell"] & unknown;
+        };
         TaxRate: {
             id: string;
             name: string;
@@ -18306,6 +26104,182 @@ export interface components {
                 quantityRemaining: string;
             }[];
         };
+        DeliveryChallanSummary: {
+            id: string;
+            challanNumber: string;
+            customer: {
+                id: string;
+                displayName: string;
+            };
+            challanDate: string;
+            /** @enum {string} */
+            challanType: "job_work" | "supply_on_approval" | "supply_of_liquid_gas" | "others";
+            reference: string | null;
+            /**
+             * @description Stored lifecycle status
+             * @enum {string}
+             */
+            status: "draft" | "open" | "delivered" | "returned" | "void";
+            /** @description A linked invoice exists and is not void (derived) */
+            invoiced: boolean;
+            /**
+             * @description Status to show: "invoiced" replaces open / delivered while invoiced
+             * @enum {string}
+             */
+            displayStatus: "draft" | "open" | "delivered" | "returned" | "void" | "invoiced";
+            total: string;
+            version: number;
+        };
+        DeliveryChallan: components["schemas"]["DeliveryChallanSummary"] & {
+            placeOfSupply: string;
+            supplyType: string;
+            gstTreatment: string;
+            customerGstin: string | null;
+            taxInclusive: boolean;
+            subTotal: string;
+            discountTotal: string;
+            taxableTotal: string;
+            cgstTotal: string;
+            sgstTotal: string;
+            igstTotal: string;
+            taxTotal: string;
+            roundOff: string;
+            notes: string | null;
+            terms: string | null;
+            /** @description Draft, or open / delivered and not invoiced */
+            editable: boolean;
+            /** @description The invoice this challan was converted into (also when that invoice is void) */
+            invoice: {
+                id: string;
+                invoiceNumber: string;
+                status: string;
+            } | null;
+            issuedAt: string | null;
+            deliveredAt: string | null;
+            returnedAt: string | null;
+            voidedAt: string | null;
+            voidReason: string | null;
+            lines: {
+                id: string;
+                lineNumber: number;
+                itemId: string | null;
+                description: string;
+                hsnSac: string | null;
+                quantity: string;
+                unit: string | null;
+                rate: string;
+                discountType: string | null;
+                discountValue: string | null;
+                taxRateId: string | null;
+                taxRatePercent: string | null;
+                accountId: string;
+                grossAmount: string;
+                discountAmount: string;
+                taxableAmount: string;
+                cgstAmount: string;
+                sgstAmount: string;
+                igstAmount: string;
+                totalAmount: string;
+            }[];
+        };
+        RecurringInvoiceSummary: {
+            id: string;
+            profileName: string;
+            customer: {
+                id: string;
+                displayName: string;
+            };
+            /** @enum {string} */
+            frequencyUnit: "week" | "month" | "year";
+            frequencyInterval: number;
+            /** @description "Every month", "Every 2 weeks", … */
+            frequency: string;
+            startDate: string;
+            endDate: string | null;
+            /** @description Date of the next invoice; null once expired */
+            nextRunDate: string | null;
+            lastRunDate: string | null;
+            /** @enum {string} */
+            status: "active" | "stopped" | "expired";
+            autoApprove: boolean;
+            /** @description Amount of one invoice as of the last edit (each invoice is recomputed when it is made) */
+            total: string;
+            lastError: string | null;
+            version: number;
+        };
+        RecurringInvoice: components["schemas"]["RecurringInvoiceSummary"] & {
+            /** @description Null = the customer's own terms */
+            paymentTermDays: number | null;
+            orderNumber: string | null;
+            placeOfSupply: string;
+            supplyType: string;
+            gstTreatment: string;
+            customerGstin: string | null;
+            taxInclusive: boolean;
+            subTotal: string;
+            discountTotal: string;
+            taxableTotal: string;
+            cgstTotal: string;
+            sgstTotal: string;
+            igstTotal: string;
+            taxTotal: string;
+            roundOff: string;
+            notes: string | null;
+            terms: string | null;
+            lastErrorAt: string | null;
+            stoppedAt: string | null;
+            createdAt: string;
+            lines: {
+                id: string;
+                lineNumber: number;
+                itemId: string | null;
+                description: string;
+                hsnSac: string | null;
+                quantity: string;
+                unit: string | null;
+                rate: string;
+                discountType: string | null;
+                discountValue: string | null;
+                taxRateId: string | null;
+                taxRatePercent: string | null;
+                accountId: string;
+                grossAmount: string;
+                discountAmount: string;
+                taxableAmount: string;
+                cgstAmount: string;
+                sgstAmount: string;
+                igstAmount: string;
+                totalAmount: string;
+            }[];
+            /** @description Invoices made by this profile (runs); the latest 100 are listed in runs */
+            runCount: number;
+            runs: {
+                id: string;
+                occurrenceDate: string;
+                /** @enum {string} */
+                createdByType: "system" | "user";
+                createdAt: string;
+                /** @description Null when that draft invoice was deleted */
+                invoice: {
+                    id: string;
+                    invoiceNumber: string;
+                    invoiceDate: string;
+                    status: string;
+                    total: string;
+                } | null;
+            }[];
+        };
+        RecurringInvoiceGeneration: {
+            created: {
+                occurrenceDate: string;
+                invoiceId: string;
+                invoiceNumber: string;
+                /** @description "approved" only when the invoice was approved; "draft" otherwise */
+                status: string;
+                total: string;
+            }[];
+            profile: components["schemas"]["RecurringInvoice"];
+        };
         BillSummary: {
             id: string;
             billNumber: string;
@@ -18570,6 +26544,230 @@ export interface components {
                 quantityRemaining: string;
             }[];
         };
+        PurchaseReturnSummary: {
+            id: string;
+            purchaseReturnNumber: string;
+            vendor: {
+                id: string;
+                displayName: string;
+            };
+            bill: {
+                id: string;
+                billNumber: string;
+            };
+            returnDate: string;
+            /**
+             * @description draft · returned · credited (returned, with a vendor credit that is not void) · void
+             * @enum {string}
+             */
+            status: "draft" | "returned" | "credited" | "void";
+            total: string;
+            vendorCredit: {
+                id: string;
+                vendorCreditNumber: string;
+                status: string;
+            } | null;
+            version: number;
+        };
+        PurchaseReturn: {
+            id: string;
+            purchaseReturnNumber: string;
+            vendor: {
+                id: string;
+                displayName: string;
+            };
+            bill: {
+                id: string;
+                billNumber: string;
+                billDate: string;
+                status: string;
+            };
+            returnDate: string;
+            /**
+             * @description draft · returned · credited (returned, with a vendor credit that is not void) · void
+             * @enum {string}
+             */
+            status: "draft" | "returned" | "credited" | "void";
+            credited: boolean;
+            /** @description The vendor credit made from this return (cleared if that draft is deleted) */
+            vendorCredit: {
+                id: string;
+                vendorCreditNumber: string;
+                status: string;
+            } | null;
+            reason: string | null;
+            sourceOfSupply: string;
+            supplyType: string;
+            gstTreatment: string;
+            vendorGstin: string | null;
+            reverseCharge: boolean;
+            taxInclusive: boolean;
+            subTotal: string;
+            discountTotal: string;
+            taxableTotal: string;
+            cgstTotal: string;
+            sgstTotal: string;
+            igstTotal: string;
+            taxTotal: string;
+            roundOff: string;
+            /** @description Value of the goods returned (excludes reverse-charge tax, like the bill) */
+            total: string;
+            notes: string | null;
+            returnedAt: string | null;
+            voidedAt: string | null;
+            voidReason: string | null;
+            version: number;
+            lines: {
+                lineNumber: number;
+                billLineId: string;
+                itemId: string | null;
+                description: string;
+                hsnSac: string | null;
+                quantity: string;
+                unit: string | null;
+                rate: string;
+                discountType: string | null;
+                discountValue: string | null;
+                taxRateId: string | null;
+                taxRatePercent: string | null;
+                accountId: string;
+                grossAmount: string;
+                discountAmount: string;
+                taxableAmount: string;
+                cgstAmount: string;
+                sgstAmount: string;
+                igstAmount: string;
+                totalAmount: string;
+            }[];
+        };
+        ReturnableQuantities: {
+            billId: string;
+            billNumber: string;
+            billDate: string;
+            billStatus: string;
+            vendor: {
+                id: string;
+                displayName: string;
+            };
+            /** @description Whether goods can be returned against this bill (approved and not void) */
+            returnable: boolean;
+            sourceOfSupply: string;
+            supplyType: string;
+            reverseCharge: boolean;
+            taxInclusive: boolean;
+            lines: {
+                billLineId: string;
+                lineNumber: number;
+                itemId: string | null;
+                description: string;
+                hsnSac: string | null;
+                unit: string | null;
+                rate: string;
+                discountType: string | null;
+                discountValue: string | null;
+                taxRatePercent: string | null;
+                billed: string;
+                /** @description On other purchase returns that are not void (drafts included) */
+                returned: string;
+                returnable: string;
+            }[];
+        };
+        RecurringBillSummary: {
+            id: string;
+            profileNumber: string;
+            profileName: string;
+            vendor: {
+                id: string;
+                displayName: string;
+            };
+            /** @enum {string} */
+            frequencyUnit: "week" | "month" | "year";
+            frequencyInterval: number;
+            /** @description "Every month", "Every 2 weeks" … */
+            schedule: string;
+            startDate: string;
+            endDate: string | null;
+            nextRunDate: string | null;
+            lastRunDate: string | null;
+            /** @enum {string} */
+            status: "active" | "stopped" | "expired";
+            autoApprove: boolean;
+            total: string;
+            lastError: string | null;
+            version: number;
+        };
+        RecurringBill: components["schemas"]["RecurringBillSummary"] & {
+            /** @description Payment terms of each bill in days; null = the vendor's terms */
+            paymentTermDays: number | null;
+            orderNumber: string | null;
+            sourceOfSupply: string;
+            supplyType: string;
+            gstTreatment: string;
+            vendorGstin: string | null;
+            reverseCharge: boolean;
+            taxInclusive: boolean;
+            subTotal: string;
+            discountTotal: string;
+            taxableTotal: string;
+            cgstTotal: string;
+            sgstTotal: string;
+            igstTotal: string;
+            taxTotal: string;
+            roundOff: string;
+            notes: string | null;
+            lastErrorAt: string | null;
+            stoppedAt: string | null;
+            createdAt: string;
+            lines: {
+                lineNumber: number;
+                itemId: string | null;
+                description: string;
+                hsnSac: string | null;
+                quantity: string;
+                unit: string | null;
+                rate: string;
+                discountType: string | null;
+                discountValue: string | null;
+                taxRateId: string | null;
+                taxRatePercent: string | null;
+                accountId: string;
+                grossAmount: string;
+                discountAmount: string;
+                taxableAmount: string;
+                cgstAmount: string;
+                sgstAmount: string;
+                igstAmount: string;
+                totalAmount: string;
+            }[];
+            /** @description Bills made by the profile, most recent first (up to 100) */
+            runs: {
+                occurrenceDate: string;
+                /** @enum {string} */
+                createdByType: "system" | "user";
+                createdAt: string;
+                /** @description Null when that draft bill was deleted */
+                bill: {
+                    id: string;
+                    billNumber: string;
+                    billDate: string;
+                    status: string;
+                    total: string;
+                } | null;
+            }[];
+            runCount: number;
+        };
+        RecurringBillGeneration: {
+            created: number;
+            bills: {
+                id: string;
+                billNumber: string;
+                occurrenceDate: string;
+                status: string;
+            }[];
+            /** @description Why the pass stopped, or a bill stayed a draft; null when all went well */
+            error: string | null;
+            profile: components["schemas"]["RecurringBill"];
+        };
         ExpenseSummary: {
             id: string;
             expenseNumber: string;
@@ -18745,6 +26943,372 @@ export interface components {
                 /** @description Effect on the balance (natural direction) */
                 amount: string;
             })[];
+        };
+        EmployeeSummary: {
+            id: string;
+            employeeNumber: string;
+            firstName: string;
+            lastName: string | null;
+            displayName: string;
+            email: string | null;
+            phone: string | null;
+            department: string | null;
+            designation: string | null;
+            dateOfJoining: string | null;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            version: number;
+        };
+        Employee: components["schemas"]["EmployeeSummary"] & {
+            dateOfExit: string | null;
+            pan: string | null;
+            workState: string | null;
+            bankAccount: {
+                accountHolderName: string | null;
+                bankName: string | null;
+                ifsc: string | null;
+                /** @description Last four digits only; the full number is never returned */
+                accountNumberLast4: string | null;
+                /** @example XXXXXX9012 */
+                accountNumberMasked: string | null;
+            } | null;
+            notes: string | null;
+            salaryComponents: components["schemas"]["PayComponent"][];
+            standingPay: components["schemas"]["PayTotals"];
+            /** @description Where the employee is used; an employee in use cannot be deleted, only deactivated */
+            usage: {
+                payrollRuns: number;
+                projects: number;
+                timeEntries: number;
+            };
+            createdAt: string;
+            updatedAt: string;
+        };
+        PayComponent: {
+            /** @enum {string} */
+            kind: "earning" | "deduction";
+            name: string;
+            amount: string;
+            position: number;
+        };
+        /** @description Sums of the standing components (display only; payroll runs hold their own figures) */
+        PayTotals: {
+            /** @description Σ earnings */
+            gross: string;
+            /** @description Σ deductions */
+            deductions: string;
+            /** @description gross − deductions */
+            net: string;
+        };
+        PayrollHistoryEntry: {
+            payrollRunId: string;
+            payrollNumber: string;
+            periodStart: string;
+            periodEnd: string;
+            payDate: string;
+            /** @enum {string} */
+            status: "draft" | "approved" | "paid" | "void";
+            paymentDate: string | null;
+            grossAmount: string;
+            deductions: string;
+            netAmount: string;
+        };
+        PayrollRunSummary: {
+            id: string;
+            payrollNumber: string;
+            periodStart: string;
+            periodEnd: string;
+            payDate: string;
+            /** @enum {string} */
+            status: "draft" | "approved" | "paid" | "void";
+            employeeCount: number;
+            grossTotal: string;
+            deductionsTotal: string;
+            netTotal: string;
+            paymentDate: string | null;
+            version: number;
+        };
+        PayrollListMeta: components["schemas"]["PageMeta"] & {
+            totals: components["schemas"]["PayTotals"] & unknown;
+        };
+        PayrollDefaults: {
+            employees: {
+                id: string;
+                employeeNumber: string;
+                displayName: string;
+                department: string | null;
+                designation: string | null;
+                /** @description Standing monthly pay as entered on the employee */
+                components: components["schemas"]["PayComponent"][];
+            }[];
+            accounts: {
+                /** @description Active expense accounts (gross pay) */
+                expense: components["schemas"]["PayrollAccountOption"][];
+                /** @description Active liability accounts usable for net pay and deductions */
+                liability: components["schemas"]["PayrollAccountOption"][];
+                /** @description Active bank, cash and other accounts net pay can be paid from */
+                payment: components["schemas"]["PayrollAccountOption"][];
+            };
+            suggested: {
+                /** @description "Salaries and Employee Wages" when the chart has it */
+                expenseAccountId: string | null;
+                /** @description An existing liability account named for salaries or payroll, if any */
+                payableAccountId: string | null;
+                /** @description An existing liability account named for deductions, if any */
+                deductionsAccountId: string | null;
+            };
+        };
+        PayrollAccountOption: {
+            id: string;
+            name: string;
+            code: string | null;
+            subtype: string;
+        };
+        PayrollRun: components["schemas"]["PayrollRunSummary"] & {
+            expenseAccount: {
+                id: string;
+                name: string;
+                code: string | null;
+            };
+            payableAccount: {
+                id: string;
+                name: string;
+                code: string | null;
+            };
+            deductionsAccount: {
+                id: string;
+                name: string;
+                code: string | null;
+            } | null;
+            paidThroughAccount: {
+                id: string;
+                name: string;
+                code: string | null;
+            } | null;
+            paymentReference: string | null;
+            notes: string | null;
+            approvedAt: string | null;
+            paidAt: string | null;
+            voidedAt: string | null;
+            voidReason: string | null;
+            createdAt: string;
+            updatedAt: string;
+            lines: {
+                lineNumber: number;
+                employee: {
+                    id: string;
+                    employeeNumber: string;
+                    displayName: string;
+                    department: string | null;
+                    designation: string | null;
+                    /** @enum {string} */
+                    status: "active" | "inactive";
+                };
+                grossAmount: string;
+                deductions: string;
+                netAmount: string;
+                components: components["schemas"]["PayComponent"][];
+            }[];
+            /** @description The current (not reversed) ledger postings of the run */
+            journals: {
+                approval: {
+                    id: string;
+                    entryNumber: string;
+                } | null;
+                payment: {
+                    id: string;
+                    entryNumber: string;
+                } | null;
+            };
+        };
+        ProjectStaffOption: {
+            id: string;
+            employeeNumber: string;
+            name: string;
+        };
+        ProjectSummary: {
+            id: string;
+            projectName: string;
+            projectCode: string | null;
+            customer: {
+                id: string;
+                displayName: string;
+            };
+            /** @enum {string} */
+            billingMethod: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
+            /** @enum {string} */
+            status: "active" | "inactive";
+            /** @enum {string} */
+            budgetType: "none" | "hours" | "amount";
+            /** @description Whole minutes */
+            loggedMinutes: number;
+            /** @description Billable minutes not on an invoice that is not void */
+            unbilledMinutes: number;
+            version: number;
+        };
+        Project: components["schemas"]["ProjectSummary"] & {
+            fixedCostAmount: string | null;
+            hourlyRate: string | null;
+            budgetMinutes: number | null;
+            budgetAmount: string | null;
+            description: string | null;
+            incomeAccountId: string | null;
+            taxRateId: string | null;
+            sacCode: string | null;
+            tasks: components["schemas"]["ProjectTask"][];
+            staff: components["schemas"]["ProjectStaffMember"][];
+            createdAt: string;
+            updatedAt: string;
+        };
+        ProjectTask: {
+            id: string;
+            name: string;
+            description: string | null;
+            ratePerHour: string | null;
+            billable: boolean;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            /** @description Whole minutes */
+            loggedMinutes: number;
+        };
+        ProjectStaffMember: {
+            id: string;
+            employeeId: string;
+            employeeNumber: string | null;
+            name: string;
+            employeeActive: boolean;
+            ratePerHour: string | null;
+            /** @description Whole minutes */
+            loggedMinutes: number;
+        };
+        ProjectBillingSummary: {
+            projectId: string;
+            /** @enum {string} */
+            billingMethod: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
+            /** @description Whole minutes */
+            loggedMinutes: number;
+            /** @description Whole minutes */
+            billableMinutes: number;
+            /** @description Whole minutes */
+            billedMinutes: number;
+            /** @description Whole minutes */
+            unbilledMinutes: number;
+            /** @description Estimate: unbilled billable time at current rates (before tax) */
+            unbilledValue: string;
+            /** @description False when some unbilled time has no rate yet (left out of the estimate) */
+            unbilledValueComplete: boolean;
+            /** @description Before tax, invoices that are not void */
+            invoicedAmount: string;
+            fixedCostAmount: string | null;
+            /** @description Fixed-cost projects: price not yet invoiced */
+            remainingFixedAmount: string | null;
+            budget: {
+                /** @enum {string} */
+                type: "hours" | "amount";
+                budgetMinutes: number | null;
+                budgetAmount: string | null;
+                usedMinutes: number | null;
+                /** @description Invoiced (before tax) plus unbilled time at current rates */
+                usedAmount: string | null;
+                percent: string;
+            } | null;
+            invoices: {
+                invoiceId: string;
+                invoiceNumber: string;
+                invoiceDate: string;
+                status: string;
+                total: string;
+                /** @enum {string} */
+                kind: "time" | "fixed";
+                /** @description Billed for the project, before tax */
+                amount: string;
+            }[];
+            tasks: {
+                taskId: string;
+                name: string;
+                /** @description Whole minutes */
+                loggedMinutes: number;
+                /** @description Whole minutes */
+                billableMinutes: number;
+                /** @description Whole minutes */
+                billedMinutes: number;
+                /** @description Whole minutes */
+                unbilledMinutes: number;
+            }[];
+            staff: {
+                employeeId: string;
+                name: string;
+                /** @description Whole minutes */
+                loggedMinutes: number;
+                /** @description Whole minutes */
+                billableMinutes: number;
+                /** @description Whole minutes */
+                billedMinutes: number;
+                /** @description Whole minutes */
+                unbilledMinutes: number;
+            }[];
+        };
+        ProjectInvoiceResult: {
+            invoice: {
+                id: string;
+                invoiceNumber: string;
+                invoiceDate: string;
+                status: string;
+                taxableTotal: string;
+                total: string;
+            };
+            /** @enum {string} */
+            kind: "time" | "fixed";
+            amount: string;
+            entriesBilled: number;
+            minutesBilled: number;
+        };
+        TimeEntry: {
+            id: string;
+            project: {
+                id: string;
+                projectName: string;
+                projectCode: string | null;
+            };
+            task: {
+                id: string;
+                name: string;
+            };
+            employee: {
+                id: string;
+                name: string;
+            };
+            workDate: string;
+            /** @description Whole minutes */
+            minutes: number;
+            notes: string | null;
+            billable: boolean;
+            /** @description On an invoice that is not void */
+            billed: boolean;
+            /** @description The invoice that billed this time (only while billed) */
+            invoice: {
+                id: string;
+                invoiceNumber: string;
+                status: string;
+            } | null;
+            billedRate: string | null;
+            version: number;
+            createdAt: string;
+            updatedAt: string;
+        };
+        TimeEntryPageMeta: {
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+            /** @description All entries matching the filters (every page) */
+            totalMinutes: number;
+            /** @description Whole minutes */
+            billableMinutes: number;
+            /** @description Whole minutes */
+            billedMinutes: number;
+            /** @description Whole minutes */
+            unbilledMinutes: number;
         };
         Attachment: {
             id: string;

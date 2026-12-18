@@ -5,6 +5,8 @@ const vendorCredit = z.object({ vendorCreditId: z.uuid(), vendorCreditNumber: z.
 const bill = z.object({ billId: z.uuid(), billNumber: z.string(), vendorId: z.uuid(), total: z.string(), status: z.string() });
 const purchaseOrder = z.object({ purchaseOrderId: z.uuid(), purchaseOrderNumber: z.string(), vendorId: z.uuid(), total: z.string(), status: z.string() });
 const payment = z.object({ paymentId: z.uuid(), paymentNumber: z.string(), vendorId: z.uuid(), amount: z.string(), amountApplied: z.string() });
+const purchaseReturn = z.object({ purchaseReturnId: z.uuid(), purchaseReturnNumber: z.string(), vendorId: z.uuid(), billId: z.uuid(), total: z.string(), status: z.string() });
+const recurringBill = z.object({ recurringBillId: z.uuid(), profileNumber: z.string(), vendorId: z.uuid(), occurrenceDate: z.string(), billId: z.uuid(), billNumber: z.string(), createdByType: z.enum(['system', 'user']) });
 
 export const PurchaseEvents = {
   billApproved: defineEvent({ eventType: 'purchases.bill.approved', eventVersion: 1, aggregateType: 'bill', description: 'A bill was approved (opened) and posted to the ledger.', payload: bill }),
@@ -20,4 +22,8 @@ export const PurchaseEvents = {
   purchaseOrderClosed: defineEvent({ eventType: 'purchases.purchase_order.closed', eventVersion: 1, aggregateType: 'purchase_order', description: 'A purchase order was closed: fully billed (automatic) or closed by hand.', payload: purchaseOrder.extend({ automatic: z.boolean() }) }),
   purchaseOrderReopened: defineEvent({ eventType: 'purchases.purchase_order.reopened', eventVersion: 1, aggregateType: 'purchase_order', description: 'A closed purchase order is open again (reopened by hand, or a bill against it was voided).', payload: purchaseOrder.extend({ automatic: z.boolean() }) }),
   purchaseOrderVoided: defineEvent({ eventType: 'purchases.purchase_order.voided', eventVersion: 1, aggregateType: 'purchase_order', description: 'A purchase order was cancelled (voided).', payload: purchaseOrder }),
+  purchaseReturnReturned: defineEvent({ eventType: 'purchases.purchase_return.returned', eventVersion: 1, aggregateType: 'purchase_return', description: 'Goods on a purchase return were sent back to the vendor (nothing is posted).', payload: purchaseReturn }),
+  purchaseReturnCredited: defineEvent({ eventType: 'purchases.purchase_return.credited', eventVersion: 1, aggregateType: 'purchase_return', description: 'A draft vendor credit was created from a purchase return.', payload: purchaseReturn.extend({ vendorCreditId: z.uuid(), vendorCreditNumber: z.string() }) }),
+  purchaseReturnVoided: defineEvent({ eventType: 'purchases.purchase_return.voided', eventVersion: 1, aggregateType: 'purchase_return', description: 'A purchase return was voided; its quantities can be returned again.', payload: purchaseReturn }),
+  recurringBillCreated: defineEvent({ eventType: 'purchases.recurring_bill.bill_created', eventVersion: 1, aggregateType: 'recurring_bill', description: 'A recurring bill profile created the bill of one occurrence (a draft; approved separately when the profile says so).', payload: recurringBill }),
 };

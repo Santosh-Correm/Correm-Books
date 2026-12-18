@@ -6,6 +6,8 @@ const creditNote = z.object({ creditNoteId: z.uuid(), creditNoteNumber: z.string
 const estimate = z.object({ estimateId: z.uuid(), estimateNumber: z.string(), customerId: z.uuid(), total: z.string(), status: z.string() });
 const salesOrder = z.object({ salesOrderId: z.uuid(), salesOrderNumber: z.string(), customerId: z.uuid(), total: z.string(), status: z.string() });
 const payment = z.object({ paymentId: z.uuid(), paymentNumber: z.string(), customerId: z.uuid(), amount: z.string(), amountApplied: z.string() });
+const deliveryChallan = z.object({ deliveryChallanId: z.uuid(), challanNumber: z.string(), customerId: z.uuid(), challanType: z.string(), total: z.string(), status: z.string() });
+const recurringInvoice = z.object({ recurringInvoiceId: z.uuid(), profileName: z.string(), customerId: z.uuid(), status: z.string(), nextRunDate: z.string().nullable() });
 
 export const SalesEvents = {
   invoiceApproved: defineEvent({ eventType: 'sales.invoice.approved', eventVersion: 1, aggregateType: 'invoice', description: 'An invoice was approved and posted to the ledger.', payload: invoice }),
@@ -25,4 +27,18 @@ export const SalesEvents = {
   salesOrderClosed: defineEvent({ eventType: 'sales.sales_order.closed', eventVersion: 1, aggregateType: 'sales_order', description: 'A sales order was closed: fully invoiced (automatic) or closed by hand.', payload: salesOrder.extend({ automatic: z.boolean() }) }),
   salesOrderReopened: defineEvent({ eventType: 'sales.sales_order.reopened', eventVersion: 1, aggregateType: 'sales_order', description: 'A closed sales order is open again (reopened by hand, or an invoice against it was voided).', payload: salesOrder.extend({ automatic: z.boolean() }) }),
   salesOrderVoided: defineEvent({ eventType: 'sales.sales_order.voided', eventVersion: 1, aggregateType: 'sales_order', description: 'A sales order was voided.', payload: salesOrder }),
+  deliveryChallanIssued: defineEvent({ eventType: 'sales.delivery_challan.issued', eventVersion: 1, aggregateType: 'delivery_challan', description: 'A delivery challan was marked as open (goods dispatched to the customer; nothing is posted).', payload: deliveryChallan }),
+  deliveryChallanDelivered: defineEvent({ eventType: 'sales.delivery_challan.delivered', eventVersion: 1, aggregateType: 'delivery_challan', description: 'The goods of a delivery challan were delivered.', payload: deliveryChallan }),
+  deliveryChallanReturned: defineEvent({ eventType: 'sales.delivery_challan.returned', eventVersion: 1, aggregateType: 'delivery_challan', description: 'The goods of a delivery challan came back from the customer.', payload: deliveryChallan }),
+  deliveryChallanReopened: defineEvent({ eventType: 'sales.delivery_challan.reopened', eventVersion: 1, aggregateType: 'delivery_challan', description: 'A delivered or returned challan was converted back to open.', payload: deliveryChallan }),
+  deliveryChallanVoided: defineEvent({ eventType: 'sales.delivery_challan.voided', eventVersion: 1, aggregateType: 'delivery_challan', description: 'A delivery challan was voided.', payload: deliveryChallan }),
+  deliveryChallanInvoiced: defineEvent({ eventType: 'sales.delivery_challan.invoiced', eventVersion: 1, aggregateType: 'delivery_challan', description: 'A delivery challan was converted into a draft invoice.', payload: deliveryChallan.extend({ invoiceId: z.uuid(), invoiceNumber: z.string() }) }),
+  recurringInvoiceCreated: defineEvent({
+    eventType: 'sales.recurring_invoice.invoice_created', eventVersion: 1, aggregateType: 'recurring_invoice',
+    description: 'A recurring invoice profile made the invoice of one occurrence (as a draft; approval, when the profile asks for it, follows separately).',
+    payload: recurringInvoice.extend({ occurrenceDate: z.string(), invoiceId: z.uuid(), invoiceNumber: z.string(), createdBy: z.enum(['system', 'user']) }),
+  }),
+  recurringInvoiceStopped: defineEvent({ eventType: 'sales.recurring_invoice.stopped', eventVersion: 1, aggregateType: 'recurring_invoice', description: 'A recurring invoice profile was stopped: no invoices are made until it is resumed.', payload: recurringInvoice }),
+  recurringInvoiceResumed: defineEvent({ eventType: 'sales.recurring_invoice.resumed', eventVersion: 1, aggregateType: 'recurring_invoice', description: 'A stopped recurring invoice profile was resumed.', payload: recurringInvoice }),
+  recurringInvoiceExpired: defineEvent({ eventType: 'sales.recurring_invoice.expired', eventVersion: 1, aggregateType: 'recurring_invoice', description: 'A recurring invoice profile has no occurrences left (its end date has passed).', payload: recurringInvoice }),
 };

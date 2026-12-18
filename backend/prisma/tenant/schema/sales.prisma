@@ -73,6 +73,10 @@ model Invoice {
   allocations  CustomerPaymentAllocation[]
   creditNotes  CreditNote[]
   credits      CreditNoteApplication[]
+  deliveryChallans DeliveryChallan[]
+  recurringRuns    RecurringInvoiceRun[]
+  timeEntries      TimeEntry[]
+  projectInvoices  ProjectInvoice[]
 
   @@unique([organisationId, invoiceNumber], map: "invoices_number_key")
   @@index([organisationId, customerId, invoiceDate], map: "invoices_customer_idx")

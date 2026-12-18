@@ -39,6 +39,8 @@ model Vendor {
   payments       VendorPayment[]
   vendorCredits  VendorCredit[]
   expenses       Expense[]
+  recurringBills  RecurringBill[]
+  purchaseReturns PurchaseReturn[]
 
   @@unique([organisationId, nameKey], map: "vendors_name_key")
   @@index([organisationId, status], map: "vendors_status_idx")

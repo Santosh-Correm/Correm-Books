@@ -48,6 +48,9 @@ model Customer {
   payments       CustomerPayment[]
   creditNotes    CreditNote[]
   expenses       Expense[]
+  deliveryChallans  DeliveryChallan[]
+  recurringInvoices RecurringInvoice[]
+  projects          Project[]
 
   @@unique([organisationId, nameKey], map: "customers_name_key")
   @@index([organisationId, status], map: "customers_status_idx")

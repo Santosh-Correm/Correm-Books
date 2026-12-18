@@ -44,8 +44,8 @@ export const NAVIGATION: NavGroup[] = [
           { label: 'Invoices', to: '/sales/invoices' },
           { label: 'Payments Received', to: '/sales/payments' },
           { label: 'Credit Notes', to: '/sales/credit-notes' },
-          { label: 'Recurring Invoices', to: '/sales/recurring-invoices', unavailable: true },
-          { label: 'Delivery Challans', to: '/sales/delivery-challans', unavailable: true },
+          { label: 'Recurring Invoices', to: '/sales/recurring-invoices' },
+          { label: 'Delivery Challans', to: '/sales/delivery-challans' },
         ],
       },
       {
@@ -55,8 +55,8 @@ export const NAVIGATION: NavGroup[] = [
           { label: 'Bills', to: '/purchases/bills' },
           { label: 'Payments Made', to: '/purchases/payments' },
           { label: 'Vendor Credits', to: '/purchases/vendor-credits' },
-          { label: 'Recurring Bills', to: '/purchases/recurring-bills', unavailable: true },
-          { label: 'Purchase Returns', to: '/purchases/returns', unavailable: true },
+          { label: 'Recurring Bills', to: '/purchases/recurring-bills' },
+          { label: 'Purchase Returns', to: '/purchases/returns' },
         ],
       },
     ],
@@ -71,7 +71,7 @@ export const NAVIGATION: NavGroup[] = [
           { label: 'Journals', to: '/accounting/journals' },
           { label: 'General Ledger', to: '/accounting/general-ledger', permission: ['reports', 'view'] },
           { label: 'Trial Balance', to: '/accounting/trial-balance', permission: ['reports', 'view'] },
-          { label: 'Budgets', to: '/accounting/budgets', unavailable: true },
+          { label: 'Budgets', to: '/accounting/budgets' },
         ],
       },
       {
@@ -108,8 +108,20 @@ export const NAVIGATION: NavGroup[] = [
   {
     label: 'Operations',
     items: [
-      { label: 'Employees & Payroll', to: '/employees', icon: EmployeesIcon, unavailable: true },
-      { label: 'Projects', to: '/projects', icon: ProjectsIcon, permission: ['projects', 'view'], unavailable: true },
+      {
+        label: 'Employees & Payroll', to: '/employees', icon: EmployeesIcon, permission: ['employees', 'view'],
+        children: [
+          { label: 'Employees', to: '/employees' },
+          { label: 'Payroll', to: '/employees/payroll', permission: ['payroll', 'view'] },
+        ],
+      },
+      {
+        label: 'Projects', to: '/projects', icon: ProjectsIcon, permission: ['projects', 'view'],
+        children: [
+          { label: 'Projects', to: '/projects' },
+          { label: 'Timesheets', to: '/projects/timesheets' },
+        ],
+      },
       { label: 'Automation & Approvals', to: '/automation', icon: AutomationIcon, permission: ['approvals', 'view'] },
     ],
   },

@@ -9,6 +9,12 @@
   --brand-navy: #2b3565;            /* [HRMS] logo disc, primary button */
   --brand-amber: #edb550;           /* [HRMS] logo letter, active bar */
 
+  /* Sign-in brand panel: dark in both themes, like the HRMS sign-in page [HRMS] */
+  --auth-panel: #1c1d21;
+  --auth-panel-foreground: #f5f6fa;
+  --auth-panel-muted: #c5cad4;      /* 10.5:1 on the panel */
+  --auth-panel-tile: #252b47;       /* navy-tinted icon tiles */
+
   /* Surfaces */
   --background: #f5f6fa;            /* [HRMS] app background */
   --surface: #ffffff;               /* [HRMS] header, sidebar, cards */

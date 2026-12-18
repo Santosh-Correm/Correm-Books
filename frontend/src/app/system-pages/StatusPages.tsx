@@ -2,7 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { EmptyState } from '@/components/feedback/states';
-import { NoResultsIcon } from '@/constants/icons';
+import { NoResultsIcon, SignInIcon } from '@/constants/icons';
 import { AuthLayout } from '@/layouts/AuthLayout';
 
 const REASONS: Record<string, string> = {
@@ -17,8 +17,9 @@ export function AuthErrorPage() {
   const reason = params.get('reason') ?? 'sso_failed';
   return (
     <AuthLayout title="Sign-in did not complete">
-      <p>{REASONS[reason] ?? REASONS.sso_failed}</p>
-      <Button className="mt-5" onClick={() => { window.location.assign('/api/auth/sso/start?returnTo=%2Fdashboard'); }}>
+      <p className="text-base">{REASONS[reason] ?? REASONS.sso_failed}</p>
+      <Button size="lg" className="mt-6 h-12 w-full text-base" onClick={() => { window.location.assign('/api/auth/sso/start?returnTo=%2Fdashboard'); }}>
+        <SignInIcon className="size-5" aria-hidden="true" />
         Try signing in again
       </Button>
     </AuthLayout>
@@ -28,7 +29,7 @@ export function AuthErrorPage() {
 export function NoAccessPage() {
   return (
     <AuthLayout title="No access to CORREM BOOKS">
-      <p>Your organisation does not have a CORREM BOOKS seat or subscription. An administrator can add it in Correm Suite.</p>
+      <p className="text-base">Your organisation does not have a CORREM BOOKS seat or subscription. An administrator can add it in Correm Suite.</p>
     </AuthLayout>
   );
 }
@@ -36,7 +37,7 @@ export function NoAccessPage() {
 export function OrganisationDeletedPage() {
   return (
     <AuthLayout title="This organisation was deleted">
-      <p>The organisation's CORREM BOOKS data has been deleted. If you belong to another organisation, open it from Correm Suite.</p>
+      <p className="text-base">The organisation's CORREM BOOKS data has been deleted. If you belong to another organisation, open it from Correm Suite.</p>
     </AuthLayout>
   );
 }

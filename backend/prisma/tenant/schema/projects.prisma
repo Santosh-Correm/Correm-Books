@@ -1,0 +1,175 @@
+// Module 12 — Projects and timesheets (owned by modules/projects).
+// A project belongs to a customer and is billed by one method: a fixed amount,
+// or logged hours at the project's, the task's or the staff member's hourly
+// rate. Staff are employees (Module 11). Time is logged in whole minutes.
+// Invoicing a project makes a draft invoice (Module 3); a time entry counts as
+// billed while its invoice is not void, so voiding or deleting that invoice
+// frees the time again.
+
+enum ProjectBillingMethod {
+  fixed_cost
+  project_hours
+  task_hours
+  staff_hours
+
+  @@map("project_billing_method")
+}
+
+enum ProjectStatus {
+  active
+  inactive
+
+  @@map("project_status")
+}
+
+enum ProjectBudgetType {
+  none
+  hours
+  amount
+
+  @@map("project_budget_type")
+}
+
+model Project {
+  id              String               @id @default(uuid(7)) @db.Uuid
+  organisationId  Int                  @map("organisation_id")
+  projectName     String               @map("project_name")
+  nameKey         String               @map("name_key")
+  projectCode     String?              @map("project_code")
+  customerId      String               @map("customer_id") @db.Uuid
+  billingMethod   ProjectBillingMethod @map("billing_method")
+  /// Total price of a fixed-cost project.
+  fixedCostAmount Decimal?             @map("fixed_cost_amount") @db.Decimal(20, 4)
+  /// Hourly rate of a project-hours project.
+  hourlyRate      Decimal?             @map("hourly_rate") @db.Decimal(20, 4)
+  budgetType      ProjectBudgetType    @default(none) @map("budget_type")
+  budgetMinutes   Int?                 @map("budget_minutes")
+  budgetAmount    Decimal?             @map("budget_amount") @db.Decimal(20, 4)
+  description     String?
+  status          ProjectStatus        @default(active)
+  /// Defaults for the invoices made from this project.
+  incomeAccountId String?              @map("income_account_id") @db.Uuid
+  taxRateId       String?              @map("tax_rate_id") @db.Uuid
+  sacCode         String?              @map("sac_code")
+  version         Int                  @default(1)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation  OrgIdentity      @relation(fields: [organisationId], references: [organisationId])
+  customer      Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  incomeAccount Account?         @relation(fields: [incomeAccountId], references: [id], onDelete: Restrict)
+  taxRate       TaxRate?         @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  tasks         ProjectTask[]
+  staff         ProjectStaff[]
+  timeEntries   TimeEntry[]
+  invoices      ProjectInvoice[]
+
+  @@unique([organisationId, nameKey], map: "projects_name_key")
+  @@unique([organisationId, projectCode], map: "projects_code_key")
+  @@index([organisationId, customerId], map: "projects_customer_idx")
+  @@index([organisationId, status], map: "projects_status_idx")
+  @@map("projects")
+}
+
+model ProjectTask {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId Int          @map("organisation_id")
+  projectId      String       @map("project_id") @db.Uuid
+  name           String
+  nameKey        String       @map("name_key")
+  description    String?
+  /// Hourly rate of a task-hours project.
+  ratePerHour    Decimal?     @map("rate_per_hour") @db.Decimal(20, 4)
+  billable       Boolean      @default(true)
+  status         RecordStatus @default(active)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  timeEntries  TimeEntry[]
+
+  @@unique([projectId, nameKey], map: "project_tasks_name_key")
+  @@map("project_tasks")
+}
+
+/// An employee who may log time on the project.
+model ProjectStaff {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organisationId Int      @map("organisation_id")
+  projectId      String   @map("project_id") @db.Uuid
+  employeeId     String   @map("employee_id") @db.Uuid
+  /// Hourly rate of a staff-hours project.
+  ratePerHour    Decimal? @map("rate_per_hour") @db.Decimal(20, 4)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, employeeId], map: "project_staff_employee_key")
+  @@index([employeeId], map: "project_staff_employee_idx")
+  @@map("project_staff")
+}
+
+/// Time logged by an employee on a task of a project.
+model TimeEntry {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organisationId Int       @map("organisation_id")
+  projectId      String    @map("project_id") @db.Uuid
+  taskId         String    @map("task_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  workDate       DateTime  @map("work_date") @db.Date
+  minutes        Int
+  notes          String?
+  billable       Boolean   @default(true)
+  /// The invoice that billed this time (cleared if that draft is deleted).
+  invoiceId      String?   @map("invoice_id") @db.Uuid
+  /// Hourly rate the time was billed at.
+  billedRate     Decimal?  @map("billed_rate") @db.Decimal(20, 4)
+  createdBy      String?   @map("created_by")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  task         ProjectTask @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  invoice      Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, projectId, workDate], map: "time_entries_project_idx")
+  @@index([organisationId, employeeId, workDate], map: "time_entries_employee_idx")
+  @@index([taskId], map: "time_entries_task_idx")
+  @@index([invoiceId], map: "time_entries_invoice_idx")
+  @@map("time_entries")
+}
+
+enum ProjectInvoiceKind {
+  /// Billed logged hours.
+  time
+  /// Billed (part of) a fixed-cost project's price.
+  fixed
+
+  @@map("project_invoice_kind")
+}
+
+/// An invoice made from a project.
+model ProjectInvoice {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organisationId Int                @map("organisation_id")
+  projectId      String             @map("project_id") @db.Uuid
+  invoiceId      String             @map("invoice_id") @db.Uuid
+  kind           ProjectInvoiceKind
+  /// Amount billed for the project before tax (taxable value).
+  amount         Decimal            @db.Decimal(20, 4)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  project      Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoice      Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId], map: "project_invoices_invoice_key")
+  @@index([projectId], map: "project_invoices_project_idx")
+  @@map("project_invoices")
+}

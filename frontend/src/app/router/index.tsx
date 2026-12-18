@@ -20,6 +20,7 @@ import { securityRoutes } from '@/modules/security/routes';
 import { settingsRoutes } from '@/modules/settings/routes';
 import { vendorRoutes } from '@/modules/vendors/routes';
 import { page } from './lazy';
+import { RouteErrorPage } from './route-error';
 
 /** Every module owns its routes; this file only puts them under the authenticated shell. */
 export const appRoutes: RouteObject[] = [
@@ -43,20 +44,32 @@ export const appRoutes: RouteObject[] = [
 ];
 
 export const routes: RouteObject[] = [
-  // Pages that work without a session.
-  { path: '/dev/sign-in', ...page(() => import('@/app/system-pages/DevSignInPage')) },
-  { path: '/auth/error', element: <AuthErrorPage /> },
-  { path: '/no-access', element: <NoAccessPage /> },
-  { path: '/organisation-deleted', element: <OrganisationDeletedPage /> },
-  // Everything else needs a session (GET /me); without one the browser goes to suite sign-in.
   {
-    path: '/',
-    element: (
-      <SessionGate>
-        <AppLayout />
-      </SessionGate>
-    ),
-    children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...appRoutes, { path: '*', element: <NotFoundPage />, handle: { title: 'Not found' } }],
+    // A failure outside the app shell (sign-in, status pages, the shell itself) gets a full-page message.
+    errorElement: <RouteErrorPage fullPage />,
+    children: [
+      // Pages that work without a session.
+      { path: '/dev/sign-in', ...page(() => import('@/app/system-pages/DevSignInPage')) },
+      { path: '/auth/error', element: <AuthErrorPage /> },
+      { path: '/no-access', element: <NoAccessPage /> },
+      { path: '/organisation-deleted', element: <OrganisationDeletedPage /> },
+      // Everything else needs a session (GET /me); without one the browser goes to suite sign-in.
+      {
+        path: '/',
+        element: (
+          <SessionGate>
+            <AppLayout />
+          </SessionGate>
+        ),
+        children: [
+          {
+            // A page that fails to open is replaced by a message; the header and sidebar keep working.
+            errorElement: <RouteErrorPage />,
+            children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...appRoutes, { path: '*', element: <NotFoundPage />, handle: { title: 'Not found' } }],
+          },
+        ],
+      },
+    ],
   },
 ];
 

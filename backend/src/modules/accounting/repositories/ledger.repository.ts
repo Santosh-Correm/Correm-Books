@@ -36,6 +36,14 @@ export interface PartyBalanceRow {
   credit: Prisma.Decimal;
 }
 
+export interface AccountMonthRow {
+  accountId: string;
+  /** First day of the calendar month. */
+  month: Date;
+  debit: Prisma.Decimal;
+  credit: Prisma.Decimal;
+}
+
 /**
  * Read-only ledger queries. Every figure in every financial report comes from
  * journal lines — the authoritative record — never from document tables.
@@ -52,6 +60,23 @@ export class LedgerRepository {
        WHERE a.organisation_id = ${organisationId} AND l.entry_date <= ${range.to} ${from}
        GROUP BY a.id
        ORDER BY a.code NULLS LAST, a.name`;
+  }
+
+  /**
+   * Debit and credit totals per account and calendar month for lines dated
+   * within [from, to] — every posted line, reversals included (budget versus
+   * actuals and "prefill from last year's actuals").
+   */
+  accountMonthlyTotals(db: TenantDb, organisationId: number, q: { accountIds: readonly string[]; from: Date; to: Date }): Promise<AccountMonthRow[]> {
+    if (q.accountIds.length === 0) return Promise.resolve([]);
+    return db.$queryRaw<AccountMonthRow[]>`
+      SELECT l.account_id AS "accountId", (l.entry_date - (EXTRACT(DAY FROM l.entry_date)::int - 1)) AS month,
+             coalesce(sum(l.debit), 0) AS debit, coalesce(sum(l.credit), 0) AS credit
+        FROM journal_lines l
+       WHERE l.organisation_id = ${organisationId}
+         AND l.account_id IN (${Prisma.join(q.accountIds.map((id) => Prisma.sql`${id}::uuid`))})
+         AND l.entry_date >= ${q.from} AND l.entry_date <= ${q.to}
+       GROUP BY l.account_id, 2`;
   }
 
   /**

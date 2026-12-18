@@ -9,8 +9,12 @@ export const DOCUMENT_TYPES = [
   'purchase_order',
   'vendor_payment',
   'vendor_credit',
+  'purchase_return',
+  'recurring_bill',
   'expense',
   'manual_journal',
+  'employee',
+  'payroll_run',
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -25,8 +29,12 @@ export const DEFAULT_NUMBER_SERIES: Record<DocumentType, { prefix: string; paddi
   purchase_order: { prefix: 'PO-', padding: 6 },
   vendor_payment: { prefix: 'VP-', padding: 6 },
   vendor_credit: { prefix: 'VC-', padding: 6 },
+  purchase_return: { prefix: 'PRT-', padding: 6 },
+  recurring_bill: { prefix: 'RB-', padding: 5 },
   expense: { prefix: 'EXP-', padding: 6 },
   manual_journal: { prefix: 'MJ-', padding: 6 },
+  employee: { prefix: 'EMP-', padding: 4 },
+  payroll_run: { prefix: 'PAY-', padding: 5 },
 };
 
 export const DEFAULT_PAYMENT_TERMS: readonly { name: string; days: number }[] = [

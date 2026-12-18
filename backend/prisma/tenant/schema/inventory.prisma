@@ -43,6 +43,10 @@ model Item {
   billLines          BillLine[]
   creditNoteLines    CreditNoteLine[]
   vendorCreditLines  VendorCreditLine[]
+  deliveryChallanLines  DeliveryChallanLine[]
+  recurringInvoiceLines RecurringInvoiceLine[]
+  recurringBillLines    RecurringBillLine[]
+  purchaseReturnLines   PurchaseReturnLine[]
 
   @@unique([organisationId, nameKey], map: "items_name_key")
   @@unique([organisationId, sku], map: "items_sku_key")

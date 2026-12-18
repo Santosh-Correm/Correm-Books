@@ -62,6 +62,8 @@ model Bill {
   allocations   VendorPaymentAllocation[]
   vendorCredits VendorCredit[]
   credits       VendorCreditApplication[]
+  recurringRuns   RecurringBillRun[]
+  purchaseReturns PurchaseReturn[]
 
   @@unique([organisationId, vendorId, billNumber], map: "bills_vendor_number_key")
   @@index([organisationId, vendorId, billDate], map: "bills_vendor_idx")
@@ -104,6 +106,7 @@ model BillLine {
   taxRate           TaxRate?           @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
   account           Account            @relation(fields: [accountId], references: [id], onDelete: Restrict)
   purchaseOrderLine PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id], onDelete: Restrict)
+  purchaseReturnLines PurchaseReturnLine[]
 
   @@unique([billId, lineNumber], map: "bill_lines_bill_line_key")
   @@index([purchaseOrderLineId], map: "bill_lines_purchase_order_line_idx")
@@ -212,6 +215,7 @@ model VendorCredit {
   lines        VendorCreditLine[]
   applications VendorCreditApplication[]
   refunds      VendorCreditRefund[]
+  purchaseReturns PurchaseReturn[]
 
   @@unique([organisationId, vendorCreditNumber], map: "vendor_credits_number_key")
   @@index([organisationId, vendorId, vendorCreditDate], map: "vendor_credits_vendor_idx")

@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { AFTER_SAVE, UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
+import { todayIso } from '@/utils/dates';
 import { dec } from '@/utils/money';
 import { supplyTypeOf } from '@/utils/tax-preview';
 import { docFormSchema, docToForm, emptyDocForm, type DocFormValues } from './doc-form-model';
@@ -60,9 +61,23 @@ async function loadLineLabels(d: DocFull, signal: AbortSignal) {
   };
 }
 
+type LoadedDoc = { doc: DocFull; labels: Awaited<ReturnType<typeof loadLineLabels>> };
+
 /** Create or edit any sales / purchase document (Zoho's "New invoice" pattern). */
 export function DocFormPage({ config }: { config: DocConfig }) {
   const { id } = useParams();
+  const [params] = useSearchParams();
+  // "Clone": a new document that starts as a copy of another (configs that allow it).
+  const cloneFrom = config.cloneable && !id ? params.get('cloneFrom') : null;
+  const source = useQuery({
+    queryKey: [config.kind, cloneFrom, 'clone'],
+    queryFn: async ({ signal }): Promise<LoadedDoc> => {
+      const d = await config.api.get(cloneFrom ?? '', signal);
+      return { doc: d, labels: await loadLineLabels(d, signal) };
+    },
+    enabled: !!cloneFrom,
+    gcTime: 0,
+  });
   const existing = useQuery({
     queryKey: [config.kind, id, 'form'],
     queryFn: async ({ signal }) => {
@@ -74,6 +89,8 @@ export function DocFormPage({ config }: { config: DocConfig }) {
   });
   if (id && existing.isPending) return <PageLoader />;
   if (id && existing.error) return <PageContainer><ErrorState error={existing.error} onRetry={() => void existing.refetch()} /></PageContainer>;
+  if (cloneFrom && source.isPending) return <PageLoader />;
+  if (cloneFrom && source.error) return <PageContainer><ErrorState error={source.error} onRetry={() => void source.refetch()} /></PageContainer>;
   if (existing.data && !config.editable(existing.data.doc)) {
     return (
       <PageContainer width="form">
@@ -84,22 +101,32 @@ export function DocFormPage({ config }: { config: DocConfig }) {
       </PageContainer>
     );
   }
-  return <DocForm config={config} existing={existing.data} />;
+  return <DocForm config={config} existing={existing.data} copyOf={cloneFrom ? source.data : undefined} />;
 }
 
-function DocForm({ config, existing }: { config: DocConfig; existing: { doc: DocFull; labels: Awaited<ReturnType<typeof loadLineLabels>> } | undefined }) {
+function DocForm({ config, existing, copyOf }: { config: DocConfig; existing: LoadedDoc | undefined; copyOf?: LoadedDoc | undefined }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { can } = useSession();
   const [params] = useSearchParams();
   const f = config.fields;
+  const docTypeField = f.docType;
   const isSale = config.side === 'sale';
   const opts = { numberRequired: f.number === 'required', secondDateRequired: !!f.secondDate?.required };
   const presetParty = params.get(isSale ? 'customerId' : 'vendorId') ?? undefined;
   const presetLinked = params.get(f.linkedDoc === 'invoice' ? 'invoiceId' : 'billId') ?? '';
+  // A copy keeps party, lines, prices and notes; it gets a new number, today's date and no links.
+  const copied = (c: LoadedDoc): DocFormValues => {
+    const v = docToForm(c.doc, opts, c.labels);
+    return { ...v, number: '', date: todayIso(), secondDate: '', linkedDocId: '', linkedDocLabel: undefined, lines: v.lines.map((l) => ({ ...l, orderLineId: null })) };
+  };
   const form = useForm<DocFormValues>({
     resolver: zodResolver(docFormSchema),
-    defaultValues: existing ? docToForm(existing.doc, opts, existing.labels) : { ...emptyDocForm({ ...opts, ...(presetParty ? { partyId: presetParty } : {}) }), linkedDocId: presetLinked },
+    defaultValues: existing
+      ? docToForm(existing.doc, opts, existing.labels)
+      : copyOf
+        ? copied(copyOf)
+        : { ...emptyDocForm({ ...opts, ...(presetParty ? { partyId: presetParty } : {}) }), linkedDocId: presetLinked },
     mode: 'onTouched',
   });
   const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
@@ -126,7 +153,7 @@ function DocForm({ config, existing }: { config: DocConfig; existing: { doc: Doc
   const party = useQuery({ queryKey: ['party-facts', config.side, partyId], queryFn: ({ signal }) => loadParty(config.side, partyId, signal), enabled: !!partyId });
 
   // A newly chosen party brings its place/source of supply and payment terms (all editable).
-  const appliedParty = useRef<string | null>(existing ? existing.doc.partyId : null);
+  const appliedParty = useRef<string | null>((existing ?? copyOf)?.doc.partyId ?? null);
   useEffect(() => {
     const p = party.data;
     if (!p || p.id === appliedParty.current) return;
@@ -167,6 +194,7 @@ function DocForm({ config, existing }: { config: DocConfig; existing: { doc: Doc
     if (!isSale && !v.state) out.push(['state', 'Choose the source of supply (the state the goods or services come from).']);
     if (!isSale && v.reverseCharge && org.data && !org.data.gstRegistered) out.push(['reverseCharge', 'Reverse charge applies only to GST-registered businesses. Turn on GST registration in Settings first.']);
     if (!isSale && v.reverseCharge && v.taxInclusive) out.push(['taxInclusive', 'Reverse-charge documents are entered at the price before tax.']);
+    if (f.docType && !v.docType) out.push(['docType', `Choose the ${f.docType.label.toLowerCase()}.`]);
     return out;
   };
 
@@ -230,7 +258,11 @@ function DocForm({ config, existing }: { config: DocConfig; existing: { doc: Doc
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title={title} breadcrumbs={[{ label: config.plural, to: config.basePath }, ...(existing ? [{ label: existing.doc.number, to: `${config.basePath}/${existing.doc.id}` }] : []), { label: existing ? 'Edit' : 'New' }]} />
+      <PageHeader
+        title={title}
+        description={copyOf && !existing ? `Copy of ${copyOf.doc.number}: check the details, then save it as a new ${config.singular.toLowerCase()}.` : undefined}
+        breadcrumbs={[{ label: config.plural, to: config.basePath }, ...(existing ? [{ label: existing.doc.number, to: `${config.basePath}/${existing.doc.id}` }] : []), { label: existing ? 'Edit' : 'New' }]}
+      />
       <UnsavedChangesGuard when={isDirty && !done} />
       <form onSubmit={(e) => void submit()(e)} noValidate className="space-y-6">
         {formError && <InlineAlert tone="danger" title="Not saved">{formError}</InlineAlert>}
@@ -266,6 +298,16 @@ function DocForm({ config, existing }: { config: DocConfig; existing: { doc: Doc
             </FormField>
             {f.reference && <FormField label={f.reference.label} error={errors.reference?.message}>{(fp) => <Input {...fp} {...register('reference')} autoComplete="off" />}</FormField>}
             <FormField label={f.dateLabel} required error={errors.date?.message}>{(fp) => <Input {...fp} {...register('date')} type="date" />}</FormField>
+            {docTypeField && (
+              <FormField label={docTypeField.label} required error={errors.docType?.message}>
+                {(fp) => (
+                  <NativeSelect {...fp} {...register('docType')}>
+                    <option value="">Choose…</option>
+                    {docTypeField.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </NativeSelect>
+                )}
+              </FormField>
+            )}
             {f.paymentTerms && (
               <FormField label="Payment terms" error={errors.paymentTermDays?.message}>
                 {(fp) => (

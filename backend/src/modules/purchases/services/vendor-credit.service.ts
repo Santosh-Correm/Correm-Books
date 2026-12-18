@@ -54,14 +54,16 @@ export class VendorCreditService {
   constructor(private readonly repo = new VendorCreditRepository()) {}
 
   async create(ctx: ServiceContext, input: VendorCreditCreateInput): Promise<VendorCreditFull> {
-    return inTransaction(ctx.db, async (tx) => {
-      const txc = { ...ctx, db: tx };
-      const prepared = await this.prepare(txc, input);
-      const vendorCreditNumber = input.vendorCreditNumber ?? (await settingsService.nextNumber(txc, 'vendor_credit'));
-      const vc = await this.repo.create(tx, { ...prepared.header, organisationId: ctx.organisationId, vendorCreditNumber, status: 'draft' }, prepared.lineRows(ctx.organisationId));
-      await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'vendor_credit.created', entityType: 'vendor_credit', entityId: vc.id, metadata: { vendorCreditNumber, total: money(vc.total) } });
-      return vc;
-    });
+    return inTransaction(ctx.db, (tx) => this.createIn({ ...ctx, db: tx }, input));
+  }
+
+  /** Creates a draft inside the caller's transaction (vendor credit made from a purchase return). */
+  async createIn(txc: TxContext, input: VendorCreditCreateInput, auditMetadata: Record<string, unknown> = {}): Promise<VendorCreditFull> {
+    const prepared = await this.prepare(txc, input);
+    const vendorCreditNumber = input.vendorCreditNumber ?? (await settingsService.nextNumber(txc, 'vendor_credit'));
+    const vc = await this.repo.create(txc.db, { ...prepared.header, organisationId: txc.organisationId, vendorCreditNumber, status: 'draft' }, prepared.lineRows(txc.organisationId));
+    await auditService.record(txc.db, txc.organisationId, txc.actor, { action: 'vendor_credit.created', entityType: 'vendor_credit', entityId: vc.id, metadata: { vendorCreditNumber, total: money(vc.total), ...auditMetadata } });
+    return vc;
   }
 
   async update(ctx: ServiceContext, id: string, input: VendorCreditUpdateInput): Promise<VendorCreditFull> {

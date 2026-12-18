@@ -12,4 +12,7 @@ export const accountingRoutes: RouteObject[] = [
   { path: 'accounting/general-ledger', handle: { title: 'General ledger' }, ...guarded('reports', 'view', () => import('./pages/GeneralLedgerPage')) },
   { path: 'accounting/trial-balance', handle: { title: 'Trial balance' }, ...guarded('reports', 'view', () => import('./pages/TrialBalancePage')) },
   { path: 'accounting/budgets', handle: { title: 'Budgets' }, ...guarded('accounting', 'view', () => import('./pages/BudgetsPage')) },
+  { path: 'accounting/budgets/new', handle: { title: 'New budget' }, ...guarded('accounting', 'create', () => import('./pages/BudgetFormPage')) },
+  { path: 'accounting/budgets/:id', handle: { title: 'Budget' }, ...guarded('accounting', 'view', () => import('./pages/BudgetDetailPage')) },
+  { path: 'accounting/budgets/:id/edit', handle: { title: 'Edit budget' }, ...guarded('accounting', 'edit', () => import('./pages/BudgetFormPage')) },
 ];

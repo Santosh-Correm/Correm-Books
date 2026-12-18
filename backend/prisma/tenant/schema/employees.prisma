@@ -1,0 +1,169 @@
+// Module 11 — Employees and payroll (owned by modules/employees).
+//
+// Payroll here is MANUAL: every earning and deduction is entered by the user.
+// CORREM BOOKS does not calculate PF, ESI, professional tax or TDS on salary
+// and never presents a payroll as statutorily compliant. A payroll run posts
+// its own figures to the ledger when approved (Dr salary expense / Cr net pay
+// payable and deductions payable) and the payment when paid.
+
+enum EmployeeStatus {
+  active
+  inactive
+
+  @@map("employee_status")
+}
+
+enum PayComponentKind {
+  earning
+  deduction
+
+  @@map("pay_component_kind")
+}
+
+model Employee {
+  id                     String         @id @default(uuid(7)) @db.Uuid
+  organisationId         Int            @map("organisation_id")
+  employeeNumber         String         @map("employee_number")
+  firstName              String         @map("first_name")
+  lastName               String?        @map("last_name")
+  email                  String?
+  phone                  String?
+  department             String?
+  designation            String?
+  dateOfJoining          DateTime?      @map("date_of_joining") @db.Date
+  dateOfExit             DateTime?      @map("date_of_exit") @db.Date
+  pan                    String?
+  /// GST state code of the work location (two digits).
+  workState              String?        @map("work_state") @db.Char(2)
+  /// Salary bank account. The number is stored encrypted (AES-256-GCM); only
+  /// its last four digits are kept in clear for display.
+  bankAccountHolder      String?        @map("bank_account_holder")
+  bankName               String?        @map("bank_name")
+  bankIfsc               String?        @map("bank_ifsc")
+  accountNumberEncrypted String?        @map("account_number_encrypted")
+  accountNumberLast4     String?        @map("account_number_last4")
+  status                 EmployeeStatus @default(active)
+  notes                  String?
+  version                Int            @default(1)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      OrgIdentity               @relation(fields: [organisationId], references: [organisationId])
+  salaryComponents  EmployeeSalaryComponent[]
+  payrollLines      PayrollRunLine[]
+  projectStaff      ProjectStaff[]
+  timeEntries       TimeEntry[]
+
+  @@unique([organisationId, employeeNumber], map: "employees_number_key")
+  @@index([organisationId, status], map: "employees_status_idx")
+  @@map("employees")
+}
+
+/// The employee's standing monthly pay, used to fill a new payroll run.
+model EmployeeSalaryComponent {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organisationId Int              @map("organisation_id")
+  employeeId     String           @map("employee_id") @db.Uuid
+  kind           PayComponentKind
+  name           String
+  amount         Decimal          @db.Decimal(20, 4)
+  position       Int
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, position], map: "employee_salary_components_position_key")
+  @@map("employee_salary_components")
+}
+
+enum PayrollRunStatus {
+  draft
+  /// Posted: salary expense recognised, net pay and deductions owed.
+  approved
+  /// Net pay paid out (payment posted).
+  paid
+  void
+
+  @@map("payroll_run_status")
+}
+
+model PayrollRun {
+  id                   String           @id @default(uuid(7)) @db.Uuid
+  organisationId       Int              @map("organisation_id")
+  payrollNumber        String           @map("payroll_number")
+  periodStart          DateTime         @map("period_start") @db.Date
+  periodEnd            DateTime         @map("period_end") @db.Date
+  payDate              DateTime         @map("pay_date") @db.Date
+  status               PayrollRunStatus @default(draft)
+  /// Debited with gross pay.
+  expenseAccountId     String           @map("expense_account_id") @db.Uuid
+  /// Credited with net pay at approval; debited when paid.
+  payableAccountId     String           @map("payable_account_id") @db.Uuid
+  /// Credited with deductions withheld (required when there are deductions).
+  deductionsAccountId  String?          @map("deductions_account_id") @db.Uuid
+  /// Bank or cash account the net pay was paid from.
+  paidThroughAccountId String?          @map("paid_through_account_id") @db.Uuid
+  paymentDate          DateTime?        @map("payment_date") @db.Date
+  paymentReference     String?          @map("payment_reference")
+  grossTotal           Decimal          @map("gross_total") @db.Decimal(20, 4)
+  deductionsTotal      Decimal          @map("deductions_total") @db.Decimal(20, 4)
+  netTotal             Decimal          @map("net_total") @db.Decimal(20, 4)
+  notes                String?
+  approvedAt           DateTime?        @map("approved_at") @db.Timestamptz(6)
+  paidAt               DateTime?        @map("paid_at") @db.Timestamptz(6)
+  voidedAt             DateTime?        @map("voided_at") @db.Timestamptz(6)
+  voidReason           String?          @map("void_reason")
+  version              Int              @default(1)
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation      OrgIdentity      @relation(fields: [organisationId], references: [organisationId])
+  expenseAccount    Account          @relation("PayrollExpenseAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+  payableAccount    Account          @relation("PayrollPayableAccount", fields: [payableAccountId], references: [id], onDelete: Restrict)
+  deductionsAccount Account?         @relation("PayrollDeductionsAccount", fields: [deductionsAccountId], references: [id], onDelete: Restrict)
+  paidThrough       Account?         @relation("PayrollPaidThrough", fields: [paidThroughAccountId], references: [id], onDelete: Restrict)
+  lines             PayrollRunLine[]
+
+  @@unique([organisationId, payrollNumber], map: "payroll_runs_number_key")
+  @@index([organisationId, periodStart], map: "payroll_runs_period_idx")
+  @@index([organisationId, status], map: "payroll_runs_status_idx")
+  @@map("payroll_runs")
+}
+
+/// One employee's pay in a run: gross = earnings, net = gross - deductions.
+model PayrollRunLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organisationId Int     @map("organisation_id")
+  payrollRunId   String  @map("payroll_run_id") @db.Uuid
+  employeeId     String  @map("employee_id") @db.Uuid
+  lineNumber     Int     @map("line_number")
+  grossAmount    Decimal @map("gross_amount") @db.Decimal(20, 4)
+  deductions     Decimal @db.Decimal(20, 4)
+  netAmount      Decimal @map("net_amount") @db.Decimal(20, 4)
+
+  organisation OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
+  payrollRun   PayrollRun            @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee     Employee              @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  components   PayrollRunComponent[]
+
+  @@unique([payrollRunId, lineNumber], map: "payroll_run_lines_line_key")
+  @@unique([payrollRunId, employeeId], map: "payroll_run_lines_employee_key")
+  @@index([employeeId], map: "payroll_run_lines_employee_idx")
+  @@map("payroll_run_lines")
+}
+
+model PayrollRunComponent {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organisationId   Int              @map("organisation_id")
+  payrollRunLineId String           @map("payroll_run_line_id") @db.Uuid
+  kind             PayComponentKind
+  name             String
+  amount           Decimal          @db.Decimal(20, 4)
+  position         Int
+
+  organisation   OrgIdentity    @relation(fields: [organisationId], references: [organisationId])
+  payrollRunLine PayrollRunLine @relation(fields: [payrollRunLineId], references: [id], onDelete: Cascade)
+
+  @@unique([payrollRunLineId, position], map: "payroll_run_components_position_key")
+  @@map("payroll_run_components")
+}

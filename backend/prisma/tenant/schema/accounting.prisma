@@ -86,6 +86,16 @@ model Account {
   expenseLines           ExpenseLine[]
   expensesPaidThrough    Expense[]            @relation("ExpensePaidThrough")
   expensesReimbursedFrom Expense[]            @relation("ExpenseReimbursedFrom")
+  deliveryChallanLines   DeliveryChallanLine[]
+  recurringInvoiceLines  RecurringInvoiceLine[]
+  recurringBillLines     RecurringBillLine[]
+  purchaseReturnLines    PurchaseReturnLine[]
+  budgetLines            BudgetLine[]
+  payrollExpense         PayrollRun[]         @relation("PayrollExpenseAccount")
+  payrollPayable         PayrollRun[]         @relation("PayrollPayableAccount")
+  payrollDeductions      PayrollRun[]         @relation("PayrollDeductionsAccount")
+  payrollPaidThrough     PayrollRun[]         @relation("PayrollPaidThrough")
+  projects               Project[]
   bankAccount            BankAccount?         @relation("BankAccountLedger")
   bankLinesCounter       BankStatementLine[]  @relation("BankLineCounterAccount")
   bankTransfersFrom      BankTransfer[]       @relation("BankTransferFrom")

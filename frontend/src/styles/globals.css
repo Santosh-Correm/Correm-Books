@@ -32,6 +32,10 @@
   --color-ring: var(--ring);
   --color-brand-navy: var(--brand-navy);
   --color-brand-amber: var(--brand-amber);
+  --color-auth-panel: var(--auth-panel);
+  --color-auth-panel-foreground: var(--auth-panel-foreground);
+  --color-auth-panel-muted: var(--auth-panel-muted);
+  --color-auth-panel-tile: var(--auth-panel-tile);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);

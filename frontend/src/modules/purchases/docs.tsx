@@ -4,9 +4,12 @@ import { toLineBody } from '@/components/common/document-lines';
 import { CreditPanel, type CreditOps } from '@/components/trade/CreditPanel';
 import { commonBody, type DocFormValues } from '@/components/trade/doc-form-model';
 import { OrderProgressPanel } from '@/components/trade/OrderProgressPanel';
+import { InlineAlert } from '@/components/feedback/states';
 import type { DocConfig, DocFull, DocListQuery } from '@/components/trade/types';
 import { formatDateTime, todayIso } from '@/utils/dates';
 import { dec } from '@/utils/money';
+import { BillReturnsPanel } from './returns/BillReturnsPanel';
+import { RETURN_STATUSES, RETURNABLE_BILL_STATUSES, storedStatus } from './returns/return-model';
 
 type S = components['schemas'];
 type Q<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer T } } } ? NonNullable<T> : never;
@@ -109,6 +112,8 @@ export const billConfig: DocConfig = {
   fieldMap: { ...PURCHASE_FIELD_MAP, billNumber: 'number', billDate: 'date', dueDate: 'secondDate', paymentTermDays: 'paymentTermDays', orderNumber: 'reference' },
   editable: (d) => d.status === 'draft',
   saveAnd: { action: 'approve', label: 'Save and approve' },
+  panelLabel: 'Returns and credits',
+  Panel: ({ doc }) => <BillReturnsPanel billId={doc.id} />,
   api: {
     list: async (q, signal) => {
       const p = await unwrapPage(api.GET('/api/v1/bills', { params: { query: { ...listQuery(q), ...(q.sort ? { sort: q.sort } : {}), ...(q.overdue ? { overdue: 'true' } : {}) } as Q<'/api/v1/bills'> }, signal }));
@@ -122,6 +127,7 @@ export const billConfig: DocConfig = {
   actions: [
     { key: 'approve', label: 'Approve', primary: true, permission: 'approve', when: (d) => d.status === 'draft', run: async (d) => { await unwrap(api.POST('/api/v1/bills/{id}/approve', { ...path(d.id), body: { version: d.version } })); return { message: 'Bill approved and posted to the ledger' }; } },
     { key: 'record-payment', label: 'Record payment', primary: true, permission: 'create', when: (d) => ['open', 'partially_paid'].includes(d.status) && dec(d.balance).gt(0), run: (d) => Promise.resolve({ navigateTo: `/purchases/payments/new?vendorId=${d.partyId}&billId=${d.id}`, message: '' }) },
+    { key: 'return-goods', label: 'Return goods', primary: true, outline: true, permission: 'create', when: (d) => RETURNABLE_BILL_STATUSES.includes(d.status), run: (d) => Promise.resolve({ navigateTo: `/purchases/returns/new?billId=${d.id}`, message: '' }) },
     { key: 'vendor-credit', label: 'Create vendor credit', permission: 'create', when: (d) => !['draft', 'void'].includes(d.status), run: (d) => Promise.resolve({ navigateTo: `/purchases/vendor-credits/new?vendorId=${d.partyId}&billId=${d.id}`, message: '' }) },
     {
       key: 'void', label: 'Void', tone: 'danger', permission: 'approve', when: (d) => d.status === 'open' && !d.flags?.settled,
@@ -369,6 +375,109 @@ export const vendorCreditConfig: DocConfig = {
       key: 'delete', label: 'Delete', tone: 'danger', permission: 'delete', when: (d) => d.status === 'draft',
       confirm: { title: 'Delete this draft vendor credit?', description: 'The draft is removed. This cannot be undone.', confirmLabel: 'Delete' },
       run: async (d) => { await unwrapEmpty(api.DELETE('/api/v1/vendor-credits/{id}', path(d.id))); return { navigateTo: '/purchases/vendor-credits', message: 'Draft vendor credit deleted' }; },
+    },
+  ],
+};
+
+// ---- Purchase returns ---------------------------------------------------------------
+
+const purchaseReturnFull = (r: S['PurchaseReturn']): DocFull => ({
+  id: r.id,
+  number: r.purchaseReturnNumber,
+  partyId: r.vendor.id,
+  partyName: r.vendor.displayName,
+  partyGstin: r.vendorGstin,
+  gstTreatment: r.gstTreatment,
+  date: r.returnDate,
+  secondDate: null,
+  reference: r.bill.billNumber,
+  reason: r.reason,
+  linkedDocId: r.bill.id,
+  status: storedStatus(r),
+  displayStatus: r.status,
+  state: r.sourceOfSupply,
+  supplyType: r.supplyType,
+  taxInclusive: r.taxInclusive,
+  reverseCharge: r.reverseCharge,
+  totals: totalsOf(r),
+  settlement: [],
+  flags: { credited: r.credited },
+  notes: r.notes,
+  lines: r.lines,
+  linked: [
+    { id: r.bill.id, number: r.bill.billNumber, status: r.bill.status, kind: 'Against bill', path: `/purchases/bills/${r.bill.id}` },
+    ...(r.vendorCredit ? [{ id: r.vendorCredit.id, number: r.vendorCredit.vendorCreditNumber, status: r.vendorCredit.status, kind: 'Vendor credit', path: `/purchases/vendor-credits/${r.vendorCredit.id}` }] : []),
+  ],
+  facts: [
+    { label: 'Returned', value: r.returnedAt },
+    { label: 'Voided', value: r.voidedAt },
+    { label: 'Void reason', value: r.voidReason },
+  ],
+  version: r.version,
+});
+
+/** Purchase returns have their own form (quantities per bill line); the generic document form never opens them. */
+const ownForm = () => Promise.reject(new Error('Purchase returns are entered on the purchase return form.'));
+
+function purchaseReturnNotice(d: DocFull) {
+  const linked = d.linked.find((l) => l.kind === 'Vendor credit');
+  if (d.status === 'draft') return <InlineAlert tone="info" title="Draft return">Mark it as returned once the goods have gone back to the vendor. A purchase return posts nothing to the ledger: the vendor credit you create from it does, once that credit is approved.</InlineAlert>;
+  if (d.status === 'void') return <InlineAlert tone="info" title="Void return">These goods were not returned after all; their quantities can be returned again.</InlineAlert>;
+  if (d.flags?.credited && linked) return <InlineAlert tone="success" title="Credited">Vendor credit {linked.number} was created from this return. The ledger and the vendor’s balance change when that vendor credit is approved.</InlineAlert>;
+  return <InlineAlert tone="info" title="Goods returned · nothing posted yet">Create a vendor credit to claim the amount from the vendor. It is created as a draft; approving it posts the debit note and reduces what you owe.</InlineAlert>;
+}
+
+export const purchaseReturnConfig: DocConfig = {
+  kind: 'purchase_return',
+  side: 'purchase',
+  resource: 'purchases',
+  singular: 'Purchase return',
+  plural: 'Purchase returns',
+  basePath: '/purchases/returns',
+  printTitle: 'PURCHASE RETURN',
+  partyHeading: 'Returned to',
+  auditEntity: 'purchase_return',
+  description: 'Goods you send back to vendors against their bills. A return posts nothing; the vendor credit created from it does, once approved.',
+  emptyText: 'Open an approved bill and choose “Return goods”, or start a return here and pick the bill.',
+  statuses: RETURN_STATUSES,
+  listReference: true,
+  fields: { number: 'optional', numberLabel: 'Return number', dateLabel: 'Return date', reference: { label: 'Bill number' }, reverseCharge: true },
+  fieldMap: {},
+  editable: (d) => d.status === 'draft',
+  notice: purchaseReturnNotice,
+  api: {
+    list: async (q, signal) => {
+      const p = await unwrapPage(api.GET('/api/v1/purchase-returns', { params: { query: listQuery(q) as Q<'/api/v1/purchase-returns'> }, signal }));
+      return { meta: p.meta, items: p.items.map((r) => ({ id: r.id, number: r.purchaseReturnNumber, partyId: r.vendor.id, partyName: r.vendor.displayName, date: r.returnDate, reference: r.bill.billNumber, status: r.status, total: r.total })) };
+    },
+    get: async (id, signal) => purchaseReturnFull(await unwrap(api.GET('/api/v1/purchase-returns/{id}', { ...path(id), signal }))),
+    create: ownForm,
+    update: ownForm,
+    remove: (id) => unwrapEmpty(api.DELETE('/api/v1/purchase-returns/{id}', path(id))),
+  },
+  actions: [
+    {
+      key: 'mark-returned', label: 'Mark as returned', primary: true, permission: 'approve', when: (d) => d.status === 'draft',
+      confirm: { title: 'Mark the goods as returned?', description: 'Do this once the goods have left for the vendor. The quantities are checked against the bill again and the return can no longer be edited. Nothing is posted to the ledger.', confirmLabel: 'Mark as returned' },
+      run: async (d) => { await unwrap(api.POST('/api/v1/purchase-returns/{id}/mark-returned', { ...path(d.id), body: { version: d.version } })); return { message: 'Purchase return marked as returned' }; },
+    },
+    {
+      key: 'vendor-credit', label: 'Create vendor credit', primary: true, permission: 'create', when: (d) => d.status === 'returned' && !d.flags?.credited,
+      confirm: { title: 'Create a vendor credit for this return?', description: 'A draft vendor credit is created against the bill with the returned lines at the billed prices and tax. Review it and approve it to post the debit note.', confirmLabel: 'Create vendor credit' },
+      run: async (d) => {
+        const vc = await unwrap(api.POST('/api/v1/purchase-returns/{id}/vendor-credit', path(d.id)));
+        return { navigateTo: `/purchases/vendor-credits/${vc.id}`, message: `Draft vendor credit ${vc.vendorCreditNumber} created` };
+      },
+    },
+    {
+      key: 'void', label: 'Void', tone: 'danger', permission: 'approve', when: (d) => d.status === 'returned' && !d.flags?.credited,
+      confirm: { title: 'Void this purchase return?', description: 'Use this when the goods did not go back after all. Their quantities become returnable again. Nothing was posted, so nothing is reversed.', confirmLabel: 'Void return', reason: true },
+      run: async (d, i) => { await unwrap(api.POST('/api/v1/purchase-returns/{id}/void', { ...path(d.id), body: { version: d.version, reason: i.reason ?? '' } })); return { message: 'Purchase return voided' }; },
+    },
+    {
+      key: 'delete', label: 'Delete', tone: 'danger', permission: 'delete', when: (d) => d.status === 'draft',
+      confirm: { title: 'Delete this draft return?', description: 'The draft is removed and its quantities can be returned again. This cannot be undone.', confirmLabel: 'Delete' },
+      run: async (d) => { await unwrapEmpty(api.DELETE('/api/v1/purchase-returns/{id}', path(d.id))); return { navigateTo: '/purchases/returns', message: 'Draft purchase return deleted' }; },
     },
   ],
 };

@@ -6,9 +6,11 @@ import { registerAccountingModule } from '../modules/accounting/index.js';
 import { registerBankingModule } from '../modules/banking/index.js';
 import { registerCustomersModule } from '../modules/customers/index.js';
 import { registerDocumentsModule } from '../modules/documents/index.js';
+import { registerEmployeesModule } from '../modules/employees/index.js';
 import { registerExpensesModule } from '../modules/expenses/index.js';
 import { registerGstModule } from '../modules/gst/index.js';
 import { registerInventoryModule } from '../modules/inventory/index.js';
+import { registerProjectsModule } from '../modules/projects/index.js';
 import { registerPurchasesModule } from '../modules/purchases/index.js';
 import { registerReportsModule } from '../modules/reports/index.js';
 import { registerSalesModule } from '../modules/sales/index.js';
@@ -43,6 +45,8 @@ export function registerV1Modules(api: ApiRouter, deps: ModuleDependencies): voi
   registerPurchasesModule(api, { events }); // M04
   registerExpensesModule(api, { events }); // M10
   registerBankingModule(api, { events, encryptor }); // M06
+  registerEmployeesModule(api, { events, encryptor }); // M11
+  registerProjectsModule(api, { events }); // M12
   registerDocumentsModule(api, { events, dataDir: deps.config.dataDir, maxBytes: deps.config.attachments.maxBytes, ...(deps.logger ? { logger: deps.logger } : {}) }); // M16 documents
   registerReportsModule(api, { events }); // M09
   registerSecurityModule(api, deps); // M14

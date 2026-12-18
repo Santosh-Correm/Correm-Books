@@ -13,13 +13,13 @@ Where the frontend needs something the backend does not offer, the page shows an
 | G-03 | Dashboard | Single dashboard summary endpoint | Composed from real reports: receivables/payables ageing, profit and loss, cash flow, bank accounts, invoices, bills |
 | G-04 | Dashboard comparisons | Period-over-period figures | No trend percentages are shown (none are invented) |
 | G-05 | Invoices, bills, estimates, orders | PDF rendering, e-mail sending | "Print" uses a print-styled view of backend data (browser print / save as PDF). No "send" action. |
-| G-06 | Sales | Recurring invoices, delivery challans, sales returns | Listed in navigation as "Not available yet" pages |
-| G-07 | Purchases | Recurring bills, purchase returns, debit notes beyond vendor credits | Same |
-| G-08 | Accounting | Recurring journals, budgets, accounting periods (only the lock date exists), opening-balance import | Lock date is managed in Settings; the rest is "Not available yet" |
+| G-06 | Sales | ~~Recurring invoices, delivery challans~~ **Resolved 2026-12-18** (backend D-44, D-46). Still missing: sales returns as their own document | Credit notes cover returns from customers |
+| G-07 | Purchases | ~~Recurring bills, purchase returns~~ **Resolved 2026-12-18** (backend D-44, D-45, D-47). Still missing: debit notes beyond vendor credits | A purchase return's money side is a vendor credit made from it |
+| G-08 | Accounting | ~~Budgets~~ **Resolved 2026-12-18** (backend D-48). Still missing: recurring journals, accounting periods (only the lock date exists), opening-balance import | Lock date is managed in Settings; the others are not offered |
 | G-09 | Inventory | Stock quantities, warehouses, adjustments, transfers, valuation, categories, units | Items (goods and services) are fully managed; stock pages show "Not available yet" (backend refuses stock tracking explicitly) |
 | G-10 | GST | GSTR-1/3B preparation, e-invoicing (IRN), e-way bills, TDS/TCS | GST summary report and tax rates are real; filing pages say "Not available — never simulated" |
-| G-11 | Employees & payroll (M11) | Whole module | Module page explains it is not available and why (statutory rules unverified) |
-| G-12 | Projects (M12) | Whole module | "Not available yet" |
+| G-11 | Employees & payroll (M11) | ~~Whole module~~ **Resolved 2026-12-18 as manual payroll** (backend D-49, D-50). Still missing by design: PF, ESI, professional tax and TDS calculation, payslip e-mail, statutory returns (B-03) | Payroll pages say plainly that amounts are entered by hand and that no statutory deduction is calculated |
+| G-12 | Projects (M12) | ~~Whole module~~ **Resolved 2026-12-18** (backend D-51). Still missing: project expenses and project-level profitability report | Projects, tasks, staff, timesheets (list, weekly view, timer) and invoicing to a draft invoice are real |
 | G-13 | Automation & approvals (M13) | Approval policies, queue, recurring schedules, reminders | Expense approval (the one existing approval flow) is reachable from Expenses; the module page says the rest is not available |
 | G-14 | Security (M14) | User directory, roles management, security-event list | "My sessions" (list, sign out remotely), audit log and the user's own permissions are real; user and role management stay in Correm Suite |
 | G-15 | Integrations (M15) | Connections, API keys, webhooks, connector logs | API documentation (served OpenAPI) and CSV import/export are real; the rest is "Not available yet" |

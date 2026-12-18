@@ -22,7 +22,8 @@ const col = createColumnHelper<DocSummary>();
 export function DocListPage({ config }: { config: DocConfig }) {
   const { can } = useSession();
   const partyParam = config.side === 'sale' ? 'customerId' : 'vendorId';
-  const lp = useListParams(['status', partyParam, 'from', 'to', 'overdue'], { sort: config.sortable ? `-${config.sortable.date}` : undefined });
+  const docTypeField = config.fields.docType;
+  const lp = useListParams(['status', partyParam, 'from', 'to', 'overdue', ...(docTypeField ? ['docType'] : [])], { sort: config.sortable ? `-${config.sortable.date}` : undefined });
   const query: DocListQuery = {
     page: lp.page,
     pageSize: lp.pageSize,
@@ -33,6 +34,7 @@ export function DocListPage({ config }: { config: DocConfig }) {
     ...(lp.filters.from ? { from: lp.filters.from } : {}),
     ...(lp.filters.to ? { to: lp.filters.to } : {}),
     ...(lp.filters.overdue === 'true' && config.overdueFilter ? { overdue: true } : {}),
+    ...(docTypeField && lp.filters.docType ? { docType: lp.filters.docType } : {}),
   };
   const list = useQuery({ queryKey: [config.kind, 'list', query], queryFn: ({ signal }) => config.api.list(query, signal), placeholderData: keepPreviousData });
   const partyFilter = lp.filters[partyParam];
@@ -60,8 +62,11 @@ export function DocListPage({ config }: { config: DocConfig }) {
         header: config.side === 'sale' ? 'Customer' : 'Vendor',
         cell: (c) => <Link to={`${config.side === 'sale' ? '/customers' : '/vendors'}/${c.row.original.partyId}`} className="hover:underline">{c.getValue()}</Link>,
       }),
+      ...(config.fields.docType
+        ? [col.accessor('docType', { header: config.fields.docType.label, cell: (c) => { const v = c.getValue(); return v ? (config.fields.docType?.options.find((o) => o.value === v)?.label ?? v) : dash; } })]
+        : []),
       ...(config.fields.reference && config.listReference ? [col.accessor('reference', { header: config.fields.reference.label, cell: (c) => c.getValue() ?? dash })] : []),
-      col.accessor('status', { header: 'Status', cell: (c) => <DocumentStatus status={c.getValue()} overdue={c.row.original.overdue} /> }),
+      col.accessor('status', { header: 'Status', cell: (c) => <DocumentStatus status={c.row.original.displayStatus ?? c.getValue()} overdue={c.row.original.overdue} /> }),
       ...(config.secondDateLabel ? [col.accessor('secondDate', { header: config.secondDateLabel, meta: { sortKey: s?.secondDate }, cell: (c) => { const v = c.getValue(); return v ? formatDate(v) : dash; } })] : []),
       col.accessor('total', { header: 'Amount', meta: { numeric: true, sortKey: s?.total }, cell: (c) => <Money value={c.getValue()} /> }),
       ...(config.balanceLabel ? [col.accessor('balance', { header: config.balanceLabel, meta: { numeric: true }, cell: (c) => <Money value={c.getValue()} /> })] : []),
@@ -102,6 +107,7 @@ export function DocListPage({ config }: { config: DocConfig }) {
           <>
             <TableSearch label={`Search ${config.plural.toLowerCase()}`} placeholder="Number or reference" value={lp.search} onChange={(search) => { lp.update({ search }); }} />
             <TableFilter label="Status" value={lp.filters.status} onChange={(v) => { lp.update({ status: v }); }} options={config.statuses} />
+            {docTypeField && <TableFilter label={docTypeField.label} value={lp.filters.docType} onChange={(v) => { lp.update({ docType: v }); }} options={docTypeField.options} />}
             <div className="w-56">
               <PartySelect
                 aria-label={config.side === 'sale' ? 'Filter by customer' : 'Filter by vendor'}

@@ -15,6 +15,8 @@ const SOURCES: Record<string, { label: string; path?: (id: string) => string }> 
   manual_journal: { label: 'Manual journal', path: (id) => `/accounting/journals/${id}` },
   bank_transfer: { label: 'Bank transfer', path: (id) => `/banking/transfers/${id}` },
   bank_statement_line: { label: 'Bank transaction' },
+  payroll_run: { label: 'Payroll run', path: (id) => `/employees/payroll/${id}` },
+  payroll_payment: { label: 'Payroll payment', path: (id) => `/employees/payroll/${id}` },
 };
 
 export function sourceLabel(type: string): string {

@@ -1,7 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { guarded } from '@/app/router/lazy';
 
-/** Purchases: purchase orders → bills → payments made, plus vendor credits. */
+/** Purchases: purchase orders → bills → payments made, plus vendor credits, purchase returns and recurring bills. */
 export const purchaseRoutes: RouteObject[] = [
   { path: 'purchases', element: <Navigate to="/purchases/bills" replace /> },
   { path: 'purchases/orders', handle: { title: 'Purchase orders' }, ...guarded('purchases', 'view', () => import('./pages/PurchaseOrderListPage')) },
@@ -20,5 +20,11 @@ export const purchaseRoutes: RouteObject[] = [
   { path: 'purchases/vendor-credits/:id', handle: { title: 'Vendor credit' }, ...guarded('purchases', 'view', () => import('./pages/VendorCreditDetailPage')) },
   { path: 'purchases/vendor-credits/:id/edit', handle: { title: 'Edit vendor credit' }, ...guarded('purchases', 'edit', () => import('./pages/VendorCreditFormPage')) },
   { path: 'purchases/recurring-bills', handle: { title: 'Recurring bills' }, ...guarded('purchases', 'view', () => import('./pages/RecurringBillsPage')) },
+  { path: 'purchases/recurring-bills/new', handle: { title: 'New recurring bill' }, ...guarded('purchases', 'create', () => import('./pages/RecurringBillFormPage')) },
+  { path: 'purchases/recurring-bills/:id', handle: { title: 'Recurring bill' }, ...guarded('purchases', 'view', () => import('./pages/RecurringBillDetailPage')) },
+  { path: 'purchases/recurring-bills/:id/edit', handle: { title: 'Edit recurring bill' }, ...guarded('purchases', 'edit', () => import('./pages/RecurringBillFormPage')) },
   { path: 'purchases/returns', handle: { title: 'Purchase returns' }, ...guarded('purchases', 'view', () => import('./pages/PurchaseReturnsPage')) },
+  { path: 'purchases/returns/new', handle: { title: 'New purchase return' }, ...guarded('purchases', 'create', () => import('./pages/PurchaseReturnFormPage')) },
+  { path: 'purchases/returns/:id', handle: { title: 'Purchase return' }, ...guarded('purchases', 'view', () => import('./pages/PurchaseReturnDetailPage')) },
+  { path: 'purchases/returns/:id/edit', handle: { title: 'Edit purchase return' }, ...guarded('purchases', 'edit', () => import('./pages/PurchaseReturnFormPage')) },
 ];

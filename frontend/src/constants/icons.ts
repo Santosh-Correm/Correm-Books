@@ -31,6 +31,7 @@ export {
   Moon as DarkIcon,
   Monitor as SystemIcon,
   LogOut as SignOutIcon,
+  LogIn as SignInIcon,
   RefreshCw as RefreshIcon,
   Plus as AddIcon,
   FileText as DocumentIcon,

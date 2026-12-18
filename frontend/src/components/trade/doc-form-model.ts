@@ -21,6 +21,8 @@ export const docFormSchema = z
     reason: z.string().trim().max(500, 'At most 500 characters'),
     linkedDocId: z.string(),
     linkedDocLabel: z.string().optional(),
+    /** Sub-type chosen from a list (challan type); only documents whose config has `fields.docType` use it. */
+    docType: z.string().optional(),
     notes: z.string().trim().max(5000, 'At most 5000 characters'),
     terms: z.string().trim().max(5000, 'At most 5000 characters'),
     lines: z.array(lineSchema).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
@@ -48,6 +50,7 @@ export function emptyDocForm(opts: { numberRequired: boolean; secondDateRequired
     reverseCharge: false,
     reason: '',
     linkedDocId: '',
+    docType: '',
     notes: '',
     terms: '',
     lines: [emptyLine()],
@@ -70,6 +73,7 @@ export function docToForm(d: DocFull, opts: { numberRequired: boolean; secondDat
     reverseCharge: d.reverseCharge ?? false,
     reason: d.reason ?? '',
     linkedDocId: d.linkedDocId ?? '',
+    docType: d.docType ?? '',
     notes: d.notes ?? '',
     terms: d.terms ?? '',
     lines: d.lines.map((l): LineValue => {

@@ -42,7 +42,7 @@ const PAGES = [
   '/settings/numbering',
   '/automation',
   '/integrations',
-  // "Not available yet" pages
+  // Employees and projects (built 2026-12-18), and the remaining "Not available yet" pages
   '/employees',
   '/projects',
   '/gst/filing',

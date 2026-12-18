@@ -73,15 +73,21 @@ async function expectNoDeadControls(page: Page, path: string) {
 }
 
 const UNAVAILABLE: { path: string; heading: string; feature: string; nav: string; leadsTo: string[] }[] = [
-  { path: '/employees', heading: 'Employees & Payroll', feature: 'Payroll', nav: 'Employees & Payroll', leadsTo: ['/expenses'] },
-  { path: '/projects', heading: 'Projects', feature: 'Projects and timesheets', nav: 'Projects', leadsTo: ['/expenses'] },
   { path: '/inventory/stock', heading: 'Stock & Warehouses', feature: 'Stock tracking', nav: 'Stock & Warehouses', leadsTo: ['/inventory/items'] },
   { path: '/gst/filing', heading: 'Returns & e-invoicing', feature: 'GST return filing and e-invoicing', nav: 'Returns & e-Invoicing', leadsTo: ['/gst'] },
-  { path: '/sales/recurring-invoices', heading: 'Recurring invoices', feature: 'Recurring invoice profiles', nav: 'Recurring Invoices', leadsTo: ['/sales/invoices/new', '/sales/invoices'] },
-  { path: '/purchases/recurring-bills', heading: 'Recurring bills', feature: 'Recurring bill profiles', nav: 'Recurring Bills', leadsTo: ['/purchases/bills/new', '/purchases/bills'] },
-  { path: '/sales/delivery-challans', heading: 'Delivery challans', feature: 'Delivery challans', nav: 'Delivery Challans', leadsTo: ['/sales/orders'] },
-  { path: '/purchases/returns', heading: 'Purchase returns', feature: 'Purchase returns', nav: 'Purchase Returns', leadsTo: ['/purchases/vendor-credits/new'] },
-  { path: '/accounting/budgets', heading: 'Budgets', feature: 'Budgets', nav: 'Budgets', leadsTo: ['/accounting/trial-balance'] },
+];
+
+/** Features that used to be "not available yet" and are now built: plain sidebar links to working pages. */
+const NOW_AVAILABLE: { path: string; nav: string }[] = [
+  { path: '/sales/recurring-invoices', nav: 'Recurring Invoices' },
+  { path: '/sales/delivery-challans', nav: 'Delivery Challans' },
+  { path: '/purchases/recurring-bills', nav: 'Recurring Bills' },
+  { path: '/purchases/returns', nav: 'Purchase Returns' },
+  { path: '/accounting/budgets', nav: 'Budgets' },
+  { path: '/employees', nav: 'Employees' },
+  { path: '/employees/payroll', nav: 'Payroll' },
+  { path: '/projects', nav: 'Projects' },
+  { path: '/projects/timesheets', nav: 'Timesheets' },
 ];
 
 test.describe('not available yet pages', () => {
@@ -112,18 +118,21 @@ test.describe('not available yet pages', () => {
     });
   }
 
-  test('payroll is clearly switched off and never presented as working or compliant', async ({ page }) => {
-    await page.goto('/employees');
-    const main = page.getByRole('main');
-    await expect(main).toContainText('Payroll is not available yet');
-    await expect(main).toContainText('Payroll will stay switched off');
-    await expect(main).toContainText('PF, ESI, professional tax, TDS on salary');
-    await expect(main).toContainText('never shows payroll figures');
-    const text = await main.innerText();
-    expect(text).not.toMatch(/\bcompliant\b|\brun payroll\b|\bpayslip generated\b|₹/i);
-    await expect(main.getByRole('button')).toHaveCount(0);
-    await expect(main.getByRole('link')).toHaveCount(1);
-  });
+  for (const f of NOW_AVAILABLE) {
+    test(`${f.nav} is no longer marked "not available yet" and opens a working page`, async ({ page }) => {
+      const errors = trackErrors(page);
+      const failures = trackApiFailures(page);
+      await page.goto(f.path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const main = page.getByRole('main');
+      await expect(main.getByRole('status').filter({ hasText: 'is not available yet' })).toHaveCount(0);
+      const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+      await expect(sidebar.getByRole('link', { name: `${f.nav} soon (not available yet)` })).toHaveCount(0);
+      await expect(sidebar.getByRole('link', { name: f.nav, exact: true }).first()).toBeVisible();
+      expect(failures).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
 });
 
 test.describe('integrations & APIs', () => {

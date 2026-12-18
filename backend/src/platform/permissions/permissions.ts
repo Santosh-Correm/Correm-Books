@@ -21,6 +21,8 @@ export const RESOURCES = [
   'gst',
   'reports',
   'projects',
+  'employees',
+  'payroll',
   'approvals',
   'documents',
   'settings',
@@ -51,6 +53,9 @@ const MATRIX: Record<AppRole, Grants> = {
     banking: ALL,
     accounting: ALL,
     gst: ALL,
+    // Employee records and pay are confidential: accountants and admins only (ADR-009 pending).
+    employees: ALL,
+    payroll: ALL,
     reports: ['view', 'export'],
     approvals: ['view', 'approve'],
     settings: VIEW,

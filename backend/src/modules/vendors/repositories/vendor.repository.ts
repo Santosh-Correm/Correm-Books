@@ -111,7 +111,13 @@ export class VendorRepository {
     // Sequential on purpose: inside a transaction all queries share one connection.
     if (await db.journalLine.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
     if (await db.bill.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
-    return (await db.vendorPayment.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) !== null;
+    if (await db.vendorPayment.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    // Documents that do not post but still refer to the vendor (the database refuses the delete anyway).
+    if (await db.vendorCredit.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    if (await db.purchaseOrder.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    if (await db.purchaseReturn.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    if (await db.recurringBill.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) return true;
+    return (await db.expense.findFirst({ where: { organisationId, vendorId: id }, select: { id: true } })) !== null;
   }
 
   all(db: TenantDb, organisationId: number): Promise<VendorFull[]> {

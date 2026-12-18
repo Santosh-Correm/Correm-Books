@@ -1,7 +1,7 @@
 /** Mirrors the backend's resources and actions (backend/src/platform/permissions/permissions.ts). */
 export const RESOURCES = [
   'customers', 'vendors', 'items', 'sales', 'purchases', 'expenses', 'banking', 'accounting', 'gst', 'reports',
-  'projects', 'approvals', 'documents', 'settings', 'integrations', 'audit', 'users',
+  'projects', 'employees', 'payroll', 'approvals', 'documents', 'settings', 'integrations', 'audit', 'users',
 ] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type Action = 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'export';

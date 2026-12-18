@@ -1,0 +1,106 @@
+// Module 3 — Sales: delivery challans (owned by modules/sales).
+// A challan moves goods to a customer without a sale (job work, supply on
+// approval, liquid gas, …). Nothing is posted to the ledger. A challan can be
+// converted into a draft invoice; while that invoice is not void the challan
+// counts as invoiced (derived, so voiding the invoice frees the challan again).
+
+enum DeliveryChallanType {
+  job_work
+  supply_on_approval
+  supply_of_liquid_gas
+  others
+
+  @@map("delivery_challan_type")
+}
+
+enum DeliveryChallanStatus {
+  draft
+  open
+  delivered
+  returned
+  void
+
+  @@map("delivery_challan_status")
+}
+
+model DeliveryChallan {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  organisationId Int                   @map("organisation_id")
+  challanNumber  String                @map("challan_number")
+  customerId     String                @map("customer_id") @db.Uuid
+  challanDate    DateTime              @map("challan_date") @db.Date
+  challanType    DeliveryChallanType   @map("challan_type")
+  reference      String?
+  placeOfSupply  String                @map("place_of_supply") @db.Char(2)
+  supplyType     SupplyType            @map("supply_type")
+  gstTreatment   GstTreatment          @map("gst_treatment")
+  customerGstin  String?               @map("customer_gstin")
+  taxInclusive   Boolean               @default(false) @map("tax_inclusive")
+  subTotal       Decimal               @map("sub_total") @db.Decimal(20, 4)
+  discountTotal  Decimal               @map("discount_total") @db.Decimal(20, 4)
+  taxableTotal   Decimal               @map("taxable_total") @db.Decimal(20, 4)
+  cgstTotal      Decimal               @map("cgst_total") @db.Decimal(20, 4)
+  sgstTotal      Decimal               @map("sgst_total") @db.Decimal(20, 4)
+  igstTotal      Decimal               @map("igst_total") @db.Decimal(20, 4)
+  taxTotal       Decimal               @map("tax_total") @db.Decimal(20, 4)
+  roundOff       Decimal               @map("round_off") @db.Decimal(20, 4)
+  total          Decimal               @db.Decimal(20, 4)
+  status         DeliveryChallanStatus @default(draft)
+  notes          String?
+  terms          String?
+  /// The invoice this challan was converted into (cleared if that draft is deleted).
+  invoiceId      String?               @map("invoice_id") @db.Uuid
+  issuedAt       DateTime?             @map("issued_at") @db.Timestamptz(6)
+  deliveredAt    DateTime?             @map("delivered_at") @db.Timestamptz(6)
+  returnedAt     DateTime?             @map("returned_at") @db.Timestamptz(6)
+  voidedAt       DateTime?             @map("voided_at") @db.Timestamptz(6)
+  voidReason     String?               @map("void_reason")
+  version        Int                   @default(1)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
+  customer     Customer              @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoice      Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  lines        DeliveryChallanLine[]
+
+  @@unique([organisationId, challanNumber], map: "delivery_challans_number_key")
+  @@index([organisationId, customerId, challanDate], map: "delivery_challans_customer_idx")
+  @@index([organisationId, status, challanDate], map: "delivery_challans_status_idx")
+  @@index([invoiceId], map: "delivery_challans_invoice_idx")
+  @@map("delivery_challans")
+}
+
+model DeliveryChallanLine {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  organisationId    Int           @map("organisation_id")
+  deliveryChallanId String        @map("delivery_challan_id") @db.Uuid
+  lineNumber        Int           @map("line_number")
+  itemId            String?       @map("item_id") @db.Uuid
+  description       String
+  hsnSac            String?       @map("hsn_sac")
+  quantity          Decimal       @db.Decimal(18, 6)
+  unit              String?
+  rate              Decimal       @db.Decimal(20, 4)
+  discountType      DiscountType? @map("discount_type")
+  discountValue     Decimal?      @map("discount_value") @db.Decimal(20, 4)
+  taxRateId         String?       @map("tax_rate_id") @db.Uuid
+  taxRatePercent    Decimal?      @map("tax_rate_percent") @db.Decimal(7, 4)
+  accountId         String        @map("account_id") @db.Uuid
+  grossAmount       Decimal       @map("gross_amount") @db.Decimal(20, 4)
+  discountAmount    Decimal       @map("discount_amount") @db.Decimal(20, 4)
+  taxableAmount     Decimal       @map("taxable_amount") @db.Decimal(20, 4)
+  cgstAmount        Decimal       @map("cgst_amount") @db.Decimal(20, 4)
+  sgstAmount        Decimal       @map("sgst_amount") @db.Decimal(20, 4)
+  igstAmount        Decimal       @map("igst_amount") @db.Decimal(20, 4)
+  totalAmount       Decimal       @map("total_amount") @db.Decimal(20, 4)
+
+  organisation    OrgIdentity     @relation(fields: [organisationId], references: [organisationId])
+  deliveryChallan DeliveryChallan @relation(fields: [deliveryChallanId], references: [id], onDelete: Cascade)
+  item            Item?           @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  taxRate         TaxRate?        @relation(fields: [taxRateId], references: [id], onDelete: Restrict)
+  account         Account         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryChallanId, lineNumber], map: "delivery_challan_lines_line_key")
+  @@map("delivery_challan_lines")
+}

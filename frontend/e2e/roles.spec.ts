@@ -8,7 +8,7 @@ import { authFile, trackErrors, type TestUser } from './support';
  */
 
 type Role = 'admin' | 'accountant' | 'staff' | 'viewer';
-const RESOURCES = ['customers', 'vendors', 'items', 'sales', 'purchases', 'expenses', 'banking', 'accounting', 'gst', 'reports', 'projects', 'approvals', 'documents', 'settings', 'integrations', 'audit', 'users'] as const;
+const RESOURCES = ['customers', 'vendors', 'items', 'sales', 'purchases', 'expenses', 'banking', 'accounting', 'gst', 'reports', 'projects', 'employees', 'payroll', 'approvals', 'documents', 'settings', 'integrations', 'audit', 'users'] as const;
 type Resource = (typeof RESOURCES)[number];
 const ALL = ['view', 'create', 'edit', 'delete', 'approve', 'export'];
 const TRANSACTIONAL: Resource[] = ['customers', 'vendors', 'items', 'sales', 'purchases', 'expenses', 'projects', 'documents'];
@@ -21,6 +21,8 @@ const MATRIX: Record<Role, Record<Resource, string[]>> = {
   admin: grant([[[...RESOURCES], ALL]]),
   accountant: grant([
     [[...TRANSACTIONAL, 'banking', 'accounting', 'gst'], ALL],
+    // Employee records and pay are confidential: admins and accountants only.
+    [['employees', 'payroll'], ALL],
     [['reports'], ['view', 'export']],
     [['approvals'], ['view', 'approve']],
     [['settings', 'integrations', 'users'], ['view']],
@@ -37,12 +39,10 @@ const can = (role: Role, r: Resource, a: string) => MATRIX[role][r].includes(a);
 /** Sidebar modules and the permission each needs (none = everyone). */
 const MODULES: [string, Resource | null][] = [
   ['Dashboard', null], ['Customers', 'customers'], ['Vendors', 'vendors'], ['Sales', 'sales'], ['Purchases', 'purchases'], ['Accounting', 'accounting'],
-  ['Banking', 'banking'], ['Expenses', 'expenses'], ['Inventory', 'items'], ['GST & Tax', 'gst'], ['Reports', 'reports'], ['Employees & Payroll', null],
+  ['Banking', 'banking'], ['Expenses', 'expenses'], ['Inventory', 'items'], ['GST & Tax', 'gst'], ['Reports', 'reports'], ['Employees & Payroll', 'employees'],
   ['Projects', 'projects'], ['Automation & Approvals', 'approvals'], ['Security & Users', null], ['Integrations & APIs', 'integrations'], ['Settings', 'settings'],
 ];
-const UNAVAILABLE = new Set(['Employees & Payroll', 'Projects']);
 const ACCESS_DENIED = 'You do not have access to this';
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function getData<T>(req: APIRequestContext, path: string): Promise<T> {
   const res = await req.get(path);
@@ -56,7 +56,7 @@ async function expectSidebar(page: Page, role: Role) {
   await expect(nav.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible();
   const shown: string[] = [];
   for (const [label] of MODULES) {
-    const link = UNAVAILABLE.has(label) ? nav.getByRole('link', { name: new RegExp(`^${esc(label)} soon \\(not available yet\\)$`) }) : nav.getByRole('link', { name: label, exact: true });
+    const link = nav.getByRole('link', { name: label, exact: true });
     if ((await link.count()) > 0) shown.push(label);
   }
   const expected = MODULES.filter(([, r]) => !r || can(role, r, 'view')).map(([l]) => l);
@@ -160,8 +160,8 @@ test.describe('staff', () => {
     await expectPermissionGrid(page, 'staff');
 
     // Pages the role may not use show the no-permission state, and the backend refuses the data too.
-    for (const path of ['/banking', '/banking/transfers/new', '/accounting/journals/new', '/reports', '/gst', '/integrations', '/security/audit-log']) await expectDenied(page, path);
-    for (const api of ['/api/v1/bank-accounts', '/api/v1/journals', '/api/v1/audit-logs']) expect((await page.request.get(api)).status(), `GET ${api}`).toBe(403);
+    for (const path of ['/banking', '/banking/transfers/new', '/accounting/journals/new', '/reports', '/gst', '/integrations', '/security/audit-log', '/employees', '/employees/payroll']) await expectDenied(page, path);
+    for (const api of ['/api/v1/bank-accounts', '/api/v1/journals', '/api/v1/audit-logs', '/api/v1/employees', '/api/v1/payroll-runs']) expect((await page.request.get(api)).status(), `GET ${api}`).toBe(403);
 
     // Allowed: record an expense.
     await page.goto('/expenses');
@@ -193,8 +193,11 @@ test.describe('viewer', () => {
     await expectSidebar(page, 'viewer');
     await expectPermissionGrid(page, 'viewer');
 
-    for (const path of ['/sales/invoices/new', '/customers/new', '/expenses/new', '/accounting/journals/new', '/settings', '/settings/organisation', '/integrations', '/security/audit-log']) await expectDenied(page, path);
+    for (const path of ['/sales/invoices/new', '/customers/new', '/expenses/new', '/accounting/journals/new', '/settings', '/settings/organisation', '/integrations', '/security/audit-log', '/employees', '/employees/payroll', '/projects/new']) await expectDenied(page, path);
     expect((await page.request.get('/api/v1/settings/organisation')).status()).toBe(403);
+    // Employee records and pay are confidential even from read-only users.
+    expect((await page.request.get('/api/v1/employees')).status()).toBe(403);
+    expect((await page.request.get('/api/v1/payroll-runs')).status()).toBe(403);
     expect((await page.request.get('/api/v1/audit-logs')).status()).toBe(403);
 
     // Allowed: reading lists, records and reports, without any create action.

@@ -1,4 +1,16 @@
 import type { RouteObject } from 'react-router';
-import { page } from '@/app/router/lazy';
+import { guarded } from '@/app/router/lazy';
 
-export const employeeRoutes: RouteObject[] = [{ path: 'employees', handle: { title: 'Employees & Payroll' }, ...page(() => import('./pages/EmployeesPage')) }];
+/** Employees and manual payroll runs. Static paths come before `:id` ones. */
+export const employeeRoutes: RouteObject[] = [
+  { path: 'employees', handle: { title: 'Employees' }, ...guarded('employees', 'view', () => import('./pages/EmployeeListPage')) },
+  { path: 'employees/new', handle: { title: 'New employee' }, ...guarded('employees', 'create', () => import('./pages/EmployeeFormPage')) },
+  { path: 'employees/payroll', handle: { title: 'Payroll' }, ...guarded('payroll', 'view', () => import('./pages/PayrollRunListPage')) },
+  { path: 'employees/payroll/new', handle: { title: 'New payroll run' }, ...guarded('payroll', 'create', () => import('./pages/PayrollRunFormPage')) },
+  { path: 'employees/payroll/:id', handle: { title: 'Payroll run' }, ...guarded('payroll', 'view', () => import('./pages/PayrollRunDetailPage')) },
+  { path: 'employees/payroll/:id/edit', handle: { title: 'Edit payroll run' }, ...guarded('payroll', 'edit', () => import('./pages/PayrollRunFormPage')) },
+  { path: 'employees/payroll/:id/summary', handle: { title: 'Payroll summary' }, ...guarded('payroll', 'view', () => import('./pages/PayrollSummaryPage')) },
+  { path: 'employees/payroll/:id/statements/:employeeId', handle: { title: 'Pay statement' }, ...guarded('payroll', 'view', () => import('./pages/PayStatementPage')) },
+  { path: 'employees/:id', handle: { title: 'Employee' }, ...guarded('employees', 'view', () => import('./pages/EmployeeDetailPage')) },
+  { path: 'employees/:id/edit', handle: { title: 'Edit employee' }, ...guarded('employees', 'edit', () => import('./pages/EmployeeFormPage')) },
+];

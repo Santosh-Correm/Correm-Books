@@ -1,0 +1,53 @@
+// Module 5 — Accounting: budgets (owned by modules/accounting).
+// A budget holds planned amounts for income and expense accounts over one
+// financial year, per month, quarter, half-year or the whole year. Actual figures always
+// come from the ledger; budgets never post anything.
+
+enum BudgetPeriod {
+  monthly
+  quarterly
+  /// Two halves of the financial year.
+  half_yearly
+  yearly
+
+  @@map("budget_period")
+}
+
+model Budget {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  organisationId  Int          @map("organisation_id")
+  name            String
+  nameKey         String       @map("name_key")
+  /// First day of the financial year the budget covers.
+  fiscalYearStart DateTime     @map("fiscal_year_start") @db.Date
+  period          BudgetPeriod
+  notes           String?
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity  @relation(fields: [organisationId], references: [organisationId])
+  lines        BudgetLine[]
+
+  @@unique([organisationId, nameKey], map: "budgets_name_key")
+  @@index([organisationId, fiscalYearStart], map: "budgets_year_idx")
+  @@map("budgets")
+}
+
+/// Planned amount of one account in one period of the budget (0-based: month 0 is the first month of the year).
+model BudgetLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organisationId Int     @map("organisation_id")
+  budgetId       String  @map("budget_id") @db.Uuid
+  accountId      String  @map("account_id") @db.Uuid
+  periodIndex    Int     @map("period_index")
+  amount         Decimal @db.Decimal(20, 4)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  budget       Budget      @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  account      Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@unique([budgetId, accountId, periodIndex], map: "budget_lines_period_key")
+  @@index([accountId], map: "budget_lines_account_idx")
+  @@map("budget_lines")
+}

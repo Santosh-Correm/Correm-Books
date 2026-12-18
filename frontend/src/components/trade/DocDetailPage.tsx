@@ -128,6 +128,8 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
   const billTo = addressLines(d.addresses?.billing);
   const shipTo = addressLines(d.addresses?.shipping);
   const o = org.data;
+  const docTypeLabel = config.fields.docType && d.docType ? (config.fields.docType.options.find((x) => x.value === d.docType)?.label ?? d.docType) : null;
+  const attachmentEntity = config.attachmentEntity;
 
   return (
     <PageContainer>
@@ -135,7 +137,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
         title={d.number}
         documentTitle={`${d.number} · ${config.plural}`}
         breadcrumbs={[{ label: config.plural, to: config.basePath }, { label: d.number }]}
-        status={<DocumentStatus status={d.status} overdue={d.overdue} />}
+        status={<DocumentStatus status={d.displayStatus ?? d.status} overdue={d.overdue} />}
         description={<Link to={partyPath} className="hover:underline">{d.partyName}</Link>}
         actions={
           <>
@@ -145,7 +147,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
               </Button>
             )}
             {primary.map((a) => (
-              <Button key={a.key} variant={a.tone === 'danger' ? 'destructive' : 'primary'} loading={direct.isPending && direct.variables.action.key === a.key} onClick={() => { trigger(a); }}>
+              <Button key={a.key} variant={a.tone === 'danger' ? 'destructive' : a.outline ? 'outline' : 'primary'} loading={direct.isPending && direct.variables.action.key === a.key} onClick={() => { trigger(a); }}>
                 {a.label}
               </Button>
             ))}
@@ -173,12 +175,14 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
         }
       />
 
+      {config.notice && <div className="mb-6 print-hidden">{config.notice(d)}</div>}
+
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList label={`${config.singular} sections`} className="print-hidden">
           <TabsTrigger value="document">{config.singular}</TabsTrigger>
-          {config.Panel && <TabsTrigger value="related">Payments and links</TabsTrigger>}
+          {config.Panel && <TabsTrigger value="related">{config.panelLabel ?? 'Payments and links'}</TabsTrigger>}
           {posted && <TabsTrigger value="journal">Journal</TabsTrigger>}
-          <TabsTrigger value="files">Attachments</TabsTrigger>
+          {attachmentEntity && <TabsTrigger value="files">Attachments</TabsTrigger>}
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
@@ -205,7 +209,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
               </header>
               <div className="grid gap-6 border-b border-border py-6 text-sm sm:grid-cols-3">
                 <div>
-                  <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{config.side === 'sale' ? 'Bill to' : 'Vendor'}</h3>
+                  <h3 className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{config.partyHeading ?? (config.side === 'sale' ? 'Bill to' : 'Vendor')}</h3>
                   <p className="font-medium text-foreground"><Link to={partyPath} className="hover:underline">{d.partyName}</Link></p>
                   {billTo.map((l) => <p key={l} className="text-foreground-secondary">{l}</p>)}
                   {d.partyGstin && <p className="text-foreground-secondary">GSTIN <span className="font-mono">{d.partyGstin}</span></p>}
@@ -219,6 +223,12 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                   <dt className="text-muted-foreground">{config.fields.dateLabel}</dt>
                   <dd className="text-right text-foreground">{formatDate(d.date)}</dd>
+                  {config.fields.docType && docTypeLabel && (
+                    <>
+                      <dt className="text-muted-foreground">{config.fields.docType.label}</dt>
+                      <dd className="text-right text-foreground">{docTypeLabel}</dd>
+                    </>
+                  )}
                   {config.fields.secondDate && (
                     <>
                       <dt className="text-muted-foreground">{config.fields.secondDate.label}</dt>
@@ -259,7 +269,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
                 <CardHeader title="Summary" />
                 <CardBody>
                   <dl className="space-y-2 text-sm">
-                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Status</dt><dd><DocumentStatus status={d.status} overdue={d.overdue} /></dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Status</dt><dd><DocumentStatus status={d.displayStatus ?? d.status} overdue={d.overdue} /></dd></div>
                     {d.gstTreatment && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">GST treatment</dt><dd className="text-right text-foreground">{gstTreatmentLabel(d.gstTreatment)}</dd></div>}
                     {d.facts.filter((f) => f.value).map((f) => (
                       <div key={f.label} className="flex justify-between gap-3">
@@ -290,7 +300,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
         </TabsContent>
         {config.Panel && <TabsContent value="related">{tab === 'related' && <config.Panel doc={d} />}</TabsContent>}
         {posted && config.journalSource && <TabsContent value="journal">{tab === 'journal' && <JournalEntries sourceType={config.journalSource} sourceId={d.id} />}</TabsContent>}
-        <TabsContent value="files">{tab === 'files' && <AttachmentsPanel entityType={config.attachmentEntity} entityId={d.id} resource={config.resource} />}</TabsContent>
+        {attachmentEntity && <TabsContent value="files">{tab === 'files' && <AttachmentsPanel entityType={attachmentEntity} entityId={d.id} resource={config.resource} />}</TabsContent>}
         <TabsContent value="history">{tab === 'history' && <AuditTrail entityType={config.auditEntity} entityId={d.id} />}</TabsContent>
       </Tabs>
 
