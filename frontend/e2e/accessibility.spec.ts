@@ -1,0 +1,80 @@
+import { test } from '@playwright/test';
+import { expectAccessible, settle, signIn, useTheme } from './support';
+
+const PAGES = [
+  '/dashboard',
+  '/customers',
+  '/customers/new',
+  '/vendors',
+  '/sales/invoices',
+  '/sales/invoices/new',
+  '/sales/estimates',
+  '/sales/payments/new',
+  '/purchases/bills',
+  '/purchases/bills/new',
+  '/inventory/items',
+  '/inventory/items/new',
+  '/expenses',
+  '/expenses/new',
+  '/accounting/chart-of-accounts',
+  '/accounting/journals/new',
+  '/gst',
+  '/banking',
+  '/banking/transfers/new',
+  '/reports',
+  '/settings/organisation',
+  '/security/audit-log',
+  '/sales/orders',
+  '/sales/credit-notes',
+  '/sales/payments',
+  '/purchases/orders',
+  '/purchases/vendor-credits',
+  '/purchases/payments',
+  '/accounting/journals',
+  '/accounting/trial-balance',
+  '/gst/tax-rates',
+  '/reports/profit-and-loss',
+  '/reports/receivables-ageing',
+  '/security',
+  '/settings',
+  '/settings/preferences',
+  '/settings/payment-terms',
+  '/settings/numbering',
+  '/automation',
+  '/integrations',
+  // "Not available yet" pages
+  '/employees',
+  '/projects',
+  '/gst/filing',
+  '/inventory/stock',
+];
+
+/** Detail pages: the first record of each list (test organisation 9001 has records from the flow tests). */
+const DETAIL_FROM = ['/customers', '/sales/invoices', '/sales/payments', '/purchases/bills'];
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`automated WCAG checks pass (${theme} theme)`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await signIn(page, '/dashboard');
+    await settle(page);
+    await useTheme(page, theme);
+    try {
+      for (const path of PAGES) {
+        await page.goto(path);
+        await settle(page);
+        await expectAccessible(page, `${path} (${theme})`);
+      }
+      for (const list of DETAIL_FROM) {
+        await page.goto(list);
+        await settle(page);
+        await page.getByRole('table').getByRole('link').first().click();
+        await page.waitForURL(/\/[0-9a-f-]{36}$/);
+        await settle(page);
+        await expectAccessible(page, `first record of ${list} (${theme})`);
+      }
+    } finally {
+      // Leave the test user on the light theme.
+      if (theme === 'dark') await useTheme(page, 'light');
+    }
+  });
+}

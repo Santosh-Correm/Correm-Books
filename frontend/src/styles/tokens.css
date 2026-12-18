@@ -1,0 +1,83 @@
+/*
+ * CORREM BOOKS design tokens. Values marked [HRMS] were sampled from the Correm HRMS
+ * screenshots (docs/REFERENCE_UI_AUDIT.md). Components use only the semantic names
+ * below (through Tailwind: bg-surface, text-muted-foreground, border-border, …),
+ * never raw hex values.
+ */
+:root {
+  /* Brand */
+  --brand-navy: #2b3565;            /* [HRMS] logo disc, primary button */
+  --brand-amber: #edb550;           /* [HRMS] logo letter, active bar */
+
+  /* Surfaces */
+  --background: #f5f6fa;            /* [HRMS] app background */
+  --surface: #ffffff;               /* [HRMS] header, sidebar, cards */
+  --surface-muted: #f5f6fa;         /* [HRMS] inner panels */
+  --surface-hover: #eef0f4;         /* [HRMS] active nav, role pill */
+  --surface-elevated: #ffffff;      /* menus, dialogs */
+  --sidebar: #ffffff;
+  --overlay: rgb(15 20 32 / 0.45);
+
+  /* Text */
+  --foreground: #283237;            /* [HRMS] headings */
+  --foreground-secondary: #4a5567;  /* [HRMS] body, nav labels */
+  --muted-foreground: #5f6b80;      /* [HRMS #677489, darkened 1 step for 4.5:1 on the app background] */
+
+  /* Lines */
+  --border: #e3e8ef;                /* [HRMS] */
+  --border-strong: #cdd5e0;         /* [HRMS] dashed empty tiles */
+  --input: #878f9e;                 /* [HRMS] search outline, ≥ 3:1 */
+
+  /* Interactive */
+  --primary: #2b3565;               /* primary button fill = brand navy */
+  --primary-foreground: #ffffff;
+  --primary-hover: #222a52;
+  --accent: #3162c2;                /* [HRMS] links, active nav, progress, figures */
+  --accent-foreground: #ffffff;
+  --accent-soft: #dde7fd;           /* [HRMS] avatar background */
+  --ring: #3162c2;
+
+  /* Status (always paired with an icon and text) */
+  --success: #377847;               /* [HRMS] */
+  --success-soft: #edf9f1;          /* [HRMS] */
+  --warning: #8a5300;
+  --warning-soft: #fdf3e1;
+  --danger: #b2313e;                /* [HRMS] */
+  --danger-soft: #fdeef0;
+  --danger-strong: #c83e48;         /* [HRMS] notification count */
+  --info: #315ebd;                  /* [HRMS] */
+  --info-soft: #e8effc;
+  --neutral-soft: #eef0f4;
+
+  /* Charts (categorical, accessible on both themes) */
+  --chart-1: #3162c2;
+  --chart-2: #edb550;
+  --chart-3: #377847;
+  --chart-4: #b2313e;
+  --chart-5: #6b5bb5;
+  --chart-grid: #e3e8ef;
+
+  /* Shape and depth */
+  --radius-sm: 6px;
+  --radius-md: 8px;                 /* [HRMS] buttons, inputs, inner panels */
+  --radius-lg: 12px;                /* [HRMS] cards, stat tiles */
+  --shadow-button: 0 1px 2px rgb(16 24 40 / 0.08), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-popover: 0 8px 24px rgb(16 24 40 / 0.12), 0 2px 6px rgb(16 24 40 / 0.06);
+
+  /* Layout [HRMS] */
+  --header-height: 56px;
+  --sidebar-width: 256px;
+  --sidebar-width-collapsed: 72px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layers */
+  --z-sidebar: 30;
+  --z-header: 40;
+  --z-overlay: 50;
+  --z-popover: 60;
+  --z-toast: 70;
+}

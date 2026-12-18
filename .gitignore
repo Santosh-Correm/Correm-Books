@@ -29,3 +29,6 @@ Thumbs.db
 
 # Generated Prisma clients (npm run db:generate; runs on install and build)
 backend/src/generated/
+
+# Playwright signed-in browser states for the local test organisations (never commit)
+frontend/e2e/.auth/

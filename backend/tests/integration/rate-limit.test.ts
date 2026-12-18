@@ -23,6 +23,17 @@ describe('rate limiting', () => {
     expect(res.headers.ratelimit).toBeDefined();
   });
 
+  it('sends a limited browser page load to the app’s sign-in error page, and still answers API calls with JSON', async () => {
+    // The window from the test above is still full for this client address.
+    const page = await request(rt.app).get('/api/auth/sso/start?returnTo=%2Fdashboard').set('Sec-Fetch-Mode', 'navigate').set('Accept', 'text/html');
+    expect(page.status).toBe(303);
+    expect(page.headers.location).toBe(`${rt.config.app.baseUrl}/auth/error?reason=rate_limited`);
+    expect(page.headers.ratelimit).toBeDefined();
+    const api = await request(rt.app).get('/api/auth/sso/start?returnTo=%2Fdashboard').set('Accept', 'application/json');
+    expect(api.status).toBe(429);
+    expect(api.body.error).toMatchObject({ code: 'RATE_LIMITED' });
+  });
+
   it('limits the API per session, so one user cannot use up another user’s allowance', async () => {
     // A separate runtime keeps the auth limit above out of the way of signing in.
     const api = await startTestRuntime({ RATE_LIMIT_API_PER_MINUTE: '5' });

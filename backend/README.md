@@ -53,6 +53,9 @@ npm run dev                 # API on HOST:PORT
 npm run dev:worker          # outbox delivery and background jobs (separate process)
 ```
 
+Or start everything at once from the repository root with `npm run dev`: database and Redis if they are
+stopped, then this API, the worker and the web app, each waited for (see `../README.md`).
+
 Configuration lives only in environment files on the machine (never in the repository). The variables
 are documented in `.env.example` and validated by `src/config/env.ts`, which refuses to start with an
 unsafe combination — for example `AUTH_MODE=dev` with `NODE_ENV=production`, or on a non-loopback host.

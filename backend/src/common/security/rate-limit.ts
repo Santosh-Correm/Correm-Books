@@ -17,18 +17,33 @@ function sessionOrIpKey(cookieName: string) {
   };
 }
 
+/** A top-level page load in a browser (not a fetch from the app): it cannot show a JSON error. */
+const isBrowserNavigation = (req: Request) =>
+  req.method === 'GET' && (req.get('sec-fetch-mode') === 'navigate' || (req.get('accept') ?? '').includes('text/html'));
+
 /**
  * In-memory fixed-window limiter. The gateway runs as a single container per the
  * suite packaging rules; a shared store (Redis) is needed only if that changes.
  */
-export function createRateLimiter(opts: { perMinute: number; key: RateLimitKey; sessionCookieName: string }): RequestHandler {
+export function createRateLimiter(opts: {
+  perMinute: number;
+  key: RateLimitKey;
+  sessionCookieName: string;
+  /** Where a limited browser page load is sent (the app's sign-in error page), instead of a raw JSON 429. */
+  navigationRedirect?: string;
+}): RequestHandler {
   return rateLimit({
     windowMs: 60_000,
     limit: opts.perMinute,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: opts.key === 'ip' ? ipKey : sessionOrIpKey(opts.sessionCookieName),
-    handler: (_req, _res, next) => {
+    handler: (req, res, next) => {
+      if (opts.navigationRedirect && isBrowserNavigation(req)) {
+        // The RateLimit headers (with the reset time) are already set; the page explains the wait.
+        res.redirect(303, opts.navigationRedirect);
+        return;
+      }
       next(new AppError(429, 'RATE_LIMITED', 'Too many requests. Please wait a moment and try again.'));
     },
   });

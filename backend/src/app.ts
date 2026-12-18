@@ -141,7 +141,8 @@ export function createApp(deps: AppDependencies): BuiltApp {
     }),
   );
 
-  const limiter = (perMinute: number, key: 'ip' | 'session-or-ip') => createRateLimiter({ perMinute, key, sessionCookieName: SESSION_COOKIE });
+  const limiter = (perMinute: number, key: 'ip' | 'session-or-ip', navigationRedirect?: string) =>
+    createRateLimiter({ perMinute, key, sessionCookieName: SESSION_COOKIE, ...(navigationRedirect ? { navigationRedirect } : {}) });
 
   // /api/auth — sign-in through the suite, sign-out, development sign-in.
   const authRouter = Router();
@@ -149,7 +150,8 @@ export function createApp(deps: AppDependencies): BuiltApp {
   registerSsoRoutes(authApi, { config, db: control, verifier, login, sessions, events, logger });
   registerLogoutRoute(authApi, { config, sessions, events });
   if (config.auth.mode === 'dev') registerDevAuthRoutes(authApi, { config, login, sessions });
-  app.use('/api/auth', limiter(config.rateLimit.authPerMinute, 'ip'), authRouter);
+  // A rate-limited sign-in page load lands on the app's sign-in error page, not on raw JSON.
+  app.use('/api/auth', limiter(config.rateLimit.authPerMinute, 'ip', `${config.app.baseUrl}/auth/error?reason=rate_limited`), authRouter);
 
   // /api/public/suite — signed calls from the platform only.
   const suiteRouter = Router();
