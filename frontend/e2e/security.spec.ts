@@ -42,9 +42,12 @@ test.describe('my account, permissions and sessions', () => {
 
     // Admin: every action on every area is allowed (the matrix comes from GET /me).
     const matrix = page.getByRole('table', { name: 'My permissions by area and action' });
-    await expect(matrix.getByRole('row')).toHaveCount(18);
+    // One row per permission area the backend reports (19 since employees and payroll), plus the header row.
+    const areas = Object.keys(me.permissions).length;
+    expect(areas).toBeGreaterThanOrEqual(19);
+    await expect(matrix.getByRole('row')).toHaveCount(areas + 1);
     await expect(matrix.getByText('Not allowed')).toHaveCount(0);
-    await expect(matrix.getByText('Allowed', { exact: true })).toHaveCount(17 * 6);
+    await expect(matrix.getByText('Allowed', { exact: true })).toHaveCount(areas * 6);
     for (const r of Object.values(me.permissions)) expect(r).toEqual(['view', 'create', 'edit', 'delete', 'approve', 'export']);
 
     // Sessions: the current one is first, marked, and cannot be signed out from the list.
@@ -141,10 +144,11 @@ test.describe('audit log', () => {
     const expected = await getData<AuditRow[]>(page.request, '/api/v1/audit-logs?entityType=invoice&action=invoice.approved&pageSize=25');
     expect(expected.length, 'organisation 9001 has approved invoices in its audit log').toBeGreaterThan(0);
     const rows = table.locator('tbody tr');
-    await expect(rows).toHaveCount(expected.length);
     // Every row is an approved invoice: one action code each, all "invoice.approved", and an "invoice" record link.
-    const codes = await rows.getByText(/^[a-z_]+\.[a-z_]+$/).allTextContents();
-    expect(codes).toEqual(expected.map(() => 'invoice.approved'));
+    // Wait for the filtered rows themselves: the previous page stays on screen until they arrive, and it can
+    // have the same number of rows.
+    await expect.poll(() => rows.getByText(/^[a-z_]+\.[a-z_]+$/).allTextContents()).toEqual(expected.map(() => 'invoice.approved'));
+    await expect(rows).toHaveCount(expected.length);
     await expect(rows.filter({ has: page.getByRole('link', { name: 'invoice', exact: true }) })).toHaveCount(expected.length);
 
     // A partial value matches nothing (exact matching), with a way back.

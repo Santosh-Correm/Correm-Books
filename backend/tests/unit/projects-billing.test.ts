@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { Decimal } from '../../src/common/money/money.js';
 import {
   budgetUsage,
+  defaultLineLayout,
   fitsInDay,
   formatDay,
   groupTimeForInvoice,
   hoursOf,
   hoursText,
+  LINE_LAYOUTS,
   lineValue,
   MissingRateError,
   percentOf,
@@ -130,6 +132,65 @@ describe('grouping unbilled time into invoice lines', () => {
   });
 });
 
+describe('invoice line layouts (one line for the project, per task, per staff member, per entry)', () => {
+  const entries = [
+    entry('1', 't-design', 'e-asha', 300, '2026-12-03'),
+    entry('2', 't-design', 'e-ravi', 440, '2026-12-01'),
+    entry('3', 't-build', 'e-asha', 90, '2026-12-10'),
+  ];
+  const named = book({ projectName: 'Website Revamp' });
+
+  it('defaults to per task (per staff member for staff hours), as before', () => {
+    expect(defaultLineLayout('project_hours')).toBe('task');
+    expect(defaultLineLayout('task_hours')).toBe('task');
+    expect(defaultLineLayout('staff_hours')).toBe('staff');
+    expect(groupTimeForInvoice('project_hours', entries, named, {}, 'task')).toEqual(groupTimeForInvoice('project_hours', entries, named));
+  });
+
+  it('project hours as one line for the project: all time at the project rate', () => {
+    const lines = groupTimeForInvoice('project_hours', entries, named, {}, 'project');
+    expect(lines.map((l) => [l.name, l.hours, l.rate, l.minutes, l.entryIds])).toEqual([['Website Revamp', '13.83', '1500', 830, ['1', '2', '3']]]);
+    expect(lines[0]?.description).toBe('Website Revamp — 13.83 hrs (01 Dec 2026 – 10 Dec 2026)');
+  });
+
+  it('project hours as one line per staff member, still at the project rate', () => {
+    const lines = groupTimeForInvoice('project_hours', entries, named, {}, 'staff');
+    expect(lines.map((l) => [l.name, l.hours, l.rate, l.entryIds])).toEqual([
+      ['Asha Rao', '6.50', '1500', ['1', '3']],
+      ['Ravi Kumar', '7.33', '1500', ['2']],
+    ]);
+  });
+
+  it('every time entry on its own line, ordered by day, at the billing method rate', () => {
+    const lines = groupTimeForInvoice('task_hours', entries, named, {}, 'entry');
+    expect(lines.map((l) => [l.name, l.hours, l.rate, l.entryIds])).toEqual([
+      ['Design · Ravi Kumar', '7.33', '2000', ['2']],
+      ['Design · Asha Rao', '5.00', '2000', ['1']],
+      ['Build · Asha Rao', '1.50', '1200.5', ['3']],
+    ]);
+    expect(lines[0]?.description).toBe('Design · Ravi Kumar — 7.33 hrs (01 Dec 2026)');
+  });
+
+  it('never puts time billed at different rates on one line', () => {
+    expect(LINE_LAYOUTS.project_hours).toEqual(['project', 'task', 'staff', 'entry']);
+    expect(LINE_LAYOUTS.task_hours).toEqual(['task', 'entry']);
+    expect(LINE_LAYOUTS.staff_hours).toEqual(['staff', 'entry']);
+    expect(() => groupTimeForInvoice('task_hours', entries, named, {}, 'project')).toThrow(RangeError);
+    expect(() => groupTimeForInvoice('task_hours', entries, named, {}, 'staff')).toThrow(RangeError);
+    expect(() => groupTimeForInvoice('staff_hours', entries, named, {}, 'task')).toThrow(RangeError);
+  });
+
+  it('names whoever has no rate, whatever the layout', () => {
+    try {
+      groupTimeForInvoice('staff_hours', entries, named, {}, 'entry');
+      expect.unreachable();
+    } catch (err) {
+      expect((err as MissingRateError).kind).toBe('staff');
+      expect((err as MissingRateError).names).toEqual(['Ravi Kumar']);
+    }
+  });
+});
+
 describe('value of unbilled time', () => {
   it('sums per group at current rates and reports missing rates', () => {
     expect(unbilledValue('project_hours', new Map([['t-design', 740], ['t-build', 90]]), book())).toEqual({ value: '20745.00', complete: true });
@@ -148,12 +209,55 @@ describe('fixed price and budgets', () => {
 
   it('computes budget usage for hours and amounts', () => {
     expect(budgetUsage({ type: 'hours', minutes: 6000, amount: null }, { loggedMinutes: 2730, invoicedAmount: '0', unbilledValue: '0' })).toEqual({
-      type: 'hours', budgetMinutes: 6000, budgetAmount: null, usedMinutes: 2730, usedAmount: null, percent: '45.50',
+      type: 'hours', budgetMinutes: 6000, budgetAmount: null, usedMinutes: 2730, usedAmount: null, remainingMinutes: 3270, remainingAmount: null, percent: '45.50', overBudget: false, lines: [],
     });
     expect(budgetUsage({ type: 'amount', minutes: null, amount: '50000' }, { loggedMinutes: 0, invoicedAmount: '30000.00', unbilledValue: '27500.00' })).toEqual({
-      type: 'amount', budgetMinutes: null, budgetAmount: '50000.00', usedMinutes: null, usedAmount: '57500.00', percent: '115.00',
+      type: 'amount', budgetMinutes: null, budgetAmount: '50000.00', usedMinutes: null, usedAmount: '57500.00', remainingMinutes: null, remainingAmount: '-7500.00', percent: '115.00', overBudget: true, lines: [],
     });
     expect(budgetUsage({ type: 'none', minutes: null, amount: null }, { loggedMinutes: 10, invoicedAmount: '0', unbilledValue: '0' })).toBeNull();
     expect(percentOf(new Decimal(1), new Decimal(3))).toBe('33.33');
+  });
+
+  it('is exactly on budget without being over it', () => {
+    expect(budgetUsage({ type: 'hours', minutes: 600, amount: null }, { loggedMinutes: 600, invoicedAmount: '0', unbilledValue: '0' })).toMatchObject({ percent: '100.00', remainingMinutes: 0, overBudget: false });
+  });
+
+  it('compares each task (hours per task) with its budget; the total budget is the sum of the task budgets', () => {
+    const usage = budgetUsage({ type: 'hours_per_task', minutes: null, amount: null }, { loggedMinutes: 1050, invoicedAmount: '0', unbilledValue: '0' }, [
+      { id: 't-build', name: 'Build', budgetMinutes: 600, usedMinutes: 720 },
+      { id: 't-design', name: 'Design', budgetMinutes: 300, usedMinutes: 150 },
+      { id: 't-misc', name: 'Misc', budgetMinutes: null, usedMinutes: 180 },
+    ]);
+    expect(usage).toEqual({
+      type: 'hours_per_task',
+      budgetMinutes: 900,
+      budgetAmount: null,
+      // All logged time counts against the project, also time on a task without a budget.
+      usedMinutes: 1050,
+      usedAmount: null,
+      remainingMinutes: -150,
+      remainingAmount: null,
+      percent: '116.67',
+      overBudget: true,
+      lines: [
+        { id: 't-build', name: 'Build', budgetMinutes: 600, usedMinutes: 720, remainingMinutes: -120, percent: '120.00', overBudget: true },
+        { id: 't-design', name: 'Design', budgetMinutes: 300, usedMinutes: 150, remainingMinutes: 150, percent: '50.00', overBudget: false },
+        { id: 't-misc', name: 'Misc', budgetMinutes: null, usedMinutes: 180, remainingMinutes: null, percent: null, overBudget: false },
+      ],
+    });
+  });
+
+  it('compares each staff member (hours per staff) with their budget', () => {
+    const usage = budgetUsage({ type: 'hours_per_staff', minutes: null, amount: null }, { loggedMinutes: 90, invoicedAmount: '0', unbilledValue: '0' }, [
+      { id: 'e-asha', name: 'Asha', budgetMinutes: 120, usedMinutes: 90 },
+      { id: 'e-ravi', name: 'Ravi', budgetMinutes: 60, usedMinutes: 0 },
+    ]);
+    expect(usage).toMatchObject({ type: 'hours_per_staff', budgetMinutes: 180, usedMinutes: 90, remainingMinutes: 90, percent: '50.00', overBudget: false });
+    expect(usage?.lines.map((l) => [l.id, l.percent, l.overBudget])).toEqual([['e-asha', '75.00', false], ['e-ravi', '0.00', false]]);
+  });
+
+  it('has no per-task or per-staff budget when nobody has budget hours', () => {
+    expect(budgetUsage({ type: 'hours_per_task', minutes: null, amount: null }, { loggedMinutes: 60, invoicedAmount: '0', unbilledValue: '0' }, [{ id: 't', name: 'T', budgetMinutes: null, usedMinutes: 60 }])).toBeNull();
+    expect(budgetUsage({ type: 'hours_per_staff', minutes: null, amount: null }, { loggedMinutes: 0, invoicedAmount: '0', unbilledValue: '0' })).toBeNull();
   });
 });

@@ -58,7 +58,10 @@ const billFull = (b: S['Bill']): DocFull => ({
   flags: { settled: dec(b.amountPaid).gt(0) || dec(b.creditsApplied).gt(0) },
   notes: b.notes,
   lines: b.lines,
-  linked: b.purchaseOrderId ? [{ id: b.purchaseOrderId, number: 'Open', kind: 'From purchase order', path: `/purchases/orders/${b.purchaseOrderId}` }] : [],
+  linked: [
+    ...(b.purchaseOrderId ? [{ id: b.purchaseOrderId, number: 'Open', kind: 'From purchase order', path: `/purchases/orders/${b.purchaseOrderId}` }] : []),
+    ...b.origins.map((o) => ({ id: o.id, number: o.number, kind: 'From recurring bill', path: `/purchases/recurring-bills/${o.id}` })),
+  ],
   facts: [
     { label: 'Approved', value: b.approvedAt },
     { label: 'Voided', value: b.voidedAt },
@@ -437,6 +440,7 @@ export const purchaseReturnConfig: DocConfig = {
   printTitle: 'PURCHASE RETURN',
   partyHeading: 'Returned to',
   auditEntity: 'purchase_return',
+  attachmentEntity: 'purchase_return',
   description: 'Goods you send back to vendors against their bills. A return posts nothing; the vendor credit created from it does, once approved.',
   emptyText: 'Open an approved bill and choose “Return goods”, or start a return here and pick the bill.',
   statuses: RETURN_STATUSES,

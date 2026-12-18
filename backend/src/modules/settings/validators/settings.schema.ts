@@ -28,6 +28,8 @@ export const SettingsUpdateBody = z
     pricesIncludeTax: z.boolean().optional(),
     roundOffTotals: z.boolean().optional(),
     inventoryEnabled: z.boolean().optional(),
+    eInvoicingEnabled: z.boolean().optional().openapi({ description: 'The organisation issues e-invoices (IRN) for B2B supplies; IRN details are recorded by the user (no IRP connection).' }),
+    gstFilingFrequency: z.enum(['monthly', 'quarterly']).optional().openapi({ description: 'GST return filing: monthly, or quarterly under the QRMP scheme.' }),
     defaultPaymentTermId: z.uuid().optional().nullable(),
     invoiceNotes: OptionalText(2000),
     invoiceTerms: OptionalText(5000),

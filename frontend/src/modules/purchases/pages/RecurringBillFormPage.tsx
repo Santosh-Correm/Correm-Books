@@ -82,8 +82,8 @@ function RecurringBillForm({ existing, copyOf, presetVendor }: { existing: Loade
     defaultValues: existing
       ? profileToForm(existing.profile, existing.labels)
       : copyOf
-        ? profileToForm(copyOf.profile, copyOf.labels, { clone: true, today })
-        : emptyRecurringBillForm(presetVendor, today),
+        ? profileToForm(copyOf.profile, copyOf.labels, { clone: true, today, mayApprove: canApprove })
+        : emptyRecurringBillForm(presetVendor, today, { mayApprove: canApprove }),
     mode: 'onTouched',
   });
   const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
@@ -136,7 +136,7 @@ function RecurringBillForm({ existing, copyOf, presetVendor }: { existing: Loade
       void qc.invalidateQueries({ queryKey: ['bill'] });
       const before = existing?.profile.lastRunDate ?? null;
       const made = p.lastRunDate !== before ? p.runs[0]?.bill : undefined;
-      if (made) notify.success(existing ? 'Recurring bill updated' : 'Recurring bill saved', `Bill ${made.billNumber} was created for today (${made.status === 'draft' ? 'draft' : 'approved'}).`);
+      if (made) notify.success(existing ? 'Recurring bill updated' : 'Recurring bill saved', `Bill ${made.billNumber} was created for today (${made.status === 'draft' ? 'draft' : 'open, approved'}).`);
       else notify.success(existing ? 'Recurring bill updated' : 'Recurring bill saved', p.profileName);
       if (p.lastError && p.lastError !== existing?.profile.lastError) notify.error(new Error(p.lastError), 'The bill due today needs attention');
       void navigate(`${BASE}/${p.id}`, { state: AFTER_SAVE });
@@ -256,21 +256,29 @@ function RecurringBillForm({ existing, copyOf, presetVendor }: { existing: Loade
             <fieldset className="md:col-span-2" aria-describedby={errors.createAs ? 'create-as-error' : undefined}>
               <legend className="mb-2 text-sm font-medium text-foreground">Create bills as</legend>
               <div className="grid gap-3 sm:grid-cols-2">
+                <label className={`flex gap-3 rounded-md border border-border p-3 has-[:checked]:border-accent ${canApprove ? 'cursor-pointer' : 'opacity-60'}`}>
+                  <input
+                    type="radio"
+                    value="approved"
+                    disabled={!canApprove && createAs !== 'approved'}
+                    aria-describedby="create-as-open-help"
+                    className="mt-0.5 size-4 accent-[var(--accent)]"
+                    {...register('createAs')}
+                  />
+                  <span className="text-sm">
+                    <span className="block font-medium text-foreground">Open (approved)</span>
+                    <span id="create-as-open-help" className="block text-muted-foreground">
+                      {canApprove
+                        ? 'As in Zoho Books, each bill is approved and posted to the books as soon as it is created. If approval fails (for example a locked period) it stays a draft and the profile tells you why.'
+                        : 'Not available to you: approving bills needs permission to approve purchases, so the bills of profiles you set up are created as drafts for someone who may approve them.'}
+                    </span>
+                  </span>
+                </label>
                 <label className="flex cursor-pointer gap-3 rounded-md border border-border p-3 has-[:checked]:border-accent">
                   <input type="radio" value="draft" className="mt-0.5 size-4 accent-[var(--accent)]" {...register('createAs')} />
                   <span className="text-sm">
                     <span className="block font-medium text-foreground">Draft</span>
-                    <span className="block text-muted-foreground">Review each bill (enter the vendor’s bill number), then approve it yourself. Nothing is posted until you approve.</span>
-                  </span>
-                </label>
-                <label className={`flex gap-3 rounded-md border border-border p-3 has-[:checked]:border-accent ${canApprove ? 'cursor-pointer' : 'opacity-60'}`}>
-                  <input type="radio" value="approved" disabled={!canApprove && createAs !== 'approved'} className="mt-0.5 size-4 accent-[var(--accent)]" {...register('createAs')} />
-                  <span className="text-sm">
-                    <span className="block font-medium text-foreground">Approved</span>
-                    <span className="block text-muted-foreground">
-                      Each bill is approved and posted to the books as soon as it is created. If approval fails (for example a locked period) it stays a draft and the profile tells you why.
-                      {!canApprove && ' Needs permission to approve bills.'}
-                    </span>
+                    <span className="block text-muted-foreground">Review each bill (enter the vendor’s bill number), then approve it yourself. Nothing is posted until it is approved.</span>
                   </span>
                 </label>
               </div>

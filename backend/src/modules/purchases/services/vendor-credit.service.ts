@@ -21,6 +21,7 @@ import type { VendorCreditCreateInput, VendorCreditUpdateInput } from '../valida
 import { billService } from './bill.service.js';
 import { computePurchaseDocument } from './purchase-document.js';
 import { recordLifecycle } from '../../shared/record-lifecycle.js';
+import { stockService } from '../../inventory/index.js';
 
 registerUniqueConstraint('vendor_credits_number_key', 'A vendor credit with this number already exists.', 'vendorCreditNumber');
 
@@ -81,6 +82,7 @@ export class VendorCreditService {
         reverseCharge: input.reverseCharge ?? before.reverseCharge,
         taxInclusive: input.taxInclusive ?? before.taxInclusive,
         notes: input.notes === undefined ? before.notes : input.notes,
+        warehouseId: input.warehouseId === undefined ? before.warehouseId : input.warehouseId,
         lines:
           input.lines ??
           before.lines.map((l) => ({
@@ -128,6 +130,7 @@ export class VendorCreditService {
           lines,
         });
       }
+      await stockService.documentApproved(txc, 'vendor_credit', { id, number: vc.vendorCreditNumber, date: vc.vendorCreditDate, warehouseId: vc.warehouseId, lines: vc.lines });
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { status: statusFor(dec(money(vc.balance))), approvedAt: new Date() }), true, 'Vendor credit');
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'vendor_credit.approved', entityType: 'vendor_credit', entityId: id, metadata: { vendorCreditNumber: vc.vendorCreditNumber, total: money(vc.total) } });
@@ -242,6 +245,7 @@ export class VendorCreditService {
       }
       const posting = await postingService.activePostingFor(txc, 'vendor_credit', id);
       if (posting) await postingService.reverse(txc, posting.id, { date: fromDbDate(vc.vendorCreditDate), reason: `Vendor credit ${vc.vendorCreditNumber} voided: ${reason}`, idempotencyKey: `vendor_credit:${id}:void` });
+      await stockService.documentVoided(txc, 'vendor_credit', id);
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, vc.version, { status: 'void', voidedAt: new Date(), voidReason: reason }), true, 'Vendor credit');
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'vendor_credit.voided', entityType: 'vendor_credit', entityId: id, metadata: { reason } });
@@ -299,6 +303,7 @@ export class VendorCreditService {
         reason: input.reason ?? null,
         balance: doc.header.total,
         notes: input.notes ?? null,
+        warehouseId: await stockService.documentWarehouse(ctx, input.warehouseId),
       },
       lineRows: doc.lineRows,
     };

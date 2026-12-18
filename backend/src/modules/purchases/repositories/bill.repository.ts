@@ -1,7 +1,12 @@
 import type { TenantDb } from '../../../database/prisma-client.js';
 import type { Bill, BillLine, BillStatus, Prisma } from '../../../generated/tenant/client.js';
 
-export type BillFull = Bill & { lines: BillLine[]; vendor: { id: string; displayName: string } };
+/** The recurring bill profile a bill was made from, if any (read only, for its page). */
+export interface BillOrigins {
+  recurringRuns?: { recurringBill: { id: string; profileNumber: string; profileName: string } }[];
+}
+
+export type BillFull = Bill & { lines: BillLine[]; vendor: { id: string; displayName: string } } & BillOrigins;
 
 export interface BillFilter {
   status?: BillStatus | undefined;
@@ -12,7 +17,11 @@ export interface BillFilter {
   overdueOn?: Date | undefined;
 }
 
-const FULL = { lines: { orderBy: { lineNumber: 'asc' as const } }, vendor: { select: { id: true, displayName: true } } };
+const FULL = {
+  lines: { orderBy: { lineNumber: 'asc' as const } },
+  vendor: { select: { id: true, displayName: true } },
+  recurringRuns: { select: { recurringBill: { select: { id: true, profileNumber: true, profileName: true } } } },
+};
 
 export class BillRepository {
   find(db: TenantDb, organisationId: number, id: string): Promise<BillFull | null> {

@@ -129,6 +129,30 @@ function OrganisationForm({ settings }: { settings: OrganisationSettings }) {
                 <FormField label="State" required={gstRegistered} error={errors.stateCode?.message} hint="Your place of business; decides CGST + SGST or IGST.">
                   {(f) => <Controller control={control} name="stateCode" render={({ field }) => <StateSelect {...f} value={field.value} onChange={(v) => { field.onChange(v ?? ''); }} />} />}
                 </FormField>
+                <FormField label="GST return filing" error={errors.gstFilingFrequency?.message} hint="Quarterly for the QRMP scheme. Decides the periods listed under GST → Returns.">
+                  {(f) => (
+                    <NativeSelect {...f} {...register('gstFilingFrequency')} disabled={!canEdit}>
+                      <option value="monthly">Monthly</option>
+                      <option value="quarterly">Quarterly (QRMP)</option>
+                    </NativeSelect>
+                  )}
+                </FormField>
+                <div className="md:col-span-2">
+                  <Controller
+                    control={control}
+                    name="eInvoicingEnabled"
+                    render={({ field }) => (
+                      <CheckField
+                        label="e-Invoicing"
+                        description="Prepare e-invoice JSON for invoices and credit notes to registered, SEZ and export customers, and record the IRN you get from the Invoice Registration Portal. Nothing is sent to the IRP from here."
+                        checked={field.value}
+                        onChange={field.onChange}
+                        disabled={!canEdit}
+                        error={errors.eInvoicingEnabled?.message}
+                      />
+                    )}
+                  />
+                </div>
               </FormSection>
             </CardBody>
           </Card>

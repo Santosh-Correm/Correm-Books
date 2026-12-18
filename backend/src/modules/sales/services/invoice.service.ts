@@ -10,6 +10,7 @@ import { emitEvent } from '../../../events/outbox/outbox.repository.js';
 import { Prisma } from '../../../generated/tenant/client.js';
 import { ledgerService, postingService } from '../../accounting/index.js';
 import { customerService, type CustomerFull } from '../../customers/index.js';
+import { stockService } from '../../inventory/index.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
 import { movesMoney } from '../../shared/document-posting.js';
@@ -24,6 +25,7 @@ import { checkSalesOrderLinks, refreshSalesOrderStatus, releaseEstimate } from '
 import { computeSalesDocument } from './sales-document.js';
 import type { InvoiceCreateInput, InvoiceUpdateInput } from '../validators/sales.schema.js';
 import { recordLifecycle } from '../../shared/record-lifecycle.js';
+import { assertGstAllowsDocumentChange } from '../../gst/index.js';
 
 registerUniqueConstraint('invoices_number_key', 'An invoice with this number already exists.', 'invoiceNumber');
 
@@ -91,6 +93,7 @@ export class InvoiceService {
         taxInclusive: input.taxInclusive ?? before.taxInclusive,
         notes: input.notes === undefined ? before.notes : input.notes,
         terms: input.terms === undefined ? before.terms : input.terms,
+        warehouseId: input.warehouseId === undefined ? before.warehouseId : input.warehouseId,
         lines: input.lines ?? before.lines.map((l) => ({ ...storedLineAsInput(l), salesOrderLineId: l.salesOrderLineId })),
       };
       const prepared = await this.prepare(txc, merged, id);
@@ -125,11 +128,14 @@ export class InvoiceService {
       const inv = await this.locked(txc, id);
       if (inv.status !== 'draft') throw invalidTransition('Invoice', inv.status, 'approved');
       if (inv.version !== version) throw conflict('Invoice was changed by someone else. Reload it and try again.');
+      await assertGstAllowsDocumentChange(txc, { type: 'invoice', id, date: inv.invoiceDate, action: 'approve' });
       const customer = await customerService.requireActive(txc, inv.customerId);
       await this.checkCreditLimit(txc, customer, money(inv.total));
       // The order may have been closed or voided since the draft was saved.
       await checkSalesOrderLinks(txc, { customerId: inv.customerId, invoiceId: id, lines: inv.lines.map((l) => ({ salesOrderLineId: l.salesOrderLineId, quantity: l.quantity.toString() })) });
       await this.post(txc, inv);
+      // Tracked items leave the warehouse; cost of goods sold is posted as a separate stock journal.
+      await stockService.documentApproved(txc, 'invoice', { id, number: inv.invoiceNumber, date: inv.invoiceDate, warehouseId: inv.warehouseId, lines: inv.lines });
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { status: 'approved', approvedAt: new Date() }), true, 'Invoice');
       if (inv.salesOrderId) await refreshSalesOrderStatus(txc, inv.salesOrderId);
       const after = await this.get(txc, id);
@@ -162,8 +168,10 @@ export class InvoiceService {
       const inv = await this.locked(txc, id);
       if (!OPEN_STATUSES.includes(inv.status) && inv.status !== 'paid') throw invalidTransition('Invoice', inv.status, 'void');
       if (!dec(money(inv.amountPaid)).isZero()) throw conflict('Payments are applied to this invoice; void those payments first.');
+      await assertGstAllowsDocumentChange(txc, { type: 'invoice', id, date: inv.invoiceDate, action: 'void' });
       const posting = await postingService.activePostingFor(txc, 'invoice', id);
       if (posting) await postingService.reverse(txc, posting.id, { date: fromDbDate(inv.invoiceDate), reason: `Invoice ${inv.invoiceNumber} voided: ${reason}`, idempotencyKey: `invoice:${id}:void` });
+      await stockService.documentVoided(txc, 'invoice', id);
       await this.repo.update(tx, ctx.organisationId, id, inv.version, { status: 'void', voidedAt: new Date(), voidReason: reason });
       if (inv.salesOrderId) await refreshSalesOrderStatus(txc, inv.salesOrderId);
       const after = await this.get(txc, id);
@@ -257,6 +265,7 @@ export class InvoiceService {
         balanceDue: doc.header.total,
         notes: input.notes ?? doc.settings.invoiceNotes,
         terms: input.terms ?? doc.settings.invoiceTerms,
+        warehouseId: await stockService.documentWarehouse(ctx, input.warehouseId),
       },
       lineRows: (organisationId: number) => doc.lineRows(organisationId).map((row, i) => ({ ...row, salesOrderLineId: input.lines[i]?.salesOrderLineId ?? null })),
     };

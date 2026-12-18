@@ -4,7 +4,7 @@ import type { PayrollRun } from '../api';
 
 /** Printed under every pay statement and payroll summary. Never claims statutory compliance. */
 export const STATEMENT_DISCLAIMER =
-  'Figures entered manually in CORREM BOOKS. This is not a statutory payslip or return: CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file anything — check the figures with your payroll adviser.';
+  "This is not a statutory payslip or return. Earnings and other deductions are as entered in CORREM BOOKS; any PF, ESI, professional tax or TDS shown was calculated from your organisation's payroll settings (rates entered by you) and is not verified as statutorily compliant. CORREM BOOKS files nothing — check the figures with your payroll adviser.";
 
 /** Where the run stands, in words printed on the statement. */
 export function runStanding(r: PayrollRun): string {

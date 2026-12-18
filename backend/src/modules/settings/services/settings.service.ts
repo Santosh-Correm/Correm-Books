@@ -15,7 +15,7 @@ import type { SettingsUpdateInput } from '../validators/settings.schema.js';
 const AUDITED_FIELDS = [
   'legalName', 'tradeName', 'gstRegistered', 'compositionScheme', 'gstin', 'pan', 'stateCode', 'addressLine1', 'addressLine2', 'city',
   'postalCode', 'country', 'email', 'phone', 'website', 'fiscalYearStartMonth', 'dateFormat', 'numberLocale', 'timezone',
-  'pricesIncludeTax', 'roundOffTotals', 'inventoryEnabled', 'defaultPaymentTermId', 'invoiceNotes', 'invoiceTerms',
+  'pricesIncludeTax', 'roundOffTotals', 'inventoryEnabled', 'defaultPaymentTermId', 'invoiceNotes', 'invoiceTerms', 'eInvoicingEnabled', 'gstFilingFrequency',
 ] as const;
 
 /**
@@ -65,7 +65,7 @@ export class SettingsService {
     });
   }
 
-  private validateGst(s: Pick<OrgSettings, 'gstRegistered' | 'gstin' | 'pan' | 'stateCode' | 'compositionScheme'>): void {
+  private validateGst(s: Pick<OrgSettings, 'gstRegistered' | 'gstin' | 'pan' | 'stateCode' | 'compositionScheme' | 'eInvoicingEnabled'>): void {
     if (s.gstin) {
       const problem = gstinProblem(s.gstin);
       if (problem) throw businessRule('gstin_invalid', GSTIN_MESSAGES[problem]);
@@ -78,6 +78,9 @@ export class SettingsService {
       throw businessRule('gst_registration_incomplete', 'A GST-registered business needs its GSTIN and state.');
     }
     if (s.compositionScheme && !s.gstRegistered) throw businessRule('composition_requires_registration', 'The composition scheme applies only to registered businesses.');
+    if (s.eInvoicingEnabled && (!s.gstRegistered || s.compositionScheme)) {
+      throw businessRule('e_invoicing_requires_registration', 'e-Invoicing applies only to businesses registered under the regular GST scheme (turn it off before changing the registration).');
+    }
   }
 
   /**

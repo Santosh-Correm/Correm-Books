@@ -1,16 +1,18 @@
-import { useFieldArray, useWatch, type ArrayPath, type Control, type FieldArray, type FieldValues, type Path, type UseFormRegister } from 'react-hook-form';
+import { Controller, useFieldArray, useWatch, type ArrayPath, type Control, type FieldArray, type FieldValues, type Path, type UseFormRegister } from 'react-hook-form';
 import { Money } from '@/components/data-display/money';
 import { InlineAlert } from '@/components/feedback/states';
 import { listErrorMessage } from '@/components/forms/list-error';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { AddIcon, DeleteIcon } from '@/constants/icons';
 import { emptyComponent, errorAt, previewPay, type PayComponentValue } from './pay-model';
 
 /**
- * Rows of earnings and deductions, each typed by the user (name + amount).
- * The totals beside them are a preview of plain sums; CORREM BOOKS never
- * works out any statutory deduction.
+ * Rows of earnings and deductions, each typed by the user (name + amount, and
+ * on earnings whether they count toward PF wages). The totals beside them are
+ * a preview of plain sums; statutory deductions are worked out by the server
+ * from the organisation's own settings when the record is saved.
  */
 export function PayComponentsEditor<T extends FieldValues>({
   control,
@@ -21,6 +23,8 @@ export function PayComponentsEditor<T extends FieldValues>({
   max = 50,
   disabled = false,
   allowEmpty = true,
+  showPfWage = false,
+  previewLabel,
 }: {
   control: Control<T>;
   register: UseFormRegister<T>;
@@ -33,6 +37,10 @@ export function PayComponentsEditor<T extends FieldValues>({
   disabled?: boolean;
   /** Whether the last row may be removed (standing pay may be empty; a run line may not). */
   allowEmpty?: boolean;
+  /** Show the "Counts toward PF wages" checkbox on earnings. */
+  showPfWage?: boolean;
+  /** A short note shown before the totals preview, e.g. "Before statutory deductions". */
+  previewLabel?: string;
 }) {
   const { fields, append, remove } = useFieldArray({ control, name: name as ArrayPath<T> });
   const rows = (useWatch({ control, name: name as Path<T> }) ?? []) as PayComponentValue[];
@@ -43,13 +51,14 @@ export function PayComponentsEditor<T extends FieldValues>({
     <div className="space-y-3">
       {fields.length > 0 && (
         <div className="overflow-x-auto rounded-md border border-border scrollbar-thin">
-          <table className="w-full min-w-[560px] border-collapse text-sm">
+          <table className={showPfWage ? 'w-full min-w-[680px] border-collapse text-sm' : 'w-full min-w-[560px] border-collapse text-sm'}>
             <caption className="sr-only">{`${label}: earnings and deductions`}</caption>
             <thead className="bg-surface-muted">
               <tr className="border-b border-border text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 <th scope="col" className="w-40 px-3 py-2">Type</th>
                 <th scope="col" className="px-3 py-2">Component<span className="text-danger" aria-hidden="true"> *</span></th>
                 <th scope="col" className="w-40 px-3 py-2 text-right">Amount (₹)<span className="text-danger" aria-hidden="true"> *</span></th>
+                {showPfWage && <th scope="col" className="w-32 px-3 py-2 text-center">Counts toward PF wages</th>}
                 <th scope="col" className="w-12 px-2 py-2"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
@@ -94,6 +103,28 @@ export function PayComponentsEditor<T extends FieldValues>({
                       />
                       {amountErr && <p id={errId('amount')} className="mt-1 text-xs font-medium text-danger">{amountErr}</p>}
                     </td>
+                    {showPfWage && (
+                      <td className="px-3 py-2 text-center align-middle">
+                        {rows[i]?.kind === 'earning' ? (
+                          <Controller
+                            control={control}
+                            name={`${name}.${String(i)}.pfWage` as Path<T>}
+                            render={({ field }) => (
+                              <span className="inline-flex h-9 items-center">
+                                <Checkbox
+                                  aria-label={`${label} component ${n} counts toward PF wages`}
+                                  checked={field.value === true}
+                                  disabled={disabled}
+                                  onCheckedChange={(v) => { field.onChange(v); }}
+                                />
+                              </span>
+                            )}
+                          />
+                        ) : (
+                          <span className="inline-flex h-9 items-center text-muted-foreground" aria-hidden="true">—</span>
+                        )}
+                      </td>
+                    )}
                     <td className="px-2 py-2">
                       <Button variant="ghost" size="icon-sm" aria-label={`Remove ${label} component ${n}`} disabled={disabled || (!allowEmpty && fields.length === 1)} onClick={() => { remove(i); }}>
                         <DeleteIcon aria-hidden="true" />
@@ -116,7 +147,8 @@ export function PayComponentsEditor<T extends FieldValues>({
             Add deduction<span className="sr-only">{` for ${label}`}</span>
           </Button>
         </div>
-        <div role="group" aria-label={`${label} totals preview`}>
+        <div role="group" aria-label={`${label} totals preview`} className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          {previewLabel && <p className="text-xs text-muted-foreground">{previewLabel}</p>}
           <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
             <div className="flex gap-1.5"><dt className="text-muted-foreground">Gross</dt><dd><Money value={preview.gross} /></dd></div>
             <div className="flex gap-1.5"><dt className="text-muted-foreground">Deductions</dt><dd><Money value={preview.deductions} /></dd></div>

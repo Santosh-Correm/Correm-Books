@@ -16,6 +16,7 @@ const vendorCreditFields = {
   reverseCharge: z.boolean().optional(),
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
+  warehouseId: z.uuid().optional().nullable().openapi({ description: 'Warehouse the returned goods of tracked items leave from; empty = the primary warehouse at approval' }),
   lines: z.array(DocumentLineBody).min(1).max(200),
 };
 

@@ -18,7 +18,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const newStamp = () => String(Date.now() % 1_000_000).padStart(6, '0');
 const labelIn = (scope: Locator, name: string) => scope.getByLabel(new RegExp(`^\\s*${esc(name)}\\s*\\*?\\s*$`));
 const headerOf = (page: Page) => page.getByRole('heading', { level: 1 }).locator('xpath=..');
-const NOTICE = 'CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns';
+const NOTICE = 'CORREM BOOKS does not verify them as statutorily compliant and does not file statutory returns';
 
 async function apiGet<T>(req: APIRequestContext, path: string): Promise<T> {
   const res = await req.get(`/api/v1${path}`);

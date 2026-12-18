@@ -1,11 +1,16 @@
-import { fromDbDateOrNull, money } from '../../../common/utils/db-values.js';
+import { fromDbDateOrNull, money, moneyOrNull } from '../../../common/utils/db-values.js';
 import type { Employee } from '../../../generated/tenant/client.js';
 import { z } from '../../../openapi/zod.js';
 import { payTotals } from '../domain/payroll-math.js';
 import type { EmployeeFull } from '../repositories/employee.repository.js';
 import { employeeDisplayName } from '../services/employee-lookup.js';
 
-export const PayComponentDto = z.object({ kind: z.enum(['earning', 'deduction']), name: z.string(), amount: z.string(), position: z.number() }).openapi('PayComponent');
+export const PayComponentDto = z
+  .object({
+    kind: z.enum(['earning', 'deduction']), name: z.string(), amount: z.string(), position: z.number(),
+    pfWage: z.boolean().openapi({ description: 'Earning counted in PF wages' }),
+  })
+  .openapi('PayComponent');
 
 export const PayTotalsDto = z
   .object({ gross: z.string().openapi({ description: 'Σ earnings' }), deductions: z.string().openapi({ description: 'Σ deductions' }), net: z.string().openapi({ description: 'gross − deductions' }) })
@@ -31,6 +36,12 @@ export const EmployeeDto = EmployeeSummaryDto.extend({
     })
     .nullable(),
   notes: z.string().nullable(),
+  statutory: z
+    .object({
+      pfApplicable: z.boolean(), uan: z.string().nullable(), esiApplicable: z.boolean(), esiNumber: z.string().nullable(), ptApplicable: z.boolean(),
+      monthlyTds: z.string().nullable().openapi({ description: 'TDS on salary withheld each month, as entered by the organisation' }),
+    })
+    .openapi({ description: 'Which statutory deductions apply to the employee; they are calculated only when switched on in the payroll settings, from the rates the organisation entered' }),
   salaryComponents: z.array(PayComponentDto),
   standingPay: PayTotalsDto.openapi({ description: 'Sums of the standing components (display only; payroll runs hold their own figures)' }),
   usage: z
@@ -51,7 +62,7 @@ export function toEmployeeSummaryDto(e: Employee): z.output<typeof EmployeeSumma
 export type EmployeeUsage = z.output<typeof EmployeeDto>['usage'];
 
 export function toEmployeeDto(e: EmployeeFull, usage: EmployeeUsage): z.output<typeof EmployeeDto> {
-  const components = e.salaryComponents.map((c) => ({ kind: c.kind, name: c.name, amount: money(c.amount), position: c.position }));
+  const components = e.salaryComponents.map((c) => ({ kind: c.kind, name: c.name, amount: money(c.amount), position: c.position, pfWage: c.pfWage }));
   const hasBank = !!(e.bankAccountHolder ?? e.bankName ?? e.bankIfsc ?? e.accountNumberLast4);
   return {
     ...toEmployeeSummaryDto(e),
@@ -65,6 +76,9 @@ export function toEmployeeDto(e: EmployeeFull, usage: EmployeeUsage): z.output<t
         }
       : null,
     notes: e.notes,
+    statutory: {
+      pfApplicable: e.pfApplicable, uan: e.uan, esiApplicable: e.esiApplicable, esiNumber: e.esiNumber, ptApplicable: e.ptApplicable, monthlyTds: moneyOrNull(e.monthlyTds),
+    },
     salaryComponents: components,
     standingPay: payTotals(components),
     usage,

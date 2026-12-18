@@ -20,11 +20,11 @@ import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { AddIcon, CopyIcon, DeleteIcon, EmployeesIcon, RefreshIcon } from '@/constants/icons';
 import { AFTER_SAVE, UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { formatDate } from '@/utils/dates';
-import { accountLabel, canEditRun, payrollApi, payrollKeys, type PayrollAccountOption, type PayrollDefaults, type PayrollRun } from '../api';
+import { accountLabel, canEditRun, isStatutory, payrollApi, payrollKeys, STATUTORY_LABELS, type PayrollAccountOption, type PayrollDefaults, type PayrollRun } from '../api';
 import { PayComponentsEditor } from '../components/pay-components-editor';
 import { previewPay, previewTotals } from '../components/pay-model';
 import { addActiveEmployees, copyFromRun, emptyPayrollForm, lineFor, payrollFormSchema, payrollFormToBody, runToForm, type PayrollFormValues } from '../components/payroll-form-model';
-import { applyRuleField, ManualPayrollNotice } from '../components/shared';
+import { applyRuleField, ManualPayrollNotice, StatutoryNotice } from '../components/shared';
 
 /** New payroll run, or edit a draft one: period, accounts, and the pay of each employee as entered. */
 export default function PayrollRunFormPage() {
@@ -94,6 +94,11 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
   const available = defaults.employees.filter((e) => !onRun.has(e.id));
   const totals = previewTotals(lines.map((l) => previewPay(l.components)));
   const linesError = listErrorMessage(errors.lines);
+  const statutory = defaults.statutory;
+  // The PF-wage column is offered while PF is on, or while a row still carries the flag (so it can be cleared).
+  const showPfWage = statutory.pfEnabled || lines.some((l) => l.components.some((c) => c.pfWage));
+  /** The statutory rows saved with the draft for this employee (recalculated on every save). */
+  const savedStatutory = (employeeId: string) => existing?.lines.find((l) => l.employee.id === employeeId)?.components.filter(isStatutory) ?? [];
 
   const save = useMutation({
     mutationFn: (v: PayrollFormValues) =>
@@ -196,6 +201,16 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
       <UnsavedChangesGuard when={isDirty} />
       <form onSubmit={(ev) => void onSubmit(ev)} noValidate className="space-y-6">
         <ManualPayrollNotice />
+        {statutory.anyEnabled && (
+          <StatutoryNotice>
+            <p className="mt-1">
+              {[statutory.pfEnabled && 'PF', statutory.esiEnabled && 'ESI', statutory.ptEnabled && 'professional tax', statutory.tdsEnabled && 'TDS'].filter(Boolean).join(', ')} are switched on: they are worked out when you save, from the rates in
+              {' '}
+              {can('payroll', 'view') ? <Link to="/employees/payroll/settings" className="font-medium text-accent underline">Payroll settings</Link> : 'Payroll settings'}
+              , for the employees they apply to. Do not type them in as deductions. The totals below are before them.
+            </p>
+          </StatutoryNotice>
+        )}
         {formError && (
           <InlineAlert tone="danger" title="Not saved">
             {formError.message}
@@ -235,7 +250,11 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
           <CardBody className="space-y-4 pt-6">
             <FormSection
               title="Accounts"
-              description="Approving debits gross pay to the expense account, credits net pay owed to the payable account and deductions withheld to the deductions account."
+              description={
+                statutory.anyEnabled
+                  ? 'Approving debits gross pay to the expense account, credits net pay owed to the payable account and other deductions to the deductions account. PF, ESI, professional tax, TDS and employer contributions use the accounts in Payroll settings.'
+                  : 'Approving debits gross pay to the expense account, credits net pay owed to the payable account and deductions withheld to the deductions account.'
+              }
             >
               <FormField label="Salary expense account" required error={errors.expenseAccountId?.message} hint="An expense account, e.g. Salaries and Employee Wages.">
                 {(f) => (
@@ -253,7 +272,7 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
                   </NativeSelect>
                 )}
               </FormField>
-              <FormField label="Deductions payable account" error={errors.deductionsAccountId?.message} hint="Needed when any deduction is entered; a separate liability account, e.g. Payroll Deductions Payable.">
+              <FormField label="Deductions payable account" error={errors.deductionsAccountId?.message} hint="Needed when any deduction is typed in (not for PF, ESI, professional tax or TDS); a separate liability account, e.g. Payroll Deductions Payable.">
                 {(f) => (
                   <NativeSelect {...f} {...register('deductionsAccountId')}>
                     <option value="">None (no deductions)</option>
@@ -288,7 +307,11 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
         <Card>
           <CardHeader
             title="Employees and pay"
-            description="Enter each employee's earnings and deductions for this period. The totals are plain sums of what you enter."
+            description={
+              statutory.anyEnabled
+                ? "Enter each employee's earnings and other deductions for this period. The totals are plain sums of what you enter; statutory deductions are added when you save."
+                : "Enter each employee's earnings and deductions for this period. The totals are plain sums of what you enter."
+            }
             action={<span className="text-sm text-muted-foreground tabular">{lines.length} on this run</span>}
           />
           <CardBody className="space-y-4">
@@ -350,7 +373,30 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
                       Remove<span className="sr-only">{` ${name} from this run`}</span>
                     </Button>
                   </div>
-                  <PayComponentsEditor control={control} register={register} name={`lines.${String(i)}.components`} errors={errors} label={name} allowEmpty={false} />
+                  <PayComponentsEditor
+                    control={control}
+                    register={register}
+                    name={`lines.${String(i)}.components`}
+                    errors={errors}
+                    label={name}
+                    allowEmpty={false}
+                    showPfWage={showPfWage}
+                    {...(statutory.anyEnabled ? { previewLabel: 'Before statutory deductions' } : {})}
+                  />
+                  {line && savedStatutory(line.employeeId).length > 0 && (
+                    <div className="mt-3 rounded-md bg-surface-muted p-3 text-sm">
+                      <p className="font-medium text-foreground">Statutory deductions when last saved</p>
+                      <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                        {savedStatutory(line.employeeId).map((c) => (
+                          <li key={c.position} className="flex justify-between gap-4">
+                            <span>{c.statutoryCode ? STATUTORY_LABELS[c.statutoryCode] : c.name}</span>
+                            <Money value={c.amount} />
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1 text-xs text-muted-foreground">Worked out again from Payroll settings when you save.</p>
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -359,8 +405,8 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
               <div role="group" aria-label="Run totals preview" className="border-t border-border pt-4">
                 <dl className="flex flex-wrap justify-end gap-x-8 gap-y-2 text-sm">
                   <div className="flex gap-2"><dt className="text-muted-foreground">Gross pay</dt><dd className="font-medium"><Money value={totals.gross} /></dd></div>
-                  <div className="flex gap-2"><dt className="text-muted-foreground">Deductions</dt><dd className="font-medium"><Money value={totals.deductions} /></dd></div>
-                  <div className="flex gap-2"><dt className="font-medium text-foreground">Net pay</dt><dd className="font-semibold"><Money value={totals.net} /></dd></div>
+                  <div className="flex gap-2"><dt className="text-muted-foreground">{statutory.anyEnabled ? 'Other deductions' : 'Deductions'}</dt><dd className="font-medium"><Money value={totals.deductions} /></dd></div>
+                  <div className="flex gap-2"><dt className="font-medium text-foreground">{statutory.anyEnabled ? 'Net pay before statutory deductions' : 'Net pay'}</dt><dd className="font-semibold"><Money value={totals.net} /></dd></div>
                 </dl>
               </div>
             )}
@@ -383,7 +429,7 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
             <Link to={existing ? `/employees/payroll/${existing.id}` : '/employees/payroll'}>Cancel</Link>
           </Button>
           <span className="ml-auto text-sm text-muted-foreground">
-            Net pay <Money value={totals.net} />
+            {statutory.anyEnabled ? 'Net pay before statutory deductions' : 'Net pay'} <Money value={totals.net} />
           </span>
         </FormActions>
       </form>

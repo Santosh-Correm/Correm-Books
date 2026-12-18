@@ -10,6 +10,7 @@ import type { Budget, BudgetPeriod } from '../../../generated/tenant/client.js';
 import { auditService, diffFields } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
 import {
+  BUDGET_SECTIONS,
   PERIOD_COUNT,
   PERIOD_UNIT,
   budgetPeriods,
@@ -22,6 +23,7 @@ import {
   sectionOf,
   sumIntoPeriods,
   type BudgetComparison,
+  type BudgetSection,
   type BudgetPeriodRange,
   type BudgetYear,
 } from '../domain/budgets.js';
@@ -49,7 +51,8 @@ export interface BudgetView {
   year: BudgetYear;
   periods: BudgetPeriodRange[];
   lines: BudgetLineView[];
-  totals: { income: BudgetSectionTotals; expense: BudgetSectionTotals; net: BudgetSectionTotals };
+  /** Per section, plus net profit (income − expenses). */
+  totals: Record<BudgetSection, BudgetSectionTotals> & { net: BudgetSectionTotals };
 }
 
 export interface BudgetSummary {
@@ -59,6 +62,9 @@ export interface BudgetSummary {
   incomeTotal: string;
   expenseTotal: string;
   netTotal: string;
+  assetTotal: string;
+  liabilityTotal: string;
+  equityTotal: string;
 }
 
 export interface BudgetVsActuals {
@@ -82,14 +88,16 @@ export interface BudgetPrefill {
 
 type LineRow = { organisationId: number; accountId: string; periodIndex: number; amount: string };
 
-const BUDGET_TYPES = new Set(['income', 'expense']);
+/** Every account type can be budgeted: income and expenses, and (Zoho's optional section) assets, liabilities and equity. */
+const BUDGET_TYPES: ReadonlySet<string> = new Set<string>(BUDGET_SECTIONS);
 
 const dec = (v: { toString(): string }) => new Decimal(v.toString());
 
 /**
- * Module 5 — budgets: planned amounts for income and expense accounts over a
- * financial year, per month, quarter or the whole year, and Budget vs Actuals
- * from the ledger. Budgets never post anything.
+ * Module 5 — budgets: planned amounts for income and expense accounts and,
+ * optionally, asset, liability and equity accounts over a financial year, per
+ * month, quarter, half-year or the whole year, and Budget vs Actuals from the
+ * ledger (period movements). Budgets never post anything.
  */
 export class BudgetService {
   constructor(
@@ -111,8 +119,9 @@ export class BudgetService {
     const sums = await this.repo.summaries(ctx.db, ctx.organisationId, rows.map((r) => r.id));
     return rows.map((budget) => {
       const mine = sums.filter((s) => s.budgetId === budget.id);
-      const income = mine.filter((s) => s.type === 'income').reduce<Decimal>((t, s) => t.plus(dec(s.total)), ZERO);
-      const expense = mine.filter((s) => s.type === 'expense').reduce<Decimal>((t, s) => t.plus(dec(s.total)), ZERO);
+      const totalOf = (type: BudgetSection) => mine.filter((s) => s.type === type).reduce<Decimal>((t, s) => t.plus(dec(s.total)), ZERO);
+      const income = totalOf('income');
+      const expense = totalOf('expense');
       return {
         budget,
         year: budgetYear(fromDbDate(budget.fiscalYearStart)),
@@ -120,6 +129,9 @@ export class BudgetService {
         incomeTotal: toAmountString(income),
         expenseTotal: toAmountString(expense),
         netTotal: toAmountString(income.minus(expense)),
+        assetTotal: toAmountString(totalOf('asset')),
+        liabilityTotal: toAmountString(totalOf('liability')),
+        equityTotal: toAmountString(totalOf('equity')),
       };
     });
   }
@@ -146,7 +158,17 @@ export class BudgetService {
         action: 'budget.created',
         entityType: 'budget',
         entityId: id,
-        metadata: { name: view.budget.name, fiscalYear: view.year.label, period: view.budget.period, accounts: view.lines.length, income: view.totals.income.total, expense: view.totals.expense.total },
+        metadata: {
+          name: view.budget.name,
+          fiscalYear: view.year.label,
+          period: view.budget.period,
+          accounts: view.lines.length,
+          income: view.totals.income.total,
+          expense: view.totals.expense.total,
+          asset: view.totals.asset.total,
+          liability: view.totals.liability.total,
+          equity: view.totals.equity.total,
+        },
       });
       return view;
     });
@@ -189,8 +211,11 @@ export class BudgetService {
         accounts: v.lines.length,
         income: v.totals.income.total,
         expense: v.totals.expense.total,
+        asset: v.totals.asset.total,
+        liability: v.totals.liability.total,
+        equity: v.totals.equity.total,
       });
-      const changes = diffFields(snapshot(beforeView), snapshot(after), ['name', 'fiscalYear', 'period', 'notes', 'accounts', 'income', 'expense']);
+      const changes = diffFields(snapshot(beforeView), snapshot(after), ['name', 'fiscalYear', 'period', 'notes', 'accounts', 'income', 'expense', 'asset', 'liability', 'equity']);
       await auditService.record(tx, ctx.organisationId, ctx.actor, {
         action: 'budget.updated',
         entityType: 'budget',
@@ -218,7 +243,9 @@ export class BudgetService {
   /**
    * Budget vs Actuals for periods 0..through (all periods by default). Actual
    * figures come only from the ledger: every posted line dated inside each
-   * period, reversals included, in the account's normal direction.
+   * period, reversals included, in the account's normal direction — for
+   * balance-sheet accounts too (their net movement in the period: assets
+   * debits − credits, liabilities and equity credits − debits).
    */
   async vsActuals(ctx: ServiceContext, id: string, through?: number): Promise<BudgetVsActuals> {
     const v = await this.get(ctx, id);
@@ -249,7 +276,7 @@ export class BudgetService {
     const accounts = q.accountIds.map((id, i) => {
       const a = found.get(id);
       if (!a) throw businessRule('account_unknown', `Account ${String(i + 1)}: the account does not exist.`, { index: i });
-      if (!BUDGET_TYPES.has(a.type)) throw businessRule('account_not_allowed', `"${a.name}" is not an income or expense account. Budgets cover income and expense accounts only.`, { index: i });
+      if (!BUDGET_TYPES.has(a.type)) throw businessRule('account_not_allowed', `"${a.name}" cannot be budgeted.`, { index: i });
       return { id: a.id, code: a.code, name: a.name, type: a.type, subtype: a.subtype, isActive: a.isActive };
     });
     const actual = await this.actualsByPeriod(ctx.db, ctx.organisationId, source, q.period, accounts);
@@ -291,8 +318,9 @@ export class BudgetService {
 
   /**
    * Checks the lines and turns them into one row per account and period.
-   * Each account once; income and expense accounts only; an inactive account
-   * may stay on a budget it is already on but cannot be added.
+   * Each account once; income, expense, asset, liability and equity accounts
+   * of any subtype; an inactive account may stay on a budget it is already on
+   * but cannot be added.
    */
   private async prepareLines(ctx: TxContext, period: BudgetPeriod, lines: readonly BudgetLineInput[], existing: ReadonlySet<string>): Promise<LineRow[]> {
     const count = PERIOD_COUNT[period];
@@ -315,9 +343,7 @@ export class BudgetService {
       const a = accounts.get(l.accountId);
       const line = i + 1;
       if (!a) throw businessRule('account_unknown', `Line ${String(line)}: the account does not exist.`, { line });
-      if (!BUDGET_TYPES.has(a.type)) {
-        throw businessRule('account_not_allowed', `Line ${String(line)}: "${a.name}" is not an income or expense account. Budgets cover income and expense accounts only.`, { line });
-      }
+      if (!BUDGET_TYPES.has(a.type)) throw businessRule('account_not_allowed', `Line ${String(line)}: "${a.name}" cannot be budgeted.`, { line });
       if (!a.isActive && !existing.has(a.id)) throw businessRule('account_inactive', `Line ${String(line)}: account "${a.name}" is inactive and cannot be added to a budget.`, { line });
     });
     return lines.flatMap((l) => l.amounts.map((amount, periodIndex) => ({ organisationId: ctx.organisationId, accountId: l.accountId, periodIndex, amount })));
@@ -339,7 +365,7 @@ export class BudgetService {
       g.amounts[l.periodIndex] = dec(l.amount);
     }
     const ordered = [...grouped.values()].sort((x, y) => compareBudgetAccounts(x.account, y.account));
-    const sectionSums = (section: 'income' | 'expense') =>
+    const sectionSums = (section: BudgetSection) =>
       Array.from({ length: count }, (_, i) => ordered.filter((g) => sectionOf(g.account.type) === section).reduce<Decimal>((t, g) => t.plus(g.amounts[i] ?? ZERO), ZERO));
     const income = sectionSums('income');
     const expense = sectionSums('expense');
@@ -350,7 +376,14 @@ export class BudgetService {
       year: budgetYear(start),
       periods,
       lines: ordered.map((g) => ({ account: g.account, amounts: g.amounts.map((a) => money(a)), total: toAmountString(g.amounts.reduce<Decimal>((t, a) => t.plus(a), ZERO)) })),
-      totals: { income: totals(income), expense: totals(expense), net: totals(net) },
+      totals: {
+        income: totals(income),
+        expense: totals(expense),
+        asset: totals(sectionSums('asset')),
+        liability: totals(sectionSums('liability')),
+        equity: totals(sectionSums('equity')),
+        net: totals(net),
+      },
     };
   }
 }

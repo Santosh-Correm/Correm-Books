@@ -13,6 +13,20 @@ export type EmployeeSort = { field: 'employeeNumber' | 'firstName' | 'dateOfJoin
 
 export type SalaryComponentRow = Omit<Prisma.EmployeeSalaryComponentCreateManyInput, 'employeeId'>;
 
+/** What a payroll run needs of an employee: identity, status and the statutory flags (TDS as text, exact). */
+export interface PayrollEmployee {
+  id: string;
+  status: EmployeeStatus;
+  firstName: string;
+  lastName: string | null;
+  employeeNumber: string;
+  pfApplicable: boolean;
+  esiApplicable: boolean;
+  ptApplicable: boolean;
+  workState: string | null;
+  monthlyTds: string | null;
+}
+
 const FULL = { salaryComponents: { orderBy: { position: 'asc' as const } } };
 
 /** Database access for employees (Module 11). Every query is scoped by organisation. */
@@ -31,10 +45,12 @@ export class EmployeeRepository {
    * Share-locks employees placed on a payroll run, so none of them can be
    * deactivated or deleted until the run's transaction ends. Returns what was found.
    */
-  async lockForPayroll(db: TenantDb, organisationId: number, ids: readonly string[]): Promise<{ id: string; status: EmployeeStatus; firstName: string; lastName: string | null; employeeNumber: string }[]> {
+  async lockForPayroll(db: TenantDb, organisationId: number, ids: readonly string[]): Promise<PayrollEmployee[]> {
     if (ids.length === 0) return [];
-    return db.$queryRaw<{ id: string; status: EmployeeStatus; firstName: string; lastName: string | null; employeeNumber: string }[]>`
-      SELECT id, status, first_name AS "firstName", last_name AS "lastName", employee_number AS "employeeNumber"
+    return db.$queryRaw<PayrollEmployee[]>`
+      SELECT id, status, first_name AS "firstName", last_name AS "lastName", employee_number AS "employeeNumber",
+             pf_applicable AS "pfApplicable", esi_applicable AS "esiApplicable", pt_applicable AS "ptApplicable",
+             work_state AS "workState", monthly_tds::text AS "monthlyTds"
         FROM employees
        WHERE organisation_id = ${organisationId} AND id IN (${Prisma.join([...new Set(ids)].map((id) => Prisma.sql`${id}::uuid`))})
        ORDER BY id

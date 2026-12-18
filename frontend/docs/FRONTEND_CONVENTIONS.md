@@ -22,7 +22,10 @@ and the Dashboard (`src/modules/dashboard/*`). Copy their patterns.
   module's `routes.tsx`. Inside pages, use `const { can } = useSession()` and hide
   or disable actions the role lacks. The backend enforces the same rules.
 - **No secrets, no tokens in storage.** Auth is the `__Host-` session cookie; the
-  client sends `X-App-Request: 1` on mutations automatically.
+  client sends `X-App-Request: 1` on mutations automatically. Only UI state may be
+  kept in the browser: the theme, the sidebar state, hidden table columns, a running
+  timesheet timer's start time (`cb.timer.<userId>`) and the `sessionStorage` flag
+  that limits automatic reloads. Never business data.
 - **Financial mutations are never retried automatically** (query-client config).
   Endpoints that require an `Idempotency-Key` (customer/vendor payments, refunds,
   reimbursements, bank categorisation, bank transfers) get a key from
@@ -31,9 +34,11 @@ and the Dashboard (`src/modules/dashboard/*`). Copy their patterns.
   success. Pass it as `headers: { 'Idempotency-Key': key }`.
 - **Optimistic concurrency.** Updates send the record's `version`. On
   `CONCURRENT_UPDATE` tell the user someone else changed it and offer reload.
-- **Statutory honesty.** Never show GST filing, IRN, e-way bill, payroll or bank
-  feeds as working. GSTIN checks are offline/structural only ("not verified with
-  the GST Network").
+- **Statutory honesty.** Never show GST filing, IRN, e-way bill or bank feeds as
+  working. Payroll is manual: never calculate or imply PF, ESI, professional tax or
+  TDS, and never present a payroll run as statutorily compliant (backend D-50,
+  B-03). GSTIN checks are offline/structural only ("not verified with the GST
+  Network").
 
 ## Data access
 
@@ -97,7 +102,10 @@ src/modules/<module>/
 ```
 
 Routes use `handle: { title }` and `guarded(resource, action, () => import(...))`.
-Route paths must match `src/app/navigation.ts`.
+Route paths must match `src/app/navigation.ts`. A page that fails to open is
+handled by the router's error page (`src/app/router/route-error.tsx`): if its code
+cannot load it reloads once, then explains; if it throws while starting it says so.
+Both offer Reload page and Go to dashboard. Modules need no handling of their own.
 
 ## Checking your work
 

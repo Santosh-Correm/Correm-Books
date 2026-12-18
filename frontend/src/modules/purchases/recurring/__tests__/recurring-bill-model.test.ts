@@ -68,6 +68,19 @@ describe('form', () => {
     expect(issues({ ...base, reverseCharge: true, taxInclusive: true })).toEqual(['taxInclusive']);
   });
 
+  it('creates Open (approved) bills by default for people who may approve bills, drafts for everyone else (Zoho default)', () => {
+    expect(emptyRecurringBillForm('v1', '2026-12-18', { mayApprove: true }).createAs).toBe('approved');
+    expect(emptyRecurringBillForm('v1', '2026-12-18', { mayApprove: false }).createAs).toBe('draft');
+    expect(toRecurringBillBody({ ...emptyRecurringBillForm('v1', '2026-12-18', { mayApprove: true }), profileName: 'Rent', state: '27' }).autoApprove).toBe(true);
+    // A clone keeps the source's choice, unless the person may not approve bills.
+    const labels = { items: new Map<string, string>(), accounts: new Map<string, string>() };
+    expect(profileToForm(saved(), labels, { clone: true, today: '2026-12-18', mayApprove: false }).createAs).toBe('draft');
+    expect(profileToForm(saved(), labels, { clone: true, today: '2026-12-18', mayApprove: true }).createAs).toBe('approved');
+    expect(profileToForm(saved({ autoApprove: false }), labels, { clone: true, today: '2026-12-18', mayApprove: true }).createAs).toBe('draft');
+    // Editing shows what is saved, whoever edits.
+    expect(profileToForm(saved(), labels, { mayApprove: false }).createAs).toBe('approved');
+  });
+
   it('a clone is named "(copy)", starts today and drops an end date that has passed', () => {
     const labels = { items: new Map<string, string>(), accounts: new Map([['a1', '5000 · Rent']]) };
     const c = profileToForm(saved(), labels, { clone: true, today: '2026-12-18' });

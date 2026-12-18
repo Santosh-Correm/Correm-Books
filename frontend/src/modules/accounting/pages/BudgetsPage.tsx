@@ -16,7 +16,7 @@ import { periodLabel } from '../budget-grid';
 const col = createColumnHelper<BudgetSummary>();
 const YEAR = /^\d{4}$/;
 
-/** Budgets (Zoho's Accountant → Budgets): planned income and expenses per financial year. */
+/** Budgets (Zoho's Accountant → Budgets): planned amounts per account (income, expense, asset, liability, equity) per financial year. */
 export default function BudgetsPage() {
   const { can } = useSession();
   const lp = useListParams(['fiscalYear']);
@@ -58,7 +58,7 @@ export default function BudgetsPage() {
     <PageContainer>
       <PageHeader
         title="Budgets"
-        description="Plan income and expenses per account for a financial year, then compare them with the actual figures in your books."
+        description="Plan amounts per account for a financial year (income and expenses, and optionally assets, liabilities and equity), then compare them with the actual figures in your books."
         breadcrumbs={[{ label: 'Accounting' }, { label: 'Budgets' }]}
         actions={newButton}
       />

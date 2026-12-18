@@ -31,6 +31,9 @@ model OrgSettings {
   /// Default for new sales and purchase documents.
   pricesIncludeTax     Boolean   @default(false) @map("prices_include_tax")
   roundOffTotals       Boolean   @default(false) @map("round_off_totals")
+  /// The organisation issues e-invoices (IRN) for B2B invoices; records are entered by the user.
+  eInvoicingEnabled    Boolean   @default(false) @map("e_invoicing_enabled")
+  gstFilingFrequency   GstFilingFrequency @default(monthly) @map("gst_filing_frequency")
   inventoryEnabled     Boolean   @default(true) @map("inventory_enabled")
   defaultPaymentTermId String?   @map("default_payment_term_id") @db.Uuid
   invoiceNotes         String?   @map("invoice_notes")

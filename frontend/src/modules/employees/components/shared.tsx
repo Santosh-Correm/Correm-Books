@@ -5,13 +5,23 @@ import { InlineAlert } from '@/components/feedback/states';
 import { FormField } from '@/components/forms/form-field';
 import { ConfirmDialog } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/input';
-import { MANUAL_PAYROLL_NOTICE } from '../api';
+import { MANUAL_PAYROLL_NOTICE, STATUTORY_NOTICE } from '../api';
 
 /** Shown wherever payroll figures are entered or shown. */
 export function ManualPayrollNotice({ className }: { className?: string }) {
   return (
-    <InlineAlert tone="warning" title="Manual payroll" className={className}>
-      {MANUAL_PAYROLL_NOTICE.replace(/^Manual payroll: /, '')}
+    <InlineAlert tone="warning" title="Your figures, your rates" className={className}>
+      {MANUAL_PAYROLL_NOTICE}
+    </InlineAlert>
+  );
+}
+
+/** Shown beside every figure calculated from the statutory settings. */
+export function StatutoryNotice({ className, children }: { className?: string; children?: ReactNode }) {
+  return (
+    <InlineAlert tone="warning" title="Not verified as compliant" className={className}>
+      <p>{STATUTORY_NOTICE}</p>
+      {children}
     </InlineAlert>
   );
 }

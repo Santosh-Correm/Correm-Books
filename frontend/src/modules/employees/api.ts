@@ -18,10 +18,36 @@ export type PayrollPayBody = NonNullable<paths['/api/v1/payroll-runs/{id}/pay'][
 export type PayrollDefaults = components['schemas']['PayrollDefaults'];
 export type PayrollAccountOption = components['schemas']['PayrollAccountOption'];
 export type PayrollHistoryEntry = components['schemas']['PayrollHistoryEntry'];
+export type PayrollRunComponent = components['schemas']['PayrollRunComponent'];
+export type PayrollRunStatutory = components['schemas']['PayrollRunStatutory'];
+export type StatutorySettings = components['schemas']['PayrollStatutorySettings'];
+export type StatutorySettingsBody = NonNullable<paths['/api/v1/payroll/statutory-settings']['put']['requestBody']>['content']['application/json'];
+export type StatutoryDefaultAccounts = components['schemas']['PayrollStatutoryDefaultAccounts'];
+export type StatutorySummary = components['schemas']['PayrollStatutorySummary'];
+export type StatutoryCode = NonNullable<PayrollRunComponent['statutoryCode']>;
 
-/** The rule shown wherever payroll is used. CORREM BOOKS never calculates or files anything statutory. */
+/**
+ * The rule shown wherever payroll is used. Statutory deductions exist only as
+ * the organisation's own settings; nothing is built in, verified or filed.
+ */
 export const MANUAL_PAYROLL_NOTICE =
-  'Manual payroll: you enter every earning and deduction. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns — check the figures with your payroll adviser.';
+  'You enter every earning and other deduction. PF, ESI, professional tax and TDS are added only when switched on in Payroll settings, calculated from the rates, ceilings and slabs your organisation entered — none are built in. CORREM BOOKS does not verify them as statutorily compliant and does not file statutory returns; check the figures with your payroll adviser.';
+
+/** Shown with every figure calculated from the statutory settings (the API sends the same text). */
+export const STATUTORY_NOTICE = "Calculated from your organisation's payroll settings (rates entered by you). Not verified as statutorily compliant.";
+
+/** The confirmation a person ticks to switch statutory deductions on (exact wording). */
+export const STATUTORY_CONFIRMATION =
+  "I confirm these rates, ceilings and slabs are our organisation's own and have been checked by us or our tax adviser. CORREM BOOKS does not verify them.";
+
+export const STATUTORY_LABELS: Record<StatutoryCode, string> = {
+  pf_employee: 'PF (employee share)',
+  esi_employee: 'ESI (employee share)',
+  professional_tax: 'Professional tax',
+  tds: 'TDS on salary',
+};
+
+export const isStatutory = (c: { statutoryCode?: string | null }) => !!c.statutoryCode;
 
 export const EMPLOYEE_STATUSES = [
   { value: 'active', label: 'Active' },
@@ -53,7 +79,12 @@ export const payrollKeys = {
   one: (id: string) => ['payroll-runs', id] as const,
   defaults: ['payroll-runs', 'defaults'] as const,
   latest: ['payroll-runs', 'latest-posted'] as const,
+  statutorySettings: ['payroll-statutory', 'settings'] as const,
+  statutorySummary: (from: string, to: string) => ['payroll-statutory', 'summary', from, to] as const,
 };
+
+export const statutorySummaryExportUrl = (from: string, to: string) =>
+  `/api/v1/payroll/statutory-summary/export?${new URLSearchParams({ from, to }).toString()}`;
 
 const path = (id: string) => ({ path: { id } });
 
@@ -87,6 +118,11 @@ export const payrollApi = {
   approve: (id: string, version: number) => unwrap(api.POST('/api/v1/payroll-runs/{id}/approve', { params: path(id), body: { version } })),
   pay: (id: string, body: PayrollPayBody) => unwrap(api.POST('/api/v1/payroll-runs/{id}/pay', { params: path(id), body })),
   void: (id: string, version: number, reason: string) => unwrap(api.POST('/api/v1/payroll-runs/{id}/void', { params: path(id), body: { version, reason } })),
+  recalculate: (id: string, version: number) => unwrap(api.POST('/api/v1/payroll-runs/{id}/recalculate', { params: path(id), body: { version } })),
+  statutorySettings: (signal: AbortSignal) => unwrap(api.GET('/api/v1/payroll/statutory-settings', { signal })),
+  saveStatutorySettings: (body: StatutorySettingsBody) => unwrap(api.PUT('/api/v1/payroll/statutory-settings', { body })),
+  createDefaultAccounts: () => unwrap(api.POST('/api/v1/payroll/statutory-settings/default-accounts')),
+  statutorySummary: (from: string, to: string, signal: AbortSignal) => unwrap(api.GET('/api/v1/payroll/statutory-summary', { params: { query: { from, to } }, signal })),
   /**
    * The most recent approved or paid run (by period), with its lines: what
    * "Copy from the last run" starts from. Null when there is none.

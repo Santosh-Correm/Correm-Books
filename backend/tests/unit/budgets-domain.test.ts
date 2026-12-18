@@ -142,7 +142,10 @@ describe('budget vs actuals', () => {
     { accountId: 'sales', section: 'income' as const, budget: ds('1000', '1000', '1000', '1000'), actual: ds('1100', '900', '0', '0') },
     { accountId: 'rent', section: 'expense' as const, budget: ds('400', '400', '400', '400'), actual: ds('400', '500', '0', '0') },
     { accountId: 'ads', section: 'expense' as const, budget: ds('100', '0', '0', '0'), actual: ds('50', '25', '0', '0') },
-    { accountId: 'moved', section: 'other' as const, budget: ds('9', '9', '9', '9'), actual: ds('9', '9', '9', '9') },
+    // Balance-sheet accounts: actual = net movement of the period in the account's normal direction.
+    { accountId: 'equipment', section: 'asset' as const, budget: ds('5000', '0', '0', '0'), actual: ds('6000', '-200', '0', '0') },
+    { accountId: 'loan', section: 'liability' as const, budget: ds('2000', '0', '0', '0'), actual: ds('1500', '-100', '0', '0') },
+    { accountId: 'capital', section: 'equity' as const, budget: ds('1000', '0', '0', '0'), actual: ds('1000', '0', '0', '0') },
   ];
 
   it('compares every account per period and in total', () => {
@@ -153,7 +156,7 @@ describe('budget vs actuals', () => {
     expect(c.accounts.find((a) => a.accountId === 'ads')?.periods[1]?.variancePercent).toBeNull();
   });
 
-  it('totals income, expenses and net (income − expenses), leaving out accounts that are neither', () => {
+  it('totals income, expenses and net (income − expenses); balance-sheet accounts never enter net profit', () => {
     const c = compareBudget(accounts, 3);
     expect(c.totals.income.total).toEqual({ budget: '4000.00', actual: '2000.00', variance: '-2000.00', variancePercent: '-50.00' });
     expect(c.totals.expense.periods[0]).toEqual({ budget: '500.00', actual: '450.00', variance: '-50.00', variancePercent: '-10.00' });
@@ -169,11 +172,30 @@ describe('budget vs actuals', () => {
     expect(c.totals.net.total).toMatchObject({ budget: '1100.00', actual: '1025.00', variance: '-75.00' });
   });
 
-  it('classifies accounts by type', () => {
-    expect([sectionOf('income'), sectionOf('expense'), sectionOf('asset')]).toEqual(['income', 'expense', 'other']);
+  it('totals assets, liabilities and equity per section, with variance = actual − budget', () => {
+    const c = compareBudget(accounts, 3);
+    // More was spent on equipment than planned: the asset grew by more than budgeted (+1000) …
+    expect(c.totals.asset.periods[0]).toEqual({ budget: '5000.00', actual: '6000.00', variance: '1000.00', variancePercent: '20.00' });
+    // … and a movement against the normal direction (depreciation, a repayment) is a negative actual.
+    expect(c.totals.asset.periods[1]).toEqual({ budget: '0.00', actual: '-200.00', variance: '-200.00', variancePercent: null });
+    expect(c.totals.asset.total).toEqual({ budget: '5000.00', actual: '5800.00', variance: '800.00', variancePercent: '16.00' });
+    // Borrowed less than planned: a liability below budget has a negative variance.
+    expect(c.totals.liability.total).toEqual({ budget: '2000.00', actual: '1400.00', variance: '-600.00', variancePercent: '-30.00' });
+    expect(c.totals.equity.total).toEqual({ budget: '1000.00', actual: '1000.00', variance: '0.00', variancePercent: '0.00' });
+    expect(c.accounts.find((a) => a.accountId === 'loan')).toMatchObject({ section: 'liability', total: { variance: '-600.00' } });
   });
 
-  it('lists the income section before the expense section, each by code then name (Zoho order)', () => {
+  it('gives empty sections zero totals', () => {
+    const c = compareBudget(accounts.filter((a) => a.section === 'income'), 0);
+    expect(c.totals.asset.total).toEqual({ budget: '0.00', actual: '0.00', variance: '0.00', variancePercent: null });
+    expect(c.totals.net.total).toMatchObject({ budget: '1000.00', actual: '1100.00' });
+  });
+
+  it('classifies accounts by type', () => {
+    expect([sectionOf('income'), sectionOf('expense'), sectionOf('asset'), sectionOf('liability'), sectionOf('equity')]).toEqual(['income', 'expense', 'asset', 'liability', 'equity']);
+  });
+
+  it('lists income, expenses, assets, liabilities and equity, each by code then name (Zoho order)', () => {
     const accounts = [
       { code: '6030', name: 'Rent Expense', type: 'expense' },
       { code: null, name: 'zeta income', type: 'income' },
@@ -182,10 +204,13 @@ describe('budget vs actuals', () => {
       { code: null, name: 'Alpha income', type: 'income' },
       { code: '4000', name: 'Sales', type: 'income' },
       { code: '6900', name: 'Rounding Off', type: 'expense' },
-      { code: '1000', name: 'Moved to assets', type: 'asset' },
+      { code: '3000', name: "Owner's Equity", type: 'equity' },
+      { code: '2100', name: 'Bank Loan', type: 'liability' },
+      { code: '1500', name: 'Furniture', type: 'asset' },
+      { code: '1000', name: 'Cash', type: 'asset' },
     ];
     expect([...accounts].sort(compareBudgetAccounts).map((a) => a.name)).toEqual([
-      'Sales', 'Other Income', 'Alpha income', 'zeta income', 'Cost of Goods Sold', 'Rent Expense', 'Rounding Off', 'Moved to assets',
+      'Sales', 'Other Income', 'Alpha income', 'zeta income', 'Cost of Goods Sold', 'Rent Expense', 'Rounding Off', 'Cash', 'Furniture', 'Bank Loan', "Owner's Equity",
     ]);
   });
 });

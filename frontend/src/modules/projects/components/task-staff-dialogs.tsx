@@ -10,7 +10,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { projectApi, projectKeys, useStaffOptions, type Project, type ProjectStaffMember, type ProjectTask } from '../api';
-import { validRate } from '../lib/project-form';
+import { formatMinutes } from '../lib/duration';
+import { budgetHoursProblem, budgetMinutesOf, validRate } from '../lib/project-form';
 
 function useProjectSaved(onClose: () => void) {
   const qc = useQueryClient();
@@ -37,19 +38,22 @@ function TaskForm({ project, task, onClose }: { project: Project; task: ProjectT
   const [rate, setRate] = useState(task?.ratePerHour ?? '');
   const [billable, setBillable] = useState(task?.billable ?? true);
   const [status, setStatus] = useState<'active' | 'inactive'>(task?.status ?? 'active');
-  const [errors, setErrors] = useState<{ name?: string; rate?: string; description?: string }>({});
+  const budgeted = project.budgetType === 'hours_per_task';
+  const [budget, setBudget] = useState(task?.budgetMinutes != null ? formatMinutes(task.budgetMinutes) : '');
+  const [errors, setErrors] = useState<{ name?: string; rate?: string; description?: string; budget?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const done = useProjectSaved(onClose);
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), description: description.trim() || null, ratePerHour: validRate(rate), billable };
+      const body = { name: name.trim(), description: description.trim() || null, ratePerHour: validRate(rate), billable, ...(budgeted ? { budgetMinutes: budgetMinutesOf(budget) } : {}) };
       return task ? projectApi.updateTask(project.id, task.id, { ...body, status }) : projectApi.addTask(project.id, body);
     },
     onSuccess: (p) => { done(p, task ? 'Task updated' : 'Task added'); },
     onError: (err) => {
       const e = asApiError(err);
       if (e.code === 'DUPLICATE_RECORD') setErrors({ name: e.message });
+      else if (e.rule === 'budget_task_hours_required') setErrors({ budget: e.message });
       else setFailure(e.message);
     },
   });
@@ -60,6 +64,8 @@ function TaskForm({ project, task, onClose }: { project: Project; task: ProjectT
     else if (name.trim().length > 100) next.name = 'At most 100 characters';
     if (description.trim().length > 500) next.description = 'At most 500 characters';
     if (rate.trim() && !validRate(rate)) next.rate = 'A rate with up to 4 decimals';
+    const budgetProblem = budgeted ? budgetHoursProblem(budget) : null;
+    if (budgetProblem) next.budget = budgetProblem;
     setErrors(next);
     setFailure(null);
     if (Object.keys(next).length === 0) save.mutate();
@@ -87,6 +93,11 @@ function TaskForm({ project, task, onClose }: { project: Project; task: ProjectT
         <FormField label="Rate per hour (₹)" error={errors.rate} hint={project.billingMethod === 'task_hours' ? 'Billed for each hour of this task.' : 'Used only if the project bills task hours.'}>
           {(f) => <Input {...f} value={rate} inputMode="decimal" autoComplete="off" onChange={(e) => { setRate(e.target.value); }} />}
         </FormField>
+        {budgeted && (
+          <FormField label="Budget hours" error={errors.budget} hint="Hours (12) or hours and minutes (12:30). The project budgets hours per task.">
+            {(f) => <Input {...f} value={budget} inputMode="decimal" autoComplete="off" onChange={(e) => { setBudget(e.target.value); }} />}
+          </FormField>
+        )}
         {task && (
           <FormField label="Status" hint="Time cannot be logged on an inactive task.">
             {(f) => (
@@ -124,16 +135,22 @@ function StaffForm({ project, member, onClose }: { project: Project; member: Pro
   const available = (options.data ?? []).filter((o) => !onProject.has(o.id));
   const [employeeId, setEmployeeId] = useState('');
   const [rate, setRate] = useState(member?.ratePerHour ?? '');
-  const [errors, setErrors] = useState<{ employee?: string; rate?: string }>({});
+  const budgeted = project.budgetType === 'hours_per_staff';
+  const [budget, setBudget] = useState(member?.budgetMinutes != null ? formatMinutes(member.budgetMinutes) : '');
+  const [errors, setErrors] = useState<{ employee?: string; rate?: string; budget?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const done = useProjectSaved(onClose);
 
   const save = useMutation({
-    mutationFn: () => (member ? projectApi.updateStaff(project.id, member.id, { ratePerHour: validRate(rate) }) : projectApi.addStaff(project.id, { employeeId, ratePerHour: validRate(rate) })),
-    onSuccess: (p) => { done(p, member ? 'Rate updated' : 'Staff member added'); },
+    mutationFn: () => {
+      const body = { ratePerHour: validRate(rate), ...(budgeted ? { budgetMinutes: budgetMinutesOf(budget) } : {}) };
+      return member ? projectApi.updateStaff(project.id, member.id, body) : projectApi.addStaff(project.id, { employeeId, ...body });
+    },
+    onSuccess: (p) => { done(p, member ? (budgeted ? 'Staff member updated' : 'Rate updated') : 'Staff member added'); },
     onError: (err) => {
       const e = asApiError(err);
       if (e.rule === 'employee_unknown' || e.rule === 'staff_duplicate') setErrors({ employee: e.message });
+      else if (e.rule === 'budget_staff_hours_required') setErrors({ budget: e.message });
       else setFailure(e.message);
     },
   });
@@ -142,6 +159,8 @@ function StaffForm({ project, member, onClose }: { project: Project; member: Pro
     const next: typeof errors = {};
     if (!member && !employeeId) next.employee = 'Choose an employee';
     if (rate.trim() && !validRate(rate)) next.rate = 'A rate with up to 4 decimals';
+    const budgetProblem = budgeted ? budgetHoursProblem(budget) : null;
+    if (budgetProblem) next.budget = budgetProblem;
     setErrors(next);
     setFailure(null);
     if (Object.keys(next).length === 0) save.mutate();
@@ -149,12 +168,12 @@ function StaffForm({ project, member, onClose }: { project: Project; member: Pro
 
   return (
     <DialogContent
-      title={member ? `Rate of ${member.name}` : 'Add staff member'}
+      title={member ? (budgeted ? `Rate and budget of ${member.name}` : `Rate of ${member.name}`) : 'Add staff member'}
       description={project.projectName}
       footer={
         <>
           <Button variant="secondary" disabled={save.isPending} onClick={onClose}>Cancel</Button>
-          <Button loading={save.isPending} onClick={submit}>{member ? 'Save rate' : 'Add to project'}</Button>
+          <Button loading={save.isPending} onClick={submit}>{member ? (budgeted ? 'Save' : 'Save rate') : 'Add to project'}</Button>
         </>
       }
     >
@@ -177,6 +196,11 @@ function StaffForm({ project, member, onClose }: { project: Project; member: Pro
         <FormField label="Rate per hour (₹)" error={errors.rate} hint={project.billingMethod === 'staff_hours' ? 'Billed for each hour this person logs.' : 'Used only if the project bills staff hours.'}>
           {(f) => <Input {...f} value={rate} inputMode="decimal" autoComplete="off" onChange={(e) => { setRate(e.target.value); }} />}
         </FormField>
+        {budgeted && (
+          <FormField label="Budget hours" error={errors.budget} hint="Hours (12) or hours and minutes (12:30). The project budgets hours per staff member.">
+            {(f) => <Input {...f} value={budget} inputMode="decimal" autoComplete="off" onChange={(e) => { setBudget(e.target.value); }} />}
+          </FormField>
+        )}
       </form>
     </DialogContent>
   );

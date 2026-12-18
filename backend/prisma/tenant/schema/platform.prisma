@@ -115,6 +115,16 @@ model OrgIdentity {
   projectStaff               ProjectStaff[]
   timeEntries                TimeEntry[]
   projectInvoices            ProjectInvoice[]
+  warehouses                 Warehouse[]
+  stockMovements             StockMovement[]
+  inventoryAdjustments       InventoryAdjustment[]
+  inventoryAdjustmentLines   InventoryAdjustmentLine[]
+  transferOrders             TransferOrder[]
+  transferOrderLines         TransferOrderLine[]
+  gstReturnFilings           GstReturnFiling[]
+  eInvoiceRecords            EInvoiceRecord[]
+  payrollStatutorySettings   PayrollStatutorySettings?
+  professionalTaxSlabs       ProfessionalTaxSlab[]
 
   @@map("org_identity")
 }

@@ -1,6 +1,6 @@
 /**
- * Recurring bills (Module 4) across modules: profile → bills made on each
- * occurrence (draft, or approved and posted) → schedule moves on; idempotent
+ * Recurring bills (Module 4) across modules: profile â†’ bills made on each
+ * occurrence (draft, or approved and posted) â†’ schedule moves on; idempotent
  * under repeated and concurrent generation; failures recorded on the profile;
  * stop / resume / expiry; the scheduler entry point with the system actor.
  * Test organisations 9001/9002 only.
@@ -88,15 +88,32 @@ afterAll(async () => {
 });
 
 describe('profiles', () => {
-  it('a profile starting today makes its first bill right away: a draft numbered <profile>/<date>', async () => {
+  it('a profile starting today makes its first bill right away, numbered <profile>/<date>; an approver\'s profile makes Open bills by default', async () => {
     const p = await create({ profileName: 'Office rent', vendorId: vendor, frequencyUnit: 'month', startDate: today, paymentTermDays: 15, orderNumber: 'LEASE-7', lines: [rent('25000')] });
     expect(p.profileNumber).toMatch(/^RB-\d+$/);
-    expect(p).toMatchObject({ status: 'active', schedule: 'Every month', total: '29500.00', taxTotal: '4500.00', lastRunDate: today, lastError: null, runCount: 1 });
+    expect(p).toMatchObject({ status: 'active', schedule: 'Every month', total: '29500.00', taxTotal: '4500.00', lastRunDate: today, lastError: null, runCount: 1, autoApprove: true });
     expect(p.nextRunDate).toBe(occurrenceAt({ start: today, unit: 'month', interval: 1 }, 1));
     const run = p.runs[0];
-    expect(run).toMatchObject({ occurrenceDate: today, createdByType: 'user', bill: { billNumber: `${p.profileNumber}/${compact(today)}`, billDate: today, status: 'draft', total: '29500.00' } });
+    expect(run).toMatchObject({ occurrenceDate: today, createdByType: 'user', bill: { billNumber: `${p.profileNumber}/${compact(today)}`, billDate: today, status: 'open', total: '29500.00' } });
     const bill = await admin.ok<Bill>(admin.get(`/bills/${run?.bill?.id ?? ''}`));
-    expect(bill).toMatchObject({ paymentTermDays: 15, dueDate: addDays(today, 15), status: 'draft' });
+    expect(bill).toMatchObject({ paymentTermDays: 15, dueDate: addDays(today, 15), status: 'open' });
+    const journals = await admin.ok<unknown[]>(admin.get(`/journals?sourceType=bill&sourceId=${bill.id}`));
+    expect(journals).toHaveLength(1);
+  });
+
+  it('approvers may choose drafts; without the approve permission profiles make drafts by default and cannot make Open bills', async () => {
+    const drafts = await create(profile({ profileName: 'Draft rent', startDate: today, autoApprove: false }));
+    expect(drafts.autoApprove).toBe(false);
+    expect(drafts.runs[0]?.bill).toMatchObject({ billNumber: `${drafts.profileNumber}/${compact(today)}`, status: 'draft' });
+    expect(await admin.ok<unknown[]>(admin.get(`/journals?sourceType=bill&sourceId=${drafts.runs[0]?.bill?.id ?? ''}`))).toHaveLength(0);
+    const accountant = await Books.signIn(rt, 'accountant', '9001');
+    expect((await create(profile(), accountant)).autoApprove).toBe(true);
+    const staff = await Books.signIn(rt, 'staff', '9001');
+    const own = await create(profile({ startDate: today }), staff);
+    expect(own.autoApprove).toBe(false);
+    expect(own.runs[0]?.bill?.status).toBe('draft');
+    expect((await create(profile({ autoApprove: false }), staff)).autoApprove).toBe(false);
+    await staff.fails(staff.post('/recurring-bills', profile({ autoApprove: true })), 403, 'FORBIDDEN');
   });
 
   it('names are unique regardless of case; the start date is today or later; the end date not before it', async () => {
@@ -124,7 +141,7 @@ describe('profiles', () => {
     // Moving the start to today makes today's bill right away, as on create.
     const moved = await admin.ok<Profile>(admin.put(`/recurring-bills/${p.id}`, { version: renamed.version, startDate: today }));
     expect(moved).toMatchObject({ lastRunDate: today, nextRunDate: addDays(today, 14), runCount: 1 });
-    expect(moved.runs[0]?.bill).toMatchObject({ billDate: today, total: '2360.00', status: 'draft' });
+    expect(moved.runs[0]?.bill).toMatchObject({ billDate: today, total: '2360.00', status: 'open' });
   });
 });
 
@@ -136,7 +153,7 @@ describe('generation', () => {
     const dates = [-21, -14, -7, 0].map((n) => addDays(today, n));
     expect(g.created).toBe(4);
     expect(g.error).toBeNull();
-    expect(g.bills.map((b) => [b.occurrenceDate, b.billNumber, b.status])).toEqual(dates.map((d) => [d, `${p.profileNumber}/${compact(d)}`, 'draft']));
+    expect(g.bills.map((b) => [b.occurrenceDate, b.billNumber, b.status])).toEqual(dates.map((d) => [d, `${p.profileNumber}/${compact(d)}`, 'open']));
     expect(g.profile).toMatchObject({ lastRunDate: today, nextRunDate: addDays(today, 7), runCount: 4, status: 'active' });
     // The same occurrences are never made twice.
     await admin.fails(admin.post(`/recurring-bills/${p.id}/generate`), 422, 'nothing_due');
@@ -166,6 +183,17 @@ describe('generation', () => {
     await staff.fails(staff.put(`/recurring-bills/${p.id}`, { version: p.version, notes: 'x' }), 403, 'FORBIDDEN');
     const own = await create(profile(), staff);
     expect(own.autoApprove).toBe(false);
+
+    // Resuming restarts automatic approval, so it too is for approvers only.
+    const fresh = await create(profile({ autoApprove: true }));
+    const stopped = await admin.ok<Profile>(admin.post(`/recurring-bills/${fresh.id}/stop`, { version: fresh.version }));
+    const e = await staff.fails(staff.post(`/recurring-bills/${fresh.id}/resume`, { version: stopped.version }), 403, 'FORBIDDEN');
+    expect(e.message).toMatch(/resume a profile that approves its bills automatically/);
+    expect((await get(fresh.id)).status).toBe('stopped');
+    expect((await admin.ok<Profile>(admin.post(`/recurring-bills/${fresh.id}/resume`, { version: stopped.version }))).status).toBe('active');
+    // A profile that makes drafts can still be resumed by staff.
+    const ownStopped = await staff.ok<Profile>(staff.post(`/recurring-bills/${own.id}/stop`, { version: own.version }));
+    expect((await staff.ok<Profile>(staff.post(`/recurring-bills/${own.id}/resume`, { version: ownStopped.version }))).status).toBe('active');
   });
 
   it('a bill that cannot be approved stays a draft and the profile says why', async () => {
@@ -244,7 +272,7 @@ describe('stop, resume and expiry', () => {
     const billId = p.runs[0]?.bill?.id ?? '';
     await admin.ok(admin.delete(`/recurring-bills/${p.id}`), 204);
     await admin.fails(admin.get(`/recurring-bills/${p.id}`), 404, 'RESOURCE_NOT_FOUND');
-    expect((await admin.ok<Bill>(admin.get(`/bills/${billId}`))).status).toBe('draft');
+    expect((await admin.ok<Bill>(admin.get(`/bills/${billId}`))).status).toBe('open');
   });
 });
 

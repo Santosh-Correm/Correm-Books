@@ -13,7 +13,13 @@ const recurringBillFields = {
   startDate: IsoDate.optional().openapi({ description: 'Date of the first bill; today or later (defaults to today, India time)' }),
   endDate: IsoDate.optional().nullable().openapi({ description: 'Last date a bill may be dated; null = never expires' }),
   paymentTermDays: z.number().int().min(0).max(3650).optional().nullable().openapi({ description: "Payment terms of each bill in days; null = the vendor's terms" }),
-  autoApprove: z.boolean().optional().openapi({ description: 'Approve (post) each bill as it is created instead of leaving a draft; needs the approve permission' }),
+  autoApprove: z
+    .boolean()
+    .optional()
+    .openapi({
+      description:
+        'true: each bill is approved (posted) as it is created, an open bill as in Zoho Books; false: each bill is left as a draft. Setting true needs purchases:approve. When left out on create: true if the user has purchases:approve, otherwise false; on edit: unchanged.',
+    }),
   orderNumber: OptionalText(100),
   sourceOfSupply: PlaceOfSupplySchema.optional().openapi({ description: "State the supply comes from; defaults to the vendor's" }),
   reverseCharge: z.boolean().optional(),

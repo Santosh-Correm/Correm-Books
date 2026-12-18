@@ -3,24 +3,29 @@
 The browser application for CORREM BOOKS, the accounting app inside Correm Suite. It looks like Correm
 HRMS and follows Zoho Books' workflows. It talks only to the CORREM BOOKS backend in `../backend`.
 
-Status on 2026-12-17: built and tested against the local backend in development mode. **Not deployed**:
-going live needs the owner's approval.
+Status on 2026-12-18: built and tested against the local backend in development mode. Seven features that
+were "Not available yet" were built that day: recurring invoices, delivery challans, recurring bills,
+purchase returns, budgets, employees with manual payroll, and projects with timesheets. **Not deployed.** The work
+up to 13:20 that day is in commit `da35d13` on `main`; later changes are not committed yet. Pushing to the
+repository and going live both need the owner's approval.
 
 ## What it does
 
 | Area | Pages |
 |---|---|
 | Contacts | Customers, vendors: list, create/edit, details with transactions, statement, contacts, addresses, attachments, history, CSV import/export |
-| Sales | Estimates, sales orders, invoices, payments received, credit notes |
-| Purchases | Purchase orders, bills, payments made, vendor credits |
-| Accounting | Chart of accounts, journals (manual and system), general ledger, trial balance, ledger check |
+| Sales | Estimates, sales orders, delivery challans (convert to a draft invoice), invoices, recurring invoices, payments received, credit notes |
+| Purchases | Purchase orders, bills, recurring bills, purchase returns (credited through a vendor credit), payments made, vendor credits |
+| Accounting | Chart of accounts, journals (manual and system), general ledger, trial balance, ledger check, budgets with Budget vs Actuals |
 | Banking | Bank accounts, statement import, match/categorise/exclude, reconciliation, transfers |
 | Inventory | Items (goods and services) |
 | Expenses | Expenses with submit → approve → reimburse, receipts |
 | GST | GST summary, tax rates, GSTIN check |
 | Reports | Profit and loss, balance sheet, cash flow, trial balance, general ledger, ageing, balances, sales/purchases by party, GST summary, CSV export |
+| Employees & payroll | Employees; manual payroll runs (approve posts the journal, record payment, void reverses it), pay statements and payroll summary. Amounts are entered by hand: no PF, ESI, professional tax or TDS is calculated, and payroll is never presented as compliant. Admins and accountants only |
+| Projects | Projects with tasks and staff, timesheets (list, weekly view, timer), invoicing unbilled time or a fixed cost to a draft invoice, with a choice of how time is shown on the invoice |
 | Security, settings | My permissions and sessions, audit log; organisation profile, numbering, payment terms, lock date, my preferences |
-| Not available yet | Payroll, projects, stock, GST filing/IRN/e-way bill, recurring documents, budgets, delivery challans, purchase returns, approvals beyond expenses, connectors. Each has an honest page; see `FRONTEND_BACKEND_API_GAPS.md` |
+| Not available yet | Stock and warehouses, GST filing/IRN/e-way bill, recurring journals, approvals beyond expenses, connectors. Each has an honest page or is simply not offered; see `FRONTEND_BACKEND_API_GAPS.md` |
 
 ## Stack
 
@@ -47,9 +52,12 @@ worker and this app together (on port 5180), waits for each and checks they can 
 To run this app on its own when port 5173 is taken: `npx vite --port 5180 --strictPort`, and start the
 backend with `APP_BASE_URL=http://localhost:5180` so its redirects come back to the right address.
 
-Signing in: in production the session comes from Correm Suite single sign-on; the app has **no login or
-sign-up screen of its own**. When the backend runs with `AUTH_MODE=dev`, `/dev/sign-in` offers fixture users
-for the **test organisations 9001 and 9002 only**; the backend refuses that page in any other mode.
+Signing in: in production the session comes from Correm Suite single sign-on; the app has **no login,
+password or sign-up screen of its own**. When the backend runs with `AUTH_MODE=dev`, `/dev/sign-in` offers
+fixture users for the **test organisations 9001 and 9002 only**; in any other mode the backend refuses the
+fixture endpoints and the page offers only "Continue with Correm Suite". The sign-in pages (since
+2026-12-18) have a split layout like the Correm HRMS sign-in: a dark brand panel on the left, the form or
+message on the right, and a light/dark switch.
 
 ## Scripts
 
@@ -73,7 +81,7 @@ organisations 9001 and 9002 only.
 ```text
 src/
   api/          typed client (openapi-fetch), error mapping, 401 → suite sign-in redirect, generated schema
-  app/          providers (query, session, theme, preferences), router, route guards, navigation, system pages
+  app/          providers (query, session, theme, preferences), router and its error page, route guards, navigation, system pages
   components/   ui/ primitives · layout/ shell · data-display/ · forms/ · feedback/ · common/ (lines, journal, attachments, audit)
                 party/ (customers and vendors) · trade/ (all sales and purchase documents and payments)
   layouts/      AppLayout (sidebar, header, skip link), AuthLayout
@@ -87,13 +95,19 @@ Rules every page follows are in `FRONTEND_CONVENTIONS.md`. In short:
 - **The backend is the source of truth.** Amounts are decimal strings from the API. Form totals are a
   labelled preview, calculated with decimal.js using the same rules as the backend, and are replaced by the
   backend's figures once saved.
-- **Security.** The session is the backend's `__Host-` HttpOnly cookie; nothing secret is stored in the
-  browser. Every mutation sends `X-App-Request: 1`. A 401 sends the browser to the suite sign-in, and a user
+- **Security.** The session is the backend's `__Host-` HttpOnly cookie; no token or secret is stored in the
+  browser. Only UI state is kept there: the theme, the sidebar state, hidden table columns, a running
+  timesheet timer's start time (`cb.timer.<userId>`) and a `sessionStorage` flag that limits automatic
+  reloads. Every mutation sends `X-App-Request: 1`. A 401 sends the browser to the suite sign-in, and a user
   without a seat to "No access". Pages and actions are hidden by permission, and the backend checks again.
 - **Money-moving requests** (payments, refunds, transfers, categorisation) send an `Idempotency-Key`,
   reuse it if the user retries after a failure, and are **never retried automatically**.
 - **Nothing is faked.** A missing capability shows "Not available yet" and is listed in the gap register.
-  Filing, IRN and e-way bills are never shown as successful.
+  Filing, IRN and e-way bills are never shown as successful. Payroll is manual and never presented as
+  statutorily compliant.
+- **A page that cannot open** (its code could not load, for example after a new version was deployed)
+  reloads once, then says "This page could not be opened" and offers Reload page and Go to dashboard; the
+  header and sidebar keep working. The router's developer error screen is never shown.
 
 ## Documents
 

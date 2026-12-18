@@ -113,6 +113,8 @@ export const NAVIGATION: NavGroup[] = [
         children: [
           { label: 'Employees', to: '/employees' },
           { label: 'Payroll', to: '/employees/payroll', permission: ['payroll', 'view'] },
+          { label: 'Statutory summary', to: '/employees/payroll/statutory-summary', permission: ['payroll', 'view'] },
+          { label: 'Payroll settings', to: '/employees/payroll/settings', permission: ['payroll', 'view'] },
         ],
       },
       {

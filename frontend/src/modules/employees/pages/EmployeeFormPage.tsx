@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { asApiError } from '@/api/errors';
+import { useSession } from '@/app/providers/session';
 import { StatusBadge } from '@/components/data-display/status-badge';
 import { ErrorState, InlineAlert } from '@/components/feedback/states';
 import { notify } from '@/components/feedback/toast';
@@ -13,7 +14,9 @@ import { applyServerErrors } from '@/components/forms/server-errors';
 import { PageContainer, PageHeader, PageLoader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input, Textarea } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { RefreshIcon } from '@/constants/icons';
 import { AFTER_SAVE, UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { employeeApi, employeeKeys, type Employee } from '../api';
@@ -23,7 +26,7 @@ import {
 import { PayComponentsEditor } from '../components/pay-components-editor';
 import { applyRuleField } from '../components/shared';
 
-/** Add or edit an employee: basic details, salary bank account (write-only number), standing monthly pay and notes. */
+/** Add or edit an employee: basic details, salary bank account (write-only number), standing monthly pay, statutory details and notes. */
 export default function EmployeeFormPage() {
   const { id } = useParams();
   const existing = useQuery({ queryKey: employeeKeys.one(id ?? ''), queryFn: ({ signal }) => employeeApi.get(id ?? '', signal), enabled: !!id });
@@ -36,6 +39,7 @@ export default function EmployeeFormPage() {
 function EmployeeForm({ existing, defaults }: { existing: Employee | undefined; defaults: EmployeeFormValues }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { can } = useSession();
   const form = useForm<EmployeeFormValues>({ resolver: zodResolver(employeeFormSchema), defaultValues: defaults, mode: 'onTouched' });
   const { register, control, handleSubmit, setValue, setError, formState } = form;
   const { errors, isDirty } = formState;
@@ -197,13 +201,58 @@ function EmployeeForm({ existing, defaults }: { existing: Employee | undefined; 
         <Card>
           <CardHeader
             title="Standing monthly pay"
-            description="The earnings and deductions you pay this employee each month, as you enter them. New payroll runs start from these; you can change them in each run. Totals are a preview."
+            description="The earnings and other deductions you pay this employee each month, as you enter them. New payroll runs start from these; you can change them in each run. Totals are a preview before PF, ESI, professional tax and TDS."
           />
           <CardBody className="space-y-4">
             <InlineAlert tone="info">
-              Enter deductions such as PF, ESI, professional tax or TDS only as amounts you have worked out with your payroll adviser — CORREM BOOKS does not calculate them.
+              Do not enter PF, ESI, professional tax or TDS here as deductions. When they are switched on in Payroll settings, payroll runs add them from your organisation's rates. Tick “Counts toward PF wages” on the earnings your PF is worked out on.
             </InlineAlert>
-            <PayComponentsEditor control={control} register={register} name="salaryComponents" errors={errors} label="Standing pay" />
+            <PayComponentsEditor control={control} register={register} name="salaryComponents" errors={errors} label="Standing pay" showPfWage previewLabel="Before statutory deductions" />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Statutory deductions"
+            description="Which statutory deductions apply to this employee. They are used only when switched on in Payroll settings, with the rates, ceilings and slabs your organisation entered. Professional tax uses the work location state."
+          />
+          <CardBody className="space-y-5">
+            <InlineAlert tone="warning" title="Not verified as compliant">
+              CORREM BOOKS does not decide whether PF, ESI or professional tax applies to an employee, and does not verify the amounts. Check with your payroll adviser.
+              {can('payroll', 'view') && (
+                <>
+                  {' '}
+                  <Link to="/employees/payroll/settings" className="font-medium text-accent hover:underline">Open Payroll settings</Link>
+                </>
+              )}
+            </InlineAlert>
+            <FormSection title="Provident fund">
+              <div className="flex items-center gap-2 md:col-span-2">
+                <Controller control={control} name="pfApplicable" render={({ field }) => <Checkbox id="employee-pf-applicable" checked={field.value} onCheckedChange={(v) => { field.onChange(v); }} />} />
+                <Label htmlFor="employee-pf-applicable">PF applies to this employee</Label>
+              </div>
+              <FormField label="UAN" error={errors.uan?.message} hint="Universal account number, 12 digits. Optional.">
+                {(f) => <Input {...f} {...register('uan')} inputMode="numeric" maxLength={12} autoComplete="off" className="font-mono" />}
+              </FormField>
+            </FormSection>
+            <FormSection title="Employees' State Insurance">
+              <div className="flex items-center gap-2 md:col-span-2">
+                <Controller control={control} name="esiApplicable" render={({ field }) => <Checkbox id="employee-esi-applicable" checked={field.value} onCheckedChange={(v) => { field.onChange(v); }} />} />
+                <Label htmlFor="employee-esi-applicable">ESI applies to this employee</Label>
+              </div>
+              <FormField label="ESI number" error={errors.esiNumber?.message} hint="10 to 17 digits. Optional.">
+                {(f) => <Input {...f} {...register('esiNumber')} inputMode="numeric" maxLength={17} autoComplete="off" className="font-mono" />}
+              </FormField>
+            </FormSection>
+            <FormSection title="Professional tax and TDS">
+              <div className="flex items-center gap-2 md:col-span-2">
+                <Controller control={control} name="ptApplicable" render={({ field }) => <Checkbox id="employee-pt-applicable" checked={field.value} onCheckedChange={(v) => { field.onChange(v); }} />} />
+                <Label htmlFor="employee-pt-applicable">Professional tax applies to this employee (slab of the work location state)</Label>
+              </div>
+              <FormField label="Monthly TDS on salary" error={errors.monthlyTds?.message} hint="The amount you have worked out with your tax adviser. CORREM BOOKS does not calculate income tax. Leave empty for none.">
+                {(f) => <Input {...f} {...register('monthlyTds')} inputMode="decimal" maxLength={20} autoComplete="off" className="text-right font-mono" />}
+              </FormField>
+            </FormSection>
           </CardBody>
         </Card>
 

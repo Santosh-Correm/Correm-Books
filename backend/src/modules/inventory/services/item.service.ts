@@ -17,12 +17,14 @@ import { recordLifecycle } from '../../shared/record-lifecycle.js';
 registerUniqueConstraint('items_name_key', 'An item with this name already exists.', 'name');
 registerUniqueConstraint('items_sku_key', 'An item with this SKU already exists.', 'sku');
 
-const AUDITED = ['itemType', 'name', 'sku', 'unit', 'hsnSac', 'description', 'sellable', 'sellingPrice', 'salesAccountId', 'purchasable', 'purchasePrice', 'purchaseAccountId', 'taxRateId', 'trackInventory', 'reorderLevel', 'status'] as const;
+const AUDITED = ['itemType', 'name', 'sku', 'unit', 'hsnSac', 'description', 'sellable', 'sellingPrice', 'salesAccountId', 'purchasable', 'purchasePrice', 'purchaseAccountId', 'taxRateId', 'trackInventory', 'inventoryAccountId', 'reorderLevel', 'status'] as const;
 
 /**
- * Module 7 — item master (goods and services). Stock movements, warehouses
- * and valuation are a later milestone: until the stock ledger exists, items
- * cannot be set to track inventory (no silent half-tracking).
+ * Module 7 — item master (goods and services). Goods may track inventory:
+ * their stock is kept per warehouse by the stock ledger (stock.service) and
+ * valued FIFO in an asset account (default Inventory Asset). Like Zoho Books,
+ * tracking cannot be switched on once the item is on an approved document,
+ * nor off once it has stock movements.
  */
 export class ItemService {
   constructor(private readonly repo = new ItemRepository()) {}
@@ -30,7 +32,7 @@ export class ItemService {
   async create(ctx: ServiceContext, input: ItemCreateInput): Promise<Item> {
     return inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      const data = await this.validate(txc, input);
+      const data = await this.validate(txc, input, null);
       const item = await this.repo.create(tx, { ...data, organisationId: ctx.organisationId, name: input.name.trim(), nameKey: nameKey(input.name) });
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'item.created', entityType: 'item', entityId: item.id, metadata: { name: item.name, itemType: item.itemType } });
       await this.emit(txc, ItemEvents.created.eventType, item);
@@ -61,10 +63,11 @@ export class ItemService {
         purchaseAccountId: before.purchaseAccountId,
         taxRateId: before.taxRateId,
         trackInventory: before.trackInventory,
+        inventoryAccountId: before.inventoryAccountId,
         reorderLevel: plainOrNull(before.reorderLevel),
         ...Object.fromEntries(Object.entries(changes as Record<string, unknown>).filter(([, v]) => v !== undefined)),
       };
-      const data = await this.validate(txc, merged);
+      const data = await this.validate(txc, merged, before);
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { ...data, name: merged.name.trim(), nameKey: nameKey(merged.name) }), true, 'Item');
       const after = await this.get(txc, id);
       const diff = diffFields(this.view(before), this.view(after), AUDITED);
@@ -122,10 +125,20 @@ export class ItemService {
     return this.repo.list(ctx.db, ctx.organisationId, f, sort, offsetOf(page), page.pageSize);
   }
 
-  /** Cross-field validation and defaults (accounts by item type). */
-  private async validate(ctx: TxContext, input: ItemCreateInput) {
-    if (input.trackInventory) {
-      throw businessRule('inventory_tracking_unavailable', 'Stock tracking is not available yet: the stock ledger (movements, warehouses, valuation) is a later milestone.');
+  /** Cross-field validation and defaults (accounts by item type; inventory tracking rules). */
+  private async validate(ctx: TxContext, input: ItemCreateInput, existing: Item | null) {
+    const trackInventory = input.trackInventory ?? false;
+    if (trackInventory && input.itemType !== 'goods') throw businessRule('inventory_tracking_goods_only', 'Only goods can track inventory; services have no stock.');
+    if (existing && trackInventory !== existing.trackInventory) {
+      if (trackInventory && (await this.repo.onPostedDocuments(ctx.db, ctx.organisationId, existing.id))) {
+        throw businessRule(
+          'inventory_tracking_after_transactions',
+          `"${existing.name}" is already on approved invoices, bills, credit notes or vendor credits, so inventory tracking cannot be turned on for it. Create a new item that tracks inventory instead.`,
+        );
+      }
+      if (!trackInventory && (await this.repo.hasStockMovements(ctx.db, ctx.organisationId, existing.id))) {
+        throw businessRule('inventory_tracking_in_use', `"${existing.name}" has stock movements, so inventory tracking cannot be turned off.`);
+      }
     }
     const sellable = input.sellable ?? true;
     const purchasable = input.purchasable ?? true;
@@ -139,7 +152,22 @@ export class ItemService {
     }
     if (purchasable) {
       purchaseAccountId ??= (await accountService.bySystemKey(ctx.db, ctx.organisationId, input.itemType === 'goods' ? 'cost_of_goods_sold' : 'general_expense')).id;
-      await accountService.requireUsable(ctx.db, ctx.organisationId, purchaseAccountId, 'expense_or_asset', 'Purchase account');
+      const purchaseAccount = await accountService.requireUsable(ctx.db, ctx.organisationId, purchaseAccountId, 'expense_or_asset', 'Purchase account');
+      if (trackInventory && purchaseAccount.type !== 'expense') {
+        throw businessRule('inventory_purchase_account', `Purchase account: an item that tracks inventory books its cost of goods sold there, so choose an expense or cost of goods sold account (not "${purchaseAccount.name}").`);
+      }
+    }
+    let inventoryAccountId: string | null = null;
+    if (trackInventory) {
+      inventoryAccountId = input.inventoryAccountId ?? (await accountService.bySystemKey(ctx.db, ctx.organisationId, 'inventory_asset')).id;
+      const a = await accountService.get(ctx.db, ctx.organisationId, inventoryAccountId).catch(() => null);
+      if (!a) throw businessRule('account_unknown', 'Inventory account: the account does not exist.');
+      if (!a.isActive) throw businessRule('account_inactive', `Inventory account: account "${a.name}" is inactive.`);
+      const stockKind = a.subtype === 'stock' || (a.subtype === 'other_current_asset' && a.systemKey === null);
+      if (!stockKind) throw businessRule('inventory_account_not_allowed', `Inventory account: "${a.name}" cannot hold stock. Choose a stock or other current asset account (default Inventory Asset).`);
+      if (existing?.trackInventory && existing.inventoryAccountId !== inventoryAccountId && (await this.repo.hasStockMovements(ctx.db, ctx.organisationId, existing.id))) {
+        throw businessRule('inventory_account_locked', `"${existing.name}" has stock movements posted to its inventory account, which therefore cannot change.`);
+      }
     }
     if (input.taxRateId) await taxRateService.resolveForDocument(ctx.db, ctx.organisationId, [input.taxRateId]);
     return {
@@ -155,7 +183,8 @@ export class ItemService {
       purchasePrice: purchasable ? (input.purchasePrice ?? null) : null,
       purchaseAccountId: purchasable ? purchaseAccountId : null,
       taxRateId: input.taxRateId ?? null,
-      trackInventory: false,
+      trackInventory,
+      inventoryAccountId,
       reorderLevel: input.reorderLevel ?? null,
     };
   }

@@ -33,11 +33,11 @@ function ChartTooltip({ active, payload }: TooltipProps) {
     <div className="rounded-md border border-border bg-surface-elevated px-3 py-2 text-xs shadow-popover">
       <p className="mb-1 font-medium text-foreground">{p.title}</p>
       <p className="flex items-center gap-2 text-foreground-secondary">
-        <span className="size-2 rounded-full bg-(--bva-budget)" aria-hidden="true" />
+        <span className="size-2 rounded-full bg-(--chart-budget)" aria-hidden="true" />
         Budget: <span className="tabular text-foreground">{formatMoney(p.budget)}</span>
       </p>
       <p className="flex items-center gap-2 text-foreground-secondary">
-        <span className="size-2 rounded-full bg-(--bva-actual)" aria-hidden="true" />
+        <span className="size-2 rounded-full bg-(--chart-actual)" aria-hidden="true" />
         Actual: <span className="tabular text-foreground">{formatMoney(p.actual)}</span>
       </p>
       <p className="mt-1 text-foreground-secondary">
@@ -57,7 +57,7 @@ export function BudgetChart({ caption, points }: { caption: string; points: Budg
   const data = points.map((p) => ({ ...p, budgetValue: Number(p.budget), actualValue: Number(p.actual) }));
   const hasNegative = data.some((d) => d.budgetValue < 0 || d.actualValue < 0);
   return (
-    <figure className="[--bva-actual:#f47230] [--bva-budget:#257de0] dark:[--bva-actual:#e76624] dark:[--bva-budget:#338ced]">
+    <figure>
       <div className="h-72" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%" accessibilityLayer={false}>
@@ -67,8 +67,8 @@ export function BudgetChart({ caption, points }: { caption: string; points: Budg
             {hasNegative && <ReferenceLine y={0} stroke="var(--muted-foreground)" />}
             <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--surface-hover)' }} />
             <Legend iconType="circle" itemSorter={null} wrapperStyle={{ fontSize: 12, color: 'var(--foreground-secondary)' }} formatter={(v: string) => <span className="text-foreground-secondary">{v}</span>} />
-            <Bar dataKey="budgetValue" name="Budget" fill="var(--bva-budget)" radius={[4, 4, 0, 0]} maxBarSize={24} />
-            <Bar dataKey="actualValue" name="Actual" fill="var(--bva-actual)" radius={[4, 4, 0, 0]} maxBarSize={24} />
+            <Bar dataKey="budgetValue" name="Budget" fill="var(--chart-budget)" radius={[4, 4, 0, 0]} maxBarSize={24} />
+            <Bar dataKey="actualValue" name="Actual" fill="var(--chart-actual)" radius={[4, 4, 0, 0]} maxBarSize={24} />
           </BarChart>
         </ResponsiveContainer>
       </div>

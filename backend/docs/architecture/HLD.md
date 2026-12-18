@@ -22,7 +22,7 @@ browser ──▶ nginx ──▶ frontend (static) ──▶ /api ──▶ bac
 | Process | Entry | Does |
 |---|---|---|
 | API | `src/server.ts` | HTTP API (`/api/auth`, `/api/v1`, `/public/suite`), health at `/health` |
-| Worker | `src/worker.ts` | Delivers outbox events to handlers, runs background jobs (BullMQ on Redis) |
+| Worker | `src/worker.ts` | Delivers outbox events to handlers, runs background jobs (BullMQ on Redis). Repeating jobs on the `maintenance` queue (`src/jobs/schedulers/schedules.ts`): outbox sweep, housekeeping, and `recurring.sweep` every 15 minutes, which makes the due recurring invoices and bills of every active organisation as the system actor |
 | Migrator | `npm run migrate` | Control and per-organisation migrations; production waits for owner approval |
 
 ## Request path (`/api/v1`)
@@ -33,7 +33,8 @@ browser ──▶ nginx ──▶ frontend (static) ──▶ /api ──▶ bac
 4. Session from the `__Host-` cookie, or 401 (never data). The organisation comes from the session.
    Deleted organisation → 410. No seat or subscription → the suite's "No access" page (403 `NO_ACCESS`).
 5. Role → permission check per route (`resource:action`) on the server. Attachments also check the
-   permission of the record they belong to.
+   permission of the record they belong to; invoicing a project also needs `sales:create`. Employees and
+   payroll are their own resources, for admin and accountant only (D-49).
 6. Validation (zod). Controller → service → repository on the organisation's own database.
 7. Envelope `{ success, data, meta }` or `{ success:false, error:{ code, message, details, requestId } }`.
    Stack traces never leave the server.
@@ -49,8 +50,10 @@ How modules communicate:
 
 | Mechanism | Used for |
 |---|---|
-| Direct call through `index.ts`, inside the caller's transaction (`TxContext`) | Anything that must be atomic: posting a document, applying a payment, creating an invoice from an order, categorising a bank line as a payment |
-| Posting service (single ledger writer) | Every journal entry: idempotency key per document action, balanced, lock date, reversal with hooks |
+| Direct call through `index.ts`, inside the caller's transaction (`TxContext`) | Anything that must be atomic: posting a document, applying a payment, creating an invoice from an order, categorising a bank line as a payment, making a draft invoice from a project (`invoiceService.createIn`) |
+| Read-only lookup | Projects read employees only through `employeeLookup`, exported by the employees module's `index.ts` (id, number, name, active). Budgets, inside accounting, read posted ledger lines with `accountMonthlyTotals` |
+| Posting service (single ledger writer) | Every journal entry: idempotency key per document action, balanced, lock date, reversal with hooks. Payroll approval and payment post through it like any document |
+| Scheduled job (`recurring.sweep`) | The worker calls the sales and purchases recurring services for each active organisation; they create documents through the normal invoice and bill services, at most once per profile and occurrence date |
 | Reversal hooks (`postingService.onReverse`) | Accounting tells banking before a reversal (refuse reconciled entries, release statement lines) without depending on it |
 | Transactional outbox (`emitEvent`) | Facts for other parts and future integrations (`sales.invoice.approved`, `documents.attachment.added`, …), written in the same transaction, delivered at least once, handled at most once |
 
@@ -63,6 +66,12 @@ How modules communicate:
   service. Voiding posts a reversal dated on the document date. Database triggers keep the ledger
   balanced, append-only and closed before the lock date.
 - Non-posting documents (estimates, sales and purchase orders) feed posting documents through line links.
+  Delivery challans, purchase returns, recurring profiles and project time also post nothing themselves:
+  they make draft invoices, bills or vendor credits, which post when approved.
+- Payroll is manual (D-50, B-03): the user types each earning and deduction; approval posts Dr salary
+  expense / Cr net pay payable / Cr deductions payable, payment posts Dr payable / Cr bank or cash, and void
+  reverses what was posted. No PF, ESI, professional tax or TDS is calculated.
+- Budget vs Actuals is computed in SQL from posted ledger lines (reversals included), never in the browser.
 
 ## Data and files
 

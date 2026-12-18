@@ -1,5 +1,5 @@
 import type { TenantDb } from '../../../database/prisma-client.js';
-import type { PayComponentKind, PayrollRun, PayrollRunComponent, PayrollRunLine, PayrollRunStatus, Prisma } from '../../../generated/tenant/client.js';
+import type { PayComponentKind, PayrollRun, PayrollRunComponent, PayrollRunLine, PayrollRunStatus, PayrollStatutoryCode, Prisma } from '../../../generated/tenant/client.js';
 
 const ACCOUNT = { select: { id: true, name: true, code: true } };
 const EMPLOYEE = { select: { id: true, employeeNumber: true, firstName: true, lastName: true, department: true, designation: true, status: true } };
@@ -33,7 +33,10 @@ export interface PayrollLineRow {
   grossAmount: string;
   deductions: string;
   netAmount: string;
-  components: { kind: PayComponentKind; name: string; amount: string; position: number }[];
+  /** Employer PF and ESI contributions (calculated from the statutory settings; "0.00" otherwise). */
+  employerPf: string;
+  employerEsi: string;
+  components: { kind: PayComponentKind; name: string; amount: string; position: number; pfWage: boolean; statutoryCode: PayrollStatutoryCode | null }[];
 }
 
 const FULL = {
@@ -103,12 +106,17 @@ export class PayrollRepository {
   private async insertLines(db: TenantDb, organisationId: number, runId: string, lines: PayrollLineRow[]): Promise<void> {
     if (lines.length === 0) return;
     const created = await db.payrollRunLine.createManyAndReturn({
-      data: lines.map((l) => ({ organisationId, payrollRunId: runId, employeeId: l.employeeId, lineNumber: l.lineNumber, grossAmount: l.grossAmount, deductions: l.deductions, netAmount: l.netAmount })),
+      data: lines.map((l) => ({
+        organisationId, payrollRunId: runId, employeeId: l.employeeId, lineNumber: l.lineNumber, grossAmount: l.grossAmount, deductions: l.deductions, netAmount: l.netAmount,
+        employerPf: l.employerPf, employerEsi: l.employerEsi,
+      })),
       select: { id: true, lineNumber: true },
     });
     const idOf = new Map(created.map((c) => [c.lineNumber, c.id]));
     const components = lines.flatMap((l) =>
-      l.components.map((c) => ({ organisationId, payrollRunLineId: idOf.get(l.lineNumber) ?? '', kind: c.kind, name: c.name, amount: c.amount, position: c.position })),
+      l.components.map((c) => ({
+        organisationId, payrollRunLineId: idOf.get(l.lineNumber) ?? '', kind: c.kind, name: c.name, amount: c.amount, position: c.position, pfWage: c.pfWage, statutoryCode: c.statutoryCode,
+      })),
     );
     if (components.length > 0) await db.payrollRunComponent.createMany({ data: components });
   }
@@ -127,6 +135,30 @@ export class PayrollRepository {
       },
       select: { employeeId: true, payrollRun: { select: { id: true, payrollNumber: true, periodStart: true, periodEnd: true } } },
       take: 20,
+    });
+  }
+
+  /**
+   * Approved and paid runs whose period ends in [from, to] (oldest first), with
+   * each line's employer contributions, statutory components and the
+   * employee's PF/ESI numbers: the statutory deductions summary.
+   */
+  statutoryOfPeriod(db: TenantDb, organisationId: number, from: Date, to: Date, take: number) {
+    return db.payrollRun.findMany({
+      where: { organisationId, status: { in: ['approved', 'paid'] }, periodEnd: { gte: from, lte: to } },
+      select: {
+        id: true, payrollNumber: true, periodStart: true, periodEnd: true, status: true, statutorySnapshot: true,
+        lines: {
+          orderBy: { lineNumber: 'asc' },
+          select: {
+            employeeId: true, employerPf: true, employerEsi: true,
+            employee: { select: { id: true, employeeNumber: true, firstName: true, lastName: true, uan: true, esiNumber: true } },
+            components: { where: { statutoryCode: { not: null } }, select: { statutoryCode: true, amount: true } },
+          },
+        },
+      },
+      orderBy: [{ periodEnd: 'asc' }, { payrollNumber: 'asc' }],
+      take,
     });
   }
 

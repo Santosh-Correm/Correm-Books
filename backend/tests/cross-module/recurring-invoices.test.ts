@@ -360,6 +360,23 @@ describe('access', () => {
     expect(stopped.status).toBe('stopped');
   });
 
+  it('"Create due invoices now" by someone who may not approve leaves drafts and says why; the scheduler still approves', async () => {
+    const p = await create({ autoApprove: true, frequencyUnit: 'week', startDate: day(1) });
+    // Two past occurrences were never made.
+    await db.$executeRaw`UPDATE recurring_invoices SET start_date = ${new Date(`${day(-7)}T00:00:00Z`)}, next_run_date = ${new Date(`${day(-7)}T00:00:00Z`)} WHERE id = ${p.id}::uuid`;
+    const r = await staff.ok<{ created: { status: string; occurrenceDate: string }[] }>(staff.post(`/recurring-invoices/${p.id}/generate`), 201);
+    expect(r.created.map((c) => [c.occurrenceDate, c.status])).toEqual([[day(-7), 'draft'], [today, 'draft']]);
+    const after = await get(p.id);
+    // The reason survives the later occurrence of the same pass.
+    expect(after.lastError).toMatch(/was created as a draft: approving invoices needs the approve permission/);
+    expect(await db.journalEntry.count({ where: { sourceType: 'invoice', sourceId: { in: after.runs.map((x) => x.invoice?.id ?? '') } } })).toBe(0);
+
+    // The scheduler may approve: the next occurrence is approved and posted.
+    const next = await recurringInvoiceService.generateDue(alpha, p.id, day(7), 'system');
+    expect(next.created.map((c) => c.status)).toEqual(['approved']);
+    expect((await get(p.id)).lastError).toBeNull();
+  });
+
   it('only an approver may resume a profile that approves its invoices automatically', async () => {
     const p = await create({ autoApprove: true });
     const stopped = await admin.ok<Profile>(admin.post(`/recurring-invoices/${p.id}/stop`, { version: p.version }));

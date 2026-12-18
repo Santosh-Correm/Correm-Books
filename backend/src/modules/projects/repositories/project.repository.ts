@@ -148,6 +148,26 @@ export class ProjectRepository {
        GROUP BY te.task_id, te.employee_id`);
   }
 
+  // ---- task and staff budgets -----------------------------------------------------
+
+  /** Clears the budget of every task (the project no longer budgets hours per task). */
+  async clearTaskBudgets(db: TenantDb, organisationId: number, projectId: string): Promise<number> {
+    return (await db.projectTask.updateMany({ where: { organisationId, projectId, budgetMinutes: { not: null } }, data: { budgetMinutes: null } })).count;
+  }
+
+  /** Clears the budget of every staff member (the project no longer budgets hours per staff). */
+  async clearStaffBudgets(db: TenantDb, organisationId: number, projectId: string): Promise<number> {
+    return (await db.projectStaff.updateMany({ where: { organisationId, projectId, budgetMinutes: { not: null } }, data: { budgetMinutes: null } })).count;
+  }
+
+  countTaskBudgets(db: TenantDb, organisationId: number, projectId: string): Promise<number> {
+    return db.projectTask.count({ where: { organisationId, projectId, budgetMinutes: { not: null } } });
+  }
+
+  countStaffBudgets(db: TenantDb, organisationId: number, projectId: string): Promise<number> {
+    return db.projectStaff.count({ where: { organisationId, projectId, budgetMinutes: { not: null } } });
+  }
+
   // ---- tasks ----------------------------------------------------------------------
 
   findTask(db: TenantDb, organisationId: number, projectId: string, taskId: string): Promise<ProjectTask | null> {

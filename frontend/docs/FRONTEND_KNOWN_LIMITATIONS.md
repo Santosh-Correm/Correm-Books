@@ -5,7 +5,8 @@ button. Backend gaps are listed in full in `FRONTEND_BACKEND_API_GAPS.md` (G-01 
 
 ## Release status
 
-- **Not deployed and not committed.** Going live and pushing to the repository both need the owner's
+- **Not deployed.** The work up to 2026-12-18 13:20 is in commit `da35d13` on `main`; changes made
+  after that are not committed yet. Going live and pushing to the repository both need the owner's
   approval. The suite rules ask for the company GitHub account `corremcode-byte` and branch-based work;
   see B-09 in `backend/docs/decisions/DECISION_LOG.md`.
 - **Only tested with the development sign-in.** All browser tests use `AUTH_MODE=dev` fixture users in the
@@ -54,7 +55,7 @@ button. Backend gaps are listed in full in `FRONTEND_BACKEND_API_GAPS.md` (G-01 
 
 ## Verification limits
 
-- Every module has automated browser tests of its main workflows (110 tests, see
+- Every module has automated browser tests of its main workflows (134 tests, see
   `FRONTEND_TEST_REPORT.md`), including role limits for admin, accountant, staff and viewer. They run in
   Chrome only (desktop and Pixel 7 emulation); other browsers were not tested.
 - GST amounts on saved documents are not browser-tested, because no test organisation is GST-registered
@@ -80,7 +81,8 @@ does not warn about it; whether it should is an owner decision.
 ## Technical notes
 
 - The browser stores only UI state in `localStorage`: the theme choice (to avoid a flash before the
-  account preference loads), the sidebar state and, while a timesheet timer runs, its start time
+  account preference loads), the sidebar state, which table columns are hidden
+  (`cb-table-<table>-hidden`) and, while a timesheet timer runs, its start time
   (`cb.timer.<user id>`). `sessionStorage` holds one flag that stops a page from reloading itself more
   than once. No token, session or business data is stored in the browser.
 - **Page code that cannot load** (a new version was deployed while a tab was open, or the connection

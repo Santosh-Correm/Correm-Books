@@ -1,7 +1,14 @@
 import type { TenantDb } from '../../../database/prisma-client.js';
 import type { Invoice, InvoiceLine, InvoiceStatus, Prisma } from '../../../generated/tenant/client.js';
 
-export type InvoiceFull = Invoice & { lines: InvoiceLine[]; customer: { id: string; displayName: string } };
+/** Documents an invoice was made from (read only, for its page): a recurring profile, a delivery challan, a project. */
+export interface InvoiceOrigins {
+  recurringRuns?: { recurringInvoice: { id: string; profileName: string } }[];
+  deliveryChallans?: { id: string; challanNumber: string }[];
+  projectInvoices?: { project: { id: string; projectName: string } }[];
+}
+
+export type InvoiceFull = Invoice & { lines: InvoiceLine[]; customer: { id: string; displayName: string } } & InvoiceOrigins;
 
 export interface InvoiceFilter {
   status?: InvoiceStatus | undefined;
@@ -12,7 +19,13 @@ export interface InvoiceFilter {
   overdueOn?: Date | undefined;
 }
 
-const FULL = { lines: { orderBy: { lineNumber: 'asc' as const } }, customer: { select: { id: true, displayName: true } } };
+const FULL = {
+  lines: { orderBy: { lineNumber: 'asc' as const } },
+  customer: { select: { id: true, displayName: true } },
+  recurringRuns: { select: { recurringInvoice: { select: { id: true, profileName: true } } } },
+  deliveryChallans: { select: { id: true, challanNumber: true } },
+  projectInvoices: { select: { project: { select: { id: true, projectName: true } } } },
+};
 
 export class InvoiceRepository {
   find(db: TenantDb, organisationId: number, id: string): Promise<InvoiceFull | null> {

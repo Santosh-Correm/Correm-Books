@@ -1,8 +1,10 @@
 # Cross-Module Communication Audit
 
-Audit date: 2026-12-17. Scope: how modules talk to each other, and whether each business workflow (A–J)
-works end to end with correct ledger effects. A workflow is marked **VERIFIED** only when an automated test
-drives it through the HTTP API and checks the ledger and reports.
+Audit date: 2026-12-17, updated 2026-12-18 for recurring invoices and bills, delivery challans, purchase
+returns, budgets, employees and payroll, and projects (workflows G, H and K–O). Scope: how modules talk to
+each other, and whether each business workflow (A–O) works end to end with correct ledger effects. A
+workflow is marked **VERIFIED** only when an automated test drives it through the HTTP API and checks the
+ledger and reports.
 
 ## 1. Communication mechanisms
 
@@ -13,6 +15,25 @@ drives it through the HTTP API and checks the ledger and reports.
 | **Transactional outbox** | `emitEvent(tx, …)` in the same transaction → `outbox_events` → BullMQ `outbox.dispatch` → `EventBus` → handlers (de-duplicated in `processed_events`). | Used for side effects that may run later (notifications, webhooks, search, automation). **No financial posting depends on an event.** |
 | **Shared helpers** | `src/modules/shared/` (`document-lines`, `settlement`, `document-posting`, `purchase-posting`). | Pure calculation plus item look-up; no writes. Bills, vendor credits and expenses share one purchase posting rule; invoices and credit notes one sales rule (a credit is the exact mirror). |
 | **Reversal hook (dependency inversion)** | `postingService.onReverse(name, hook)`; registered by banking. | Called inside the reversing transaction before the reversal is posted. Banking refuses reversal of reconciled entries and releases statement lines the entry explained, so voiding a payment, expense or transfer in any module keeps banking consistent without accounting importing banking. |
+| **Scheduled job** | Worker job `recurring.sweep` (BullMQ `maintenance` queue, every 15 minutes; `runRecurringSweep` in `src/jobs/processors/job-processors.ts`) → for each active organisation, as `SYSTEM_ACTOR`: `recurringInvoiceService.generateAllDue`, then `recurringBillService.generateAllDue`. | The recurring services create documents only through `invoiceService` / `billService`. Idempotent per (profile, occurrence date); one failing organisation is logged and skipped. |
+| **Read-only lookup** | `employeeLookup` exported by `src/modules/employees/index.ts`, used by projects through `staffDirectory`. | `requireActive` (an active employee for a staff assignment or time entry), `activeOptions`, `briefs`, `displayNames`: projects see id, number, name and active status only — never pay, bank, PAN or contact details. Only the employees module writes employee tables. |
+| **Derived link status** | A source record keeps a nullable link to the document it made (`delivery_challans.invoice_id`, `purchase_returns.vendor_credit_id`, `time_entries.invoice_id`), `ON DELETE SET NULL`. | *Invoiced*, *credited* and *billed* are read from the linked document's status (not void), never stored, so voiding it in its own module, or deleting the draft, frees the source without a call back. Recurring run rows also lose their `invoice_id` / `bill_id` when a generated draft is deleted, but the run row stays, so that occurrence is never made again (D-44). The same links are read back, read-only through Prisma relations (sales does not import projects), as `origins` on one-invoice and one-bill responses: recurring profile, delivery challan, project; recurring bill profile. |
+
+### Calls added on 2026-12-18 (verified in code)
+
+No feature writes another module's tables; each goes through the owning service.
+
+| Caller | Calls | Transaction | Result |
+|---|---|---|---|
+| `deliveryChallanService.createInvoice` (sales) | `invoiceService.createIn` | Same as the challan link | Draft invoice; challan *invoiced* while it is not void |
+| `recurringInvoiceService` (sales) | `invoiceService.createIn`, then `invoiceService.approve` when the profile approves automatically | Create: with the run row and schedule; approve: its own | Draft, or approved and posted, invoice per occurrence |
+| `recurringBillService` (purchases) | `billService.createIn`, then `billService.approve` when the profile approves automatically | Same pattern | Draft, or approved and posted, bill per occurrence |
+| `purchaseReturnService.createVendorCredit` (purchases) | `vendorCreditService.createIn` | Same as the return link | Draft vendor credit; return *credited* while it is not void |
+| `payrollService` (employees) | `postingService.post` (approve, pay), `postingService.reverse` (void), `accountService.requireUsable` | Same as the status change | Journal entries with keys `payroll_run:<id>:post` / `:pay` |
+| `budgetService` (accounting) | `LedgerRepository.accountMonthlyTotals` | Read only | Actuals from posted ledger lines |
+| `projectBillingService.invoice` (projects) | `invoiceService.createIn` (sales `index.ts`) | Same as marking the time billed | One draft invoice per call |
+| `projectService`, `timeEntryService` (projects) | `employeeLookup.requireActive`, `activeOptions`, `briefs`, `displayNames` (employees `index.ts`) | Read only | Id, number, name, active status only |
+| `runRecurringSweep` (worker) | `recurringInvoiceService.generateAllDue`, `recurringBillService.generateAllDue` | One per occurrence | As the system actor, every active organisation |
 
 ### Module dependency graph (verified from imports, no cycles)
 
@@ -26,8 +47,13 @@ inventory ─▶ accounting, gst, security
 shared/document-lines ─▶ inventory
 sales ─▶ customers, accounting, gst, settings, security, shared
 purchases ─▶ vendors, accounting, gst, settings, security, shared
-  (inside sales: estimate ─▶ sales-order ─▶ invoice ─▶ order-links; inside purchases: purchase-order ─▶ bill ─▶ order-links)
+  (inside sales: estimate ─▶ sales-order ─▶ invoice ─▶ order-links; delivery-challan ─▶ invoice; recurring-invoice ─▶ invoice;
+   inside purchases: purchase-order ─▶ bill ─▶ order-links; purchase-return ─▶ bill, vendor-credit; recurring-bill ─▶ bill)
+shared/recurrence, shared/stored-lines   pure helpers (schedule dates, stored line → line input), no module imports
 expenses ─▶ accounting, customers, vendors, gst, settings, security, shared
+employees ─▶ accounting, gst, settings, security
+projects ─▶ customers, employees (employeeLookup only), sales (invoiceService), accounting, gst, security
+worker jobs ─▶ sales, purchases   (recurring.sweep calls recurringInvoiceService / recurringBillService)
 documents ─▶ security, shared   (reads other modules' records only to check an attachment target exists)
 customers, vendors, inventory, sales, purchases, expenses ─hook─▶ documents at run time
   (shared/record-lifecycle: a deleted record's attachments are removed in the same transaction, files after commit)
@@ -36,6 +62,11 @@ reports ─▶ accounting, settings
 ```
 
 Customers do **not** depend on Sales (customer history is read from the ledger), which keeps the graph acyclic.
+Sales, purchases and employees do not import projects, so the new edges add no cycle. To refuse deleting a
+party that is still referred to, the customer and vendor repositories (`hasActivity`) check, read-only and
+without importing those modules, whether any ledger line, document (invoice or bill, payment, credit note or
+vendor credit, estimate, order, challan, purchase return, expense), recurring profile or project refers to
+it; the user then gets 409 "deactivate it instead" (D-52).
 
 ### Event subscribers
 
@@ -45,7 +76,11 @@ approved/sent/voided/payment applied (payment or credit), customer payment recor
 approved/applied/refunded/voided, bill approved/voided/payment applied, vendor payment recorded/voided, vendor
 credit approved/applied/refunded/voided, expense submitted/approved/rejected/reimbursed/reimbursement
 voided/voided, bank transfer recorded/voided, statement imported, statement line explained/released,
-reconciliation completed/undone. Lock-date changes and tax-rate changes are recorded in the audit log only.
+reconciliation completed/undone. Added 2026-12-18: delivery challan issued/delivered/returned/reopened/
+voided/invoiced, recurring invoice invoice created/stopped/resumed/expired, recurring bill bill created,
+purchase return returned/credited/voided, payroll run approved/paid/voided (run totals only — per-employee pay
+never leaves the module in an event), project created/invoiced. Lock-date changes and tax-rate changes are
+recorded in the audit log only, as are budgets, employee records, recurring bill stop/resume and time entries.
 
 **Finding:** no production handler is subscribed yet. Delivery, retry, dead-lettering, re-queue and
 at-most-once handling are proven by `tests/integration/outbox.test.ts` using test handlers. Consumers
@@ -88,7 +123,8 @@ lines link to the order's lines → order closes itself when fully invoiced → 
 | Quantity 0 on a linked line | 422 `line_invalid` ("Quantity must be greater than zero") |
 | Other customer / unknown line / another organisation's line | 422 `sales_order_other_customer` / `sales_order_line_unknown` (both for another org's line) |
 
-Credit notes and refunds: see the credits workflow (`tests/cross-module/credits.test.ts`). **Not covered:** delivery challans.
+Credit notes and refunds: see the credits workflow (`tests/cross-module/credits.test.ts`). Delivery challans:
+workflow K. Recurring invoices: workflow H.
 
 ### B. Procure to pay — **VERIFIED (bill and payment scope)**
 
@@ -109,6 +145,7 @@ an unregistered vendor cannot charge GST; payment from a non-cash/bank account i
 bill voided → order `issued` again; over-billing refused (`order_quantity_exceeded`); an order with bills that are
 not void cannot be voided (`order_billed`); drafts are deleted, not voided; edit / delete / close / reopen by
 hand and list filters (vendor, status, search) are covered. Vendor credits (debit notes): see `tests/cross-module/credits.test.ts`.
+Purchase returns: workflow L. Recurring bills: workflow H.
 
 ### C. Inventory — **NOT IMPLEMENTED**
 
@@ -156,10 +193,50 @@ so staff can attach but not remove (D-40). Deleting a draft bill or an unused cu
 and stored bytes, with an audit entry and event per file (D-41); a later upload to that record is a 404. A row
 whose file is missing from disk is a 404 (and a logged warning), not a 500.
 
-### G. Projects — **NOT IMPLEMENTED**.
+### G. Projects and timesheets → invoice — **VERIFIED** (`tests/cross-module/projects-timesheets.test.ts`, `operations-cross-module.test.ts`)
 
-### H. Automation / recurring — **PARTIAL**: outbox and job infrastructure verified; no recurring documents,
-approval rules, reminders or notifications.
+Customer (Customers) → project with tasks and staff (active employees, read through `employeeLookup`) → time
+entries in whole minutes (staff of an active project only; at most 24 hours per employee per day across
+projects, held by an advisory lock per employee and day) → `POST /projects/:id/invoice` (needs
+`projects:create` **and** `sales:create`) → `invoiceService.createIn` makes **one draft invoice** in the same
+transaction, the time entries are linked to it and the project's invoice is recorded in `project_invoices`.
+
+| Step | Effect (verified) |
+|---|---|
+| Time logged, project invoiced | No journal entry until the draft invoice is approved in Sales; the invoice then posts like any invoice (D-07) |
+| Project hours / task hours / staff hours | Hours × the project / task / staff rate (hours rounded half-up to 2 decimals); default one line per task (per staff member for staff hours); `lineLayout` may ask for one line for the project, per task, per staff member or per entry where the billing method allows it (`line_layout_not_allowed` otherwise) |
+| Fixed cost | Invoiced in parts, never beyond what is left of the price; time is tracked but never invoiced |
+| Invoice voided, or draft deleted | The time is unbilled again (derived: billed only while the invoice is not void) and can be invoiced again |
+| Two invoice calls at once | The project row is locked; each time entry is billed once |
+| Deletion | Projects, tasks and staff with time are refused (409 `project_in_use`, `task_in_use`, `staff_in_use`) |
+
+Permissions (viewers read only; staff log time; invoicing also needs `sales:create`), organisation
+isolation, and the `projects.project.created` / `projects.project.invoiced` events and audit entries are covered.
+**Not covered:** project expenses, profitability report, timesheet approval (not implemented).
+
+### H. Automation / recurring — **PARTIAL**: outbox and job infrastructure verified; recurring invoices and bills **VERIFIED**; no recurring journals, approval rules, reminders or notifications.
+
+Recurring invoice / bill profile (Sales / Purchases) → the worker's `recurring.sweep` every 15 minutes, or
+"Create due now", or a profile that starts today → per occurrence, in one transaction: lock the profile, claim
+the run row (unique per profile and occurrence date), `invoiceService.createIn` / `billService.createIn`
+(draft), move the schedule on → if the profile approves automatically, `invoiceService.approve` /
+`billService.approve` in its own transaction (a failed approval leaves the draft and records why on the
+profile). Tests: `tests/cross-module/recurring-invoices.test.ts`, `recurring-bills.test.ts`,
+`recurring-sweep.test.ts`, unit `recurrence.test.ts`.
+
+| Step | Effect (verified) |
+|---|---|
+| Draft made | No journal entry (D-07) |
+| Made with automatic approval | The invoice / bill is approved and posted to the ledger like a hand-made one |
+| Repeated, overlapping or concurrent passes; "Create due now" clicked twice | One document per occurrence; a deleted generated draft is not made again |
+| Missed occurrences | Made once each, oldest first, at most 24 per profile per pass |
+| Stop / resume / end date | Nothing is made while stopped; resuming skips the missed dates; the profile expires after its last occurrence |
+| Sweep over all organisations | Runs as `SYSTEM_ACTOR`; an organisation whose database cannot be reached is logged and skipped, the others still run |
+| Generated bill number | `<profile number>/<YYYYMMDD>` (D-45); a duplicate vendor bill number fails that occurrence, which is recorded and retried |
+
+Approval permission: a profile that approves automatically can be set, changed or resumed only by someone
+with the approve permission; bills that such a profile makes when a user without `purchases:approve` clicks
+"Create due now" stay drafts and the profile says why.
 
 ### I. Settings → numbering → documents → tax defaults — **VERIFIED**
 
@@ -176,6 +253,87 @@ client) → seat check → role → permission per route (`x-permission` in the 
 Tests: `sso`, `session`, `access-control`, `tenant-isolation`, `foundation` (CSRF, CORS, headers),
 `rate-limit`, plus permission refusals inside OTC/P2P (staff cannot approve, viewer cannot create, CSV
 export needs the export permission). Contracts B-01/B-02 remain unverified against the live suite.
+
+### K. Delivery challan → invoice — **VERIFIED** (`tests/cross-module/delivery-challans.test.ts`, `operations-cross-module.test.ts`)
+
+Challan (draft → open → delivered / returned; void with a reason; "Convert to open") → `POST
+/delivery-challans/:id/invoice` → `invoiceService.createIn` makes one **draft** invoice with the challan's
+customer, lines and prices in the same transaction and links it (`delivery_challans.invoice_id`).
+
+| Step | Effect (verified) |
+|---|---|
+| Challan saved, opened, delivered, returned | No journal entry ever (D-46); GST computed as on a sales document, for the printed challan only; no e-way bill (B-04) |
+| Converted to invoice | Draft invoice; the challan lists as *invoiced* (derived) and cannot be edited, returned, voided, reopened or invoiced again |
+| Invoice refused while being made | Nothing changes: invoice and link are one transaction |
+| Invoice approved, then voided | The invoice posts and reverses as usual; the challan is free again and can be invoiced again |
+
+Inactive customer, state machine, list filters, outbox events and audit, permissions (viewer reads; staff
+work but cannot void or delete) and organisation isolation are covered.
+
+### L. Purchase return → vendor credit — **VERIFIED** (`tests/cross-module/purchase-returns.test.ts`, `operations-cross-module.test.ts`)
+
+Approved bill → return line by line (`GET /bills/:id/returnable-quantities`: billed less what not-void returns
+already took; the bill row is locked during the check) → draft → returned (`purchases:approve`; nothing is
+posted) → `POST /purchase-returns/:id/vendor-credit` → `vendorCreditService.createIn` makes one **draft**
+vendor credit in the same transaction (dated the later of today and the return date) and links it.
+
+| Step | Effect (verified) |
+|---|---|
+| Return valued | As billed (rate, GST, a fixed bill discount shared by quantity; reverse charge excludes the tax from the total); no journal entry (D-47) |
+| Vendor credit approved | Posts the debit note like any vendor credit (mirror of the bill); applied to the bill, the bill owes less |
+| Vendor credit voided or deleted | The return is no longer *credited* (derived) and may be credited again |
+| Concurrent returns of one bill line | Never exceed the billed quantity |
+
+Refusals (draft or void bill, another bill's line, repeated lines, zero quantity, date before the bill, a bill
+voided since the draft), permissions (viewer reads; staff draft but cannot mark returned) and organisation
+isolation are covered. **Not covered:** stock movement (not implemented, B-07).
+
+### M. Ledger → Budget vs Actuals — **VERIFIED** (`tests/cross-module/budgets.test.ts`, `operations-cross-module.test.ts`)
+
+Budget (income and expense accounts, monthly / quarterly / half-yearly / yearly) → `GET
+/budgets/:id/vs-actuals` → `accountMonthlyTotals` (ledger repository) sums posted journal lines per account
+and month in SQL; income = credits − debits, expense = debits − credits. Nothing is posted by a budget.
+
+| Step | Effect (verified) |
+|---|---|
+| Approved invoice / approved expense / manual journal | Appear as actuals in their month |
+| Reversal or void | Reduces the actual in the period the reversal is dated (a voided invoice is reversed on its own date) |
+| Payroll run approved, then voided | Its salary expense is the actual, and disappears again after the void |
+| Prefill from the previous year's actuals | Per account and period, adjusted by a percentage in Decimal (half-up, 2 decimals), never below zero |
+
+A January financial year (organisation 9002), tenant isolation and permissions (staff no access; viewer
+read-only) are covered.
+
+### N. Employees → manual payroll → ledger — **VERIFIED** (`tests/cross-module/employees-payroll.test.ts`, `operations-cross-module.test.ts`)
+
+Employee (salary account number encrypted, last four digits returned) → draft payroll run from typed earnings
+and deductions (the server only adds them up, in Decimal) → approve → `postingService.post` (key
+`payroll_run:<id>:post`): Dr salary expense (gross) / Cr net pay payable (net) / Cr payroll deductions payable
+(deductions) → pay → `postingService.post` (key `payroll_run:<id>:pay`): Dr net pay payable / Cr the bank or
+cash account → void → `postingService.reverse` of the payment, then of the approval.
+
+| Step | Effect (verified) |
+|---|---|
+| Draft | No journal entry |
+| Approve, also when sent twice at once | One journal entry; refused in a locked period |
+| Pay | One payment entry |
+| Void a paid run | Both entries reversed |
+| Overlapping periods, inactive employees | Refused at create and again at approval |
+| Defaults | Accounts are suggested only when they already exist in the chart; none are created |
+
+**Manual only:** no PF, ESI, professional tax or TDS is calculated and nothing is filed (D-50, B-03). Staff
+and viewers get 403 on every employees and payroll endpoint (D-49); organisation isolation is covered; the
+CSV export leaves out PAN and bank details.
+
+### O. Modules working together — **VERIFIED** (`tests/cross-module/operations-cross-module.test.ts`, `party-in-use.test.ts`)
+
+In one organisation, against the ledger: a recurring invoice makes an approved invoice that a payment settles;
+a challan becomes an invoice, is freed when that invoice is voided and is invoiced again; a purchase return
+becomes a vendor credit that lowers what the bill owes; a payroll posting is the actual in Budget vs Actuals
+until the run is voided; project time becomes a draft invoice and is unbilled again when it is voided. The
+trial balance stays balanced throughout and organisation 9002 sees none of it. A customer or vendor referred
+to only by a project, challan, recurring profile, estimate or order is refused deletion with 409
+"deactivate it instead"; an unused one is still deleted.
 
 ## 3. Invariants checked by automated tests
 
@@ -196,3 +354,9 @@ export needs the export permission). Contracts B-01/B-02 remain unverified again
 | No order line is invoiced / billed beyond its ordered quantity | Order row lock + quantity check over every non-void document (drafts included), re-checked at approval; CHECKs on quantities > 0 |
 | An order's status follows its documents | Auto close on approval of the last document, auto reopen on void (same transaction), outbox events |
 | Re-importing a statement never duplicates lines | Unique `(bank_account_id, dedupe_hash)` + skip-duplicates insert |
+| A recurring occurrence makes at most one invoice or bill | Profile row lock + run row unique per (profile, occurrence date), kept when the generated draft is deleted; concurrent-pass tests |
+| A bill line is never returned beyond what was billed | Bill row lock + check over every return that is not void; concurrent-return test |
+| A time entry is billed on at most one live invoice | Project row lock + unbilled entries locked and re-read in the invoicing transaction; concurrent-invoice test |
+| One employee logs at most 24 hours per day across projects | Advisory lock per (employee, day) + check; CHECK `time_entries_minutes` (1–1,440) |
+| A payroll run posts once on approval and once on payment | Row lock + state check + posting keys `payroll_run:<id>:post` / `:pay`; CHECKs tie `approved_at`, `paid_at`, `voided_at` to the status |
+| Challans, returns and project time are free again when their document is voided | Status derived from the linked document (not void), never stored; links `ON DELETE SET NULL` |

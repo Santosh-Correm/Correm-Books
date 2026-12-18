@@ -1,5 +1,5 @@
 import { z } from '../../../openapi/zod.js';
-import { BUDGET_PERIODS, type BudgetPeriodRange, type BudgetYear, type ComparisonRow, type VarianceCell } from '../domain/budgets.js';
+import { BUDGET_PERIODS, BUDGET_SECTIONS, type BudgetPeriodRange, type BudgetYear, type ComparisonRow, type VarianceCell } from '../domain/budgets.js';
 import type { BudgetAccountRef } from '../repositories/budget.repository.js';
 import type { BudgetPrefill, BudgetSummary, BudgetView, BudgetVsActuals } from '../services/budget.service.js';
 
@@ -23,7 +23,14 @@ const PeriodDto = z
   .openapi('BudgetPeriod');
 
 const BudgetAccountDto = z
-  .object({ id: z.string(), code: z.string().nullable(), name: z.string(), type: z.string(), subtype: z.string(), isActive: z.boolean() })
+  .object({
+    id: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    type: z.enum(BUDGET_SECTIONS).openapi({ description: 'Account type (also the budget section)' }),
+    subtype: z.string(),
+    isActive: z.boolean(),
+  })
   .openapi('BudgetAccount');
 
 const PeriodKind = z.enum(BUDGET_PERIODS);
@@ -41,6 +48,9 @@ export const BudgetSummaryDto = z
     incomeTotal: z.string().openapi({ description: 'Total budgeted income for the year' }),
     expenseTotal: z.string().openapi({ description: 'Total budgeted expenses for the year' }),
     netTotal: z.string().openapi({ description: 'Income − expenses' }),
+    assetTotal: z.string().openapi({ description: 'Total budgeted movement of asset accounts for the year' }),
+    liabilityTotal: z.string().openapi({ description: 'Total budgeted movement of liability accounts for the year' }),
+    equityTotal: z.string().openapi({ description: 'Total budgeted movement of equity accounts for the year' }),
     version: z.number(),
     createdAt: z.string(),
     updatedAt: z.string(),
@@ -66,7 +76,14 @@ export const BudgetDto = z
         total: z.string(),
       }),
     ),
-    totals: z.object({ income: SectionTotalsDto, expense: SectionTotalsDto, net: SectionTotalsDto }),
+    totals: z.object({
+      income: SectionTotalsDto,
+      expense: SectionTotalsDto,
+      asset: SectionTotalsDto,
+      liability: SectionTotalsDto,
+      equity: SectionTotalsDto,
+      net: SectionTotalsDto.openapi({ description: 'Income − expenses (balance-sheet accounts are not part of it)' }),
+    }),
   })
   .openapi('Budget');
 
@@ -92,10 +109,17 @@ export const BudgetVsActualsDto = z
       ComparisonRowDto.extend({
         accountId: z.string(),
         account: BudgetAccountDto,
-        section: z.enum(['income', 'expense', 'other']).openapi({ description: '"other": no longer an income or expense account (left out of the totals)' }),
+        section: z.enum(BUDGET_SECTIONS).openapi({ description: 'The account type: income and expense (profit and loss), then asset, liability and equity (balance sheet)' }),
       }),
     ),
-    totals: z.object({ income: ComparisonRowDto, expense: ComparisonRowDto, net: ComparisonRowDto.openapi({ description: 'Income − expenses' }) }),
+    totals: z.object({
+      income: ComparisonRowDto,
+      expense: ComparisonRowDto,
+      asset: ComparisonRowDto,
+      liability: ComparisonRowDto,
+      equity: ComparisonRowDto,
+      net: ComparisonRowDto.openapi({ description: 'Income − expenses (balance-sheet accounts are not part of it)' }),
+    }),
   })
   .openapi('BudgetVsActuals');
 
@@ -138,6 +162,9 @@ export function toBudgetSummaryDto(s: BudgetSummary): z.output<typeof BudgetSumm
     incomeTotal: s.incomeTotal,
     expenseTotal: s.expenseTotal,
     netTotal: s.netTotal,
+    assetTotal: s.assetTotal,
+    liabilityTotal: s.liabilityTotal,
+    equityTotal: s.equityTotal,
     version: s.budget.version,
     createdAt: s.budget.createdAt.toISOString(),
     updatedAt: s.budget.updatedAt.toISOString(),
@@ -170,7 +197,14 @@ export function toBudgetVsActualsDto(r: BudgetVsActuals): z.output<typeof Budget
       const a = byId.get(c.accountId);
       return a ? [{ accountId: c.accountId, account: account(a), section: c.section, ...comparisonRow(c) }] : [];
     }),
-    totals: { income: comparisonRow(r.comparison.totals.income), expense: comparisonRow(r.comparison.totals.expense), net: comparisonRow(r.comparison.totals.net) },
+    totals: {
+      income: comparisonRow(r.comparison.totals.income),
+      expense: comparisonRow(r.comparison.totals.expense),
+      asset: comparisonRow(r.comparison.totals.asset),
+      liability: comparisonRow(r.comparison.totals.liability),
+      equity: comparisonRow(r.comparison.totals.equity),
+      net: comparisonRow(r.comparison.totals.net),
+    },
   };
 }
 

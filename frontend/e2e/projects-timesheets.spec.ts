@@ -131,6 +131,10 @@ test('a task-hours project is created, time is logged, invoiced to a draft in Sa
   await page.getByRole('button', { name: 'Create invoice' }).click();
   const inv = page.getByRole('dialog', { name: `Create invoice for ${name}` });
   await expect(inv).toContainText('Unbilled billable time: 2:00');
+  // Task hours: only layouts where each line has one rate are offered.
+  const layout = inv.getByLabel('Show time on the invoice as');
+  await expect(layout.locator('option')).toHaveText(['One line per task', 'One line per time entry']);
+  await expect(layout).toHaveValue('task');
   await inv.getByRole('button', { name: 'Create draft invoice' }).click();
   await page.waitForURL(new RegExp(`/sales/invoices/${UUID}$`));
   await expect(page.getByText(/Draft invoice .+ created/)).toBeVisible();
@@ -140,6 +144,8 @@ test('a task-hours project is created, time is logged, invoiced to a draft in Sa
   await expect(page.getByRole('main')).toContainText(/Draft/);
   const invoiceNumber = ((await page.getByRole('heading', { level: 1 }).textContent()) ?? '').trim();
   expect(invoiceNumber).not.toBe('');
+  // The invoice links back to the project it was made from.
+  await expect(page.getByRole('link', { name })).toHaveAttribute('href', `/projects/${projectId}`);
 
   // ---- back on the project: the time is billed and locked, the invoice is listed
   await page.goto(`/projects/${projectId}`);

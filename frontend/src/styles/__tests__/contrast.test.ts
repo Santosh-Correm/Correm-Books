@@ -40,6 +40,14 @@ const PAIRS: [string, string, number][] = [
   ['accent', 'accent-soft', 4.5],
   ['input', 'surface', 3],
   ['ring', 'surface', 3],
+  // Chart bars are graphics (WCAG 1.4.11): 3:1 against what they sit on.
+  ['chart-budget', 'surface', 3],
+  ['chart-budget', 'background', 3],
+  ['chart-actual', 'surface', 3],
+  ['chart-actual', 'background', 3],
+  // The sign-in panel is the same in both themes.
+  ['auth-panel-foreground', 'auth-panel', 4.5],
+  ['auth-panel-muted', 'auth-panel', 4.5],
 ];
 
 describe.each([

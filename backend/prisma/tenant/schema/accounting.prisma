@@ -96,6 +96,13 @@ model Account {
   payrollDeductions      PayrollRun[]         @relation("PayrollDeductionsAccount")
   payrollPaidThrough     PayrollRun[]         @relation("PayrollPaidThrough")
   projects               Project[]
+  itemsInventory         Item[]               @relation("ItemInventoryAccount")
+  inventoryAdjustments   InventoryAdjustment[] @relation("InventoryAdjustmentAccount")
+  payrollPfPayable       PayrollStatutorySettings[] @relation("PayrollPfPayable")
+  payrollEsiPayable      PayrollStatutorySettings[] @relation("PayrollEsiPayable")
+  payrollPtPayable       PayrollStatutorySettings[] @relation("PayrollPtPayable")
+  payrollTdsPayable      PayrollStatutorySettings[] @relation("PayrollTdsPayable")
+  payrollEmployerCost    PayrollStatutorySettings[] @relation("PayrollEmployerCost")
   bankAccount            BankAccount?         @relation("BankAccountLedger")
   bankLinesCounter       BankStatementLine[]  @relation("BankLineCounterAccount")
   bankTransfersFrom      BankTransfer[]       @relation("BankTransferFrom")

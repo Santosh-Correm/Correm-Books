@@ -651,6 +651,13 @@ export interface paths {
                         pricesIncludeTax?: boolean;
                         roundOffTotals?: boolean;
                         inventoryEnabled?: boolean;
+                        /** @description The organisation issues e-invoices (IRN) for B2B supplies; IRN details are recorded by the user (no IRP connection). */
+                        eInvoicingEnabled?: boolean;
+                        /**
+                         * @description GST return filing: monthly, or quarterly under the QRMP scheme.
+                         * @enum {string}
+                         */
+                        gstFilingFrequency?: "monthly" | "quarterly";
                         /** Format: uuid */
                         defaultPaymentTermId?: string | null;
                         invoiceNotes?: string | null;
@@ -889,7 +896,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    documentType: "invoice" | "credit_note" | "customer_payment" | "estimate" | "sales_order" | "delivery_challan" | "purchase_order" | "vendor_payment" | "vendor_credit" | "purchase_return" | "recurring_bill" | "expense" | "manual_journal" | "employee" | "payroll_run";
+                    documentType: "invoice" | "credit_note" | "customer_payment" | "estimate" | "sales_order" | "delivery_challan" | "purchase_order" | "vendor_payment" | "vendor_credit" | "purchase_return" | "recurring_bill" | "expense" | "manual_journal" | "employee" | "payroll_run" | "inventory_adjustment" | "transfer_order";
                 };
                 cookie?: never;
             };
@@ -2143,7 +2150,7 @@ export interface paths {
         };
         /**
          * Budgets
-         * @description Every budget of the organisation (optionally of one financial year) with its account count and total budgeted income and expenses.
+         * @description Every budget of the organisation (optionally of one financial year) with its account count and total budgeted income, expenses, assets, liabilities and equity.
          */
         get: {
             parameters: {
@@ -2202,7 +2209,7 @@ export interface paths {
         put?: never;
         /**
          * Create a budget
-         * @description Income and expense accounts only, each once, with one amount per period (12 monthly, 4 quarterly, 2 half-yearly, 1 yearly). Budgets never post to the ledger.
+         * @description Income and expense accounts and, optionally (Zoho Books' "Asset, Liability and Equity accounts"), asset, liability and equity accounts of any subtype; each account once, with one amount per period (12 monthly, 4 quarterly, 2 half-yearly, 1 yearly). A balance-sheet amount is the planned net movement of the period in the account's normal direction (amounts are 0 or more). Budgets never post to the ledger.
          */
         post: {
             parameters: {
@@ -2226,6 +2233,7 @@ export interface paths {
                          */
                         period: "monthly" | "quarterly" | "half_yearly" | "yearly";
                         notes?: string | null;
+                        /** @description Income and expense accounts and/or asset, liability and equity accounts (any subtype), each once. */
                         lines: {
                             /** Format: uuid */
                             accountId: string;
@@ -2380,7 +2388,7 @@ export interface paths {
         };
         /**
          * Prefill a budget from last year's actuals
-         * @description For each account and period of the given financial year, the actual net movement of the same period one year earlier, from the ledger (income: credits − debits; expenses: debits − credits). An optional adjustPercent raises (or lowers) every amount by that percentage, computed with exact decimals and rounded to 2 decimals. Negative results become 0.00. Nothing is saved.
+         * @description For each account and period of the given financial year, the actual net movement of the same period one year earlier, from the ledger (income, liabilities, equity: credits − debits; expenses, assets: debits − credits). An optional adjustPercent raises (or lowers) every amount by that percentage, computed with exact decimals and rounded to 2 decimals. Negative results become 0.00. Nothing is saved.
          */
         get: {
             parameters: {
@@ -2391,7 +2399,7 @@ export interface paths {
                     period: "monthly" | "quarterly" | "half_yearly" | "yearly";
                     /** @description Where the figures come from: the actuals of the financial year before. */
                     basis?: "previous_year_actuals";
-                    /** @description Comma-separated account ids (income and expense accounts). */
+                    /** @description Comma-separated account ids (income, expense, asset, liability or equity accounts). */
                     accountIds: string;
                     /** @description Increase (or, negative, decrease) every amount by this percentage; applied with exact decimals and rounded to 2 decimals. */
                     adjustPercent?: string;
@@ -2702,7 +2710,7 @@ export interface paths {
         };
         /**
          * Budget vs Actuals
-         * @description Per account and period: budget, actual (from the ledger: every posted entry dated in the period, reversals included), variance (actual − budget) and variance % (null when the budget is zero); totals for income, expenses and net (income − expenses) per period and for the included periods together.
+         * @description Per account and period: budget, actual (from the ledger: every posted entry dated in the period, reversals included), variance (actual − budget) and variance % (null when the budget is zero). Actual is the net movement in the period in the account's normal direction: income, liabilities and equity credits − debits; expenses and assets debits − credits (for balance-sheet accounts the movement, not the closing balance). Totals per section (income, expenses, assets, liabilities, equity) and net profit (income − expenses only) per period and for the included periods together.
          */
         get: {
             parameters: {
@@ -3131,6 +3139,1219 @@ export interface paths {
                 };
                 /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GST return periods of a financial year with their filing records
+         * @description CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Start year of the GST financial year (April–March); defaults to the current one */
+                    fy?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Return periods */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["GstReturnsOverview"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/gstr1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GSTR-1 prepared from approved invoices and credit notes of a period
+         * @description Sections B2B, B2CL, B2CS, EXP, CDNR, CDNUR, NIL, HSN summary and documents issued, with warnings. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day of the return period (a month, or a GST quarter) */
+                    from: string;
+                    /** @description Last day of the return period */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description GSTR-1 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Gstr1"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/gstr1/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download GSTR-1: offline-tool JSON (draft) or one section as CSV
+         * @description format=json gives a file in the GST offline tool's JSON shape. It is a draft: import and validate it in the GST offline tool before uploading it yourself. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day of the return period (a month, or a GST quarter) */
+                    from: string;
+                    /** @description Last day of the return period */
+                    to: string;
+                    /** @description json: the GST offline tool format (a draft to validate in the offline tool); csv: one section */
+                    format: "json" | "csv";
+                    /** @description Section for format=csv */
+                    section?: "b2b" | "b2cl" | "b2cs" | "exp" | "cdnr" | "cdnur" | "nil" | "hsn" | "docs";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/gstr3b": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GSTR-3B prepared from approved documents of a period, reconciled with the GST ledger accounts
+         * @description Tables 3.1, 3.2, 4 and 5, an informational tax payable summary and a reconciliation with the ledger. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day of the return period (a month, or a GST quarter) */
+                    from: string;
+                    /** @description Last day of the return period */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description GSTR-3B */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Gstr3b"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/gstr3b/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download GSTR-3B figures as CSV */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First day of the return period (a month, or a GST quarter) */
+                    from: string;
+                    /** @description Last day of the return period */
+                    to: string;
+                    format?: "csv";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that a return was filed on the GST portal (entered by the user)
+         * @description Stores the ARN and filing date the user gives, with the figures prepared now. Invoices and credit notes dated in a period with a recorded GSTR-1 can no longer be approved or voided. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        returnType: "gstr1" | "gstr3b";
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        from: string;
+                        /**
+                         * Format: date
+                         * @example 2026-12-17
+                         */
+                        to: string;
+                        /**
+                         * Format: date
+                         * @description Date the return was filed on the GST portal (not in the future, not before the period ends)
+                         * @example 2026-12-17
+                         */
+                        filedOn: string;
+                        /**
+                         * @description Acknowledgement reference number shown by the GST portal (15 letters and digits)
+                         * @example AA2711260123456
+                         */
+                        arn?: string | null;
+                        notes?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Filing recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["GstReturnFiling"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/returns/filings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Undo a filing record entered by mistake (audited) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Filing record removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Approved documents for registered, SEZ and export customers without an e-invoice record */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    /** @description Document date from */
+                    from?: string;
+                    /** @description Document date to */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Documents */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoicePendingDocument"][];
+                            meta: components["schemas"]["PageMeta"] & {
+                                eInvoicingEnabled: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recorded e-invoice (IRN) details, active or cancelled */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "active" | "cancelled";
+                    /** @description Document date from */
+                    from?: string;
+                    /** @description Document date to */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Records */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoiceRecord"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Record the IRN the IRP gave for an invoice or credit note (entered by the user)
+         * @description The IRN (64 hexadecimal characters), acknowledgement number and date, and optionally the signed QR code, as received from the IRP. One active record per document. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        documentType: "invoice" | "credit_note";
+                        /** Format: uuid */
+                        documentId: string;
+                        /** @description Invoice Reference Number from the IRP: 64 hexadecimal characters */
+                        irn: string;
+                        /** @description Acknowledgement number from the IRP (digits) */
+                        ackNumber: string;
+                        /**
+                         * @description Acknowledgement date, YYYY-MM-DD or YYYY-MM-DDTHH:mm (India time)
+                         * @example 2026-12-01T10:15
+                         */
+                        ackDate: string;
+                        /** @description Signed QR code text returned by the IRP */
+                        signedQrCode?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoiceRecord"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices/documents/{documentType}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** e-Invoice status of an invoice or credit note */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    documentType: "invoice" | "credit_note";
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoiceStatus"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices/documents/{documentType}/{id}/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * e-Invoice JSON (INV-01 schema 1.1) for the user to upload on the IRP
+         * @description Lists the problems the IRP would reject. format=file downloads it. CORREM BOOKS is not connected to the GST portal or the Invoice Registration Portal: nothing is uploaded, filed or verified from here.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description file: download the INV-01 JSON (requires the GST export permission) */
+                    format?: "json" | "file";
+                };
+                header?: never;
+                path: {
+                    documentType: "invoice" | "credit_note";
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description e-Invoice JSON */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoicePayload"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One e-invoice record */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoiceRecord"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gst/e-invoices/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the IRN was cancelled on the IRP
+         * @description The IRP allows cancelling an IRN within 24 hours of its generation; this record does not enforce or verify that.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /**
+                         * @description IRP reason code: 1 Duplicate, 2 Data entry mistake, 3 Order cancelled, 4 Others
+                         * @enum {string}
+                         */
+                        reason: "1" | "2" | "3" | "4";
+                        /** @description Cancellation remarks as entered on the IRP (max 100 characters) */
+                        remarks: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Cancellation recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["EInvoiceRecord"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5142,6 +6363,8 @@ export interface paths {
                     itemType?: "goods" | "service";
                     sellable?: "true" | "false";
                     purchasable?: "true" | "false";
+                    /** @description true = only items that track inventory */
+                    trackInventory?: "true" | "false";
                     search?: string;
                     sort?: "name" | "-name" | "createdAt" | "-createdAt";
                 };
@@ -5228,7 +6451,13 @@ export interface paths {
                         purchaseAccountId?: string | null;
                         /** Format: uuid */
                         taxRateId?: string | null;
+                        /** @description Goods only. Cannot be turned on once the item is on an approved document, nor off once it has stock movements. */
                         trackInventory?: boolean;
+                        /**
+                         * Format: uuid
+                         * @description Tracked items: the asset (stock) account holding the value of its stock; defaults to Inventory Asset
+                         */
+                        inventoryAccountId?: string | null;
                         /** @example 1 */
                         reorderLevel?: string | null;
                     };
@@ -5395,7 +6624,13 @@ export interface paths {
                         purchaseAccountId?: string | null;
                         /** Format: uuid */
                         taxRateId?: string | null;
+                        /** @description Goods only. Cannot be turned on once the item is on an approved document, nor off once it has stock movements. */
                         trackInventory?: boolean;
+                        /**
+                         * Format: uuid
+                         * @description Tracked items: the asset (stock) account holding the value of its stock; defaults to Inventory Asset
+                         */
+                        inventoryAccountId?: string | null;
                         /** @example 1 */
                         reorderLevel?: string | null;
                     };
@@ -5629,6 +6864,2582 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Warehouses (primary first); creates the primary warehouse when the organisation has none */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "active" | "inactive";
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Warehouses */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"][];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a warehouse (the first one becomes primary) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        code?: string | null;
+                        addressLine1?: string | null;
+                        addressLine2?: string | null;
+                        city?: string | null;
+                        stateCode?: string | null;
+                        postalCode?: string | null;
+                        phone?: string | null;
+                        /** Format: email */
+                        email?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One warehouse */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Warehouse */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Update a warehouse */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        name?: string;
+                        code?: string | null;
+                        addressLine1?: string | null;
+                        addressLine2?: string | null;
+                        city?: string | null;
+                        stateCode?: string | null;
+                        postalCode?: string | null;
+                        phone?: string | null;
+                        /** Format: email */
+                        email?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a warehouse that was never used */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}/primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make an active warehouse the primary one */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate, or deactivate an empty warehouse that is not primary */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @enum {string} */
+                        status: "active" | "inactive";
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["Warehouse"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock of an item: quantity per warehouse, in transit, FIFO value, opening stock */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Item stock */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ItemStock"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/stock-movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock movement history of an item (newest first) with source documents */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    warehouseId?: string;
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of movements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["StockMovement"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/opening-stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or replace a tracked item's opening stock (posted: Dr Inventory Asset / Cr Opening Balance Offset)
+         * @description Replaces all opening-stock lines of the item. Later sales are revalued (FIFO) when the cost of the opening stock changes. An empty list removes the opening stock (refused if that stock was already used).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description The date the opening quantities were on hand (posted to Inventory Asset / Opening Balance Offset on this date)
+                         * @example 2026-12-17
+                         */
+                        asOfDate: string;
+                        /** @description One line per warehouse; an empty list removes the opening stock */
+                        lines: {
+                            /** Format: uuid */
+                            warehouseId: string;
+                            /** @example 1 */
+                            quantity: string;
+                            unitCost: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Item stock after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["ItemStock"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inventory adjustments: filter by status, mode, warehouse, item, dates; search; paginate */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "draft" | "adjusted" | "void";
+                    mode?: "quantity" | "value";
+                    warehouseId?: string;
+                    itemId?: string;
+                    from?: string;
+                    to?: string;
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of adjustments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustmentSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a draft inventory adjustment (quantity or value) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Leave empty to take the next number of the adjustment series */
+                        adjustmentNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        adjustmentDate?: string;
+                        /** @enum {string} */
+                        mode: "quantity" | "value";
+                        /**
+                         * Format: uuid
+                         * @description Defaults to the primary warehouse
+                         */
+                        warehouseId?: string;
+                        /**
+                         * Format: uuid
+                         * @description The account on the other side of the Inventory Asset posting; defaults to Cost of Goods Sold
+                         */
+                        accountId?: string;
+                        reason: string;
+                        reference?: string | null;
+                        description?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            itemId: string;
+                            /** @description Quantity mode: change of the quantity on hand (negative to decrease) */
+                            quantityAdjusted?: string;
+                            /** @description Quantity mode, increases: cost per unit (defaults to the item's purchase price) */
+                            unitCost?: string | null;
+                            /** @description Value mode: change of the value of the stock on hand (negative to decrease) */
+                            valueAdjusted?: string;
+                            description?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft adjustment */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustment"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-adjustments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One inventory adjustment with its lines and posted values */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Adjustment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustment"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit a draft inventory adjustment */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @description Leave empty to take the next number of the adjustment series */
+                        adjustmentNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        adjustmentDate?: string;
+                        /** @enum {string} */
+                        mode?: "quantity" | "value";
+                        /**
+                         * Format: uuid
+                         * @description Defaults to the primary warehouse
+                         */
+                        warehouseId?: string;
+                        /**
+                         * Format: uuid
+                         * @description The account on the other side of the Inventory Asset posting; defaults to Cost of Goods Sold
+                         */
+                        accountId?: string;
+                        reason?: string;
+                        reference?: string | null;
+                        description?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            itemId: string;
+                            /** @description Quantity mode: change of the quantity on hand (negative to decrease) */
+                            quantityAdjusted?: string;
+                            /** @description Quantity mode, increases: cost per unit (defaults to the item's purchase price) */
+                            unitCost?: string | null;
+                            /** @description Value mode: change of the value of the stock on hand (negative to decrease) */
+                            valueAdjusted?: string;
+                            description?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Adjustment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustment"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a draft inventory adjustment */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-adjustments/{id}/adjust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the stock and post the adjustment (draft → adjusted)
+         * @description Refused with insufficient_stock when a warehouse would go below zero on any date, stock_not_on_hand / stock_value_below_zero for value changes, period_locked or stock_revaluation_locked for locked dates.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Adjusted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustment"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-adjustments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void an adjusted adjustment (stock change removed, posting reversed) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryAdjustment"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Transfer orders: filter by status, warehouse (from or to), item, dates; search; paginate */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Page number, from 1 */
+                    page?: number;
+                    /** @description Items per page (max 200) */
+                    pageSize?: number;
+                    status?: "draft" | "in_transit" | "transferred" | "void";
+                    /** @description Transfers from or to this warehouse */
+                    warehouseId?: string;
+                    itemId?: string;
+                    from?: string;
+                    to?: string;
+                    search?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Page of transfer orders */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrderSummary"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a draft transfer order between two warehouses */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Leave empty to take the next number of the transfer order series */
+                        transferNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        transferDate?: string;
+                        /** Format: uuid */
+                        fromWarehouseId: string;
+                        /** Format: uuid */
+                        toWarehouseId: string;
+                        reason?: string | null;
+                        lines: {
+                            /** Format: uuid */
+                            itemId: string;
+                            /** @example 1 */
+                            quantity: string;
+                            description?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft transfer order */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One transfer order with its lines */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Transfer order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Edit a draft transfer order */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @description Leave empty to take the next number of the transfer order series */
+                        transferNumber?: string;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time)
+                         * @example 2026-12-17
+                         */
+                        transferDate?: string;
+                        /** Format: uuid */
+                        fromWarehouseId?: string;
+                        /** Format: uuid */
+                        toWarehouseId?: string;
+                        reason?: string | null;
+                        lines?: {
+                            /** Format: uuid */
+                            itemId: string;
+                            /** @example 1 */
+                            quantity: string;
+                            description?: string | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Transfer order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Delete a draft transfer order */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders/{id}/initiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send the stock: it leaves the source warehouse on the transfer date (draft → in transit) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Transfer order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send and receive at once, both on the transfer date (draft → transferred) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Transfer order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders/{id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Receive the stock in the destination warehouse (in transit → transferred) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /**
+                         * Format: date
+                         * @description Defaults to today (India time); not before the transfer date
+                         * @example 2026-12-17
+                         */
+                        receivedDate?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Transfer order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfer-orders/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a transfer in transit or transferred (refused if stock would go negative) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["TransferOrder"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/reports/inventory-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inventory summary: quantity on hand per warehouse, in transit, reorder level and low-stock flag (no money) */
+        get: {
+            parameters: {
+                query?: {
+                    warehouseId?: string;
+                    search?: string;
+                    /** @description Only items at or below their reorder level */
+                    lowStock?: "true";
+                    includeInactive?: "true";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Inventory summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventorySummary"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/reports/valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inventory valuation summary as of a date (FIFO), compared with the Inventory Asset ledger balance */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Defaults to today (India time) */
+                    asOf?: string;
+                    warehouseId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Valuation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["InventoryValuation"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/reports/movement-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock movement summary for a period: opening, in, out and closing quantity and value per item */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    warehouseId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Movement summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["StockMovementSummary"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invoices": {
         parameters: {
             query?: never;
@@ -5738,6 +9549,11 @@ export interface paths {
                         taxInclusive?: boolean;
                         notes?: string | null;
                         terms?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the goods of tracked items leave from; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -5937,6 +9753,11 @@ export interface paths {
                         taxInclusive?: boolean;
                         notes?: string | null;
                         terms?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the goods of tracked items leave from; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines?: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -7037,6 +10858,11 @@ export interface paths {
                         placeOfSupply?: string;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse returned goods of tracked items go back into; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -7229,6 +11055,11 @@ export interface paths {
                         placeOfSupply?: string;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse returned goods of tracked items go back into; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines?: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -11614,7 +15445,7 @@ export interface paths {
         put?: never;
         /**
          * Create due invoices now
-         * @description Makes the invoice of every occurrence dated today or earlier that has none yet (each occurrence at most once). 422 when nothing is due.
+         * @description Makes the invoice of every occurrence dated today or earlier that has none yet (each occurrence at most once). 422 when nothing is due. A profile that approves automatically approves them only when the user may approve invoices; otherwise they stay drafts and the profile says why.
          */
         post: {
             parameters: {
@@ -11806,6 +15637,11 @@ export interface paths {
                         reverseCharge?: boolean;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the goods of tracked items are received into; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -12009,6 +15845,11 @@ export interface paths {
                         reverseCharge?: boolean;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the goods of tracked items are received into; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines?: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -12955,6 +16796,11 @@ export interface paths {
                         reverseCharge?: boolean;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the returned goods of tracked items leave from; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -13150,6 +16996,11 @@ export interface paths {
                         reverseCharge?: boolean;
                         taxInclusive?: boolean;
                         notes?: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Warehouse the returned goods of tracked items leave from; empty = the primary warehouse at approval
+                         */
+                        warehouseId?: string | null;
                         lines?: {
                             /** Format: uuid */
                             itemId?: string | null;
@@ -15793,7 +19644,7 @@ export interface paths {
         put?: never;
         /**
          * Create a recurring bill profile
-         * @description The first bill is dated the start date (today or later). A bill due today is created right after the profile is saved; if that fails the profile is still saved and records why (lastError). Bills are numbered "<profile number>/<YYYYMMDD>": replace that with the vendor’s invoice number when reviewing the bill. autoApprove needs the approve permission.
+         * @description The first bill is dated the start date (today or later). A bill due today is created right after the profile is saved; if that fails the profile is still saved and records why (lastError). Bills are numbered "<profile number>/<YYYYMMDD>": replace that with the vendor’s invoice number when reviewing the bill. Bills are created as Open (approved and posted), as Zoho Books does, when autoApprove is true, or as drafts when false. When autoApprove is left out it defaults to true for users with purchases:approve and to false (drafts) for everyone else; sending true without purchases:approve is refused with 403.
          */
         post: {
             parameters: {
@@ -15827,7 +19678,7 @@ export interface paths {
                         endDate?: string | null;
                         /** @description Payment terms of each bill in days; null = the vendor's terms */
                         paymentTermDays?: number | null;
-                        /** @description Approve (post) each bill as it is created instead of leaving a draft; needs the approve permission */
+                        /** @description true: each bill is approved (posted) as it is created, an open bill as in Zoho Books; false: each bill is left as a draft. Setting true needs purchases:approve. When left out on create: true if the user has purchases:approve, otherwise false; on edit: unchanged. */
                         autoApprove?: boolean;
                         orderNumber?: string | null;
                         /**
@@ -16035,7 +19886,7 @@ export interface paths {
                         endDate?: string | null;
                         /** @description Payment terms of each bill in days; null = the vendor's terms */
                         paymentTermDays?: number | null;
-                        /** @description Approve (post) each bill as it is created instead of leaving a draft; needs the approve permission */
+                        /** @description true: each bill is approved (posted) as it is created, an open bill as in Zoho Books; false: each bill is left as a draft. Setting true needs purchases:approve. When left out on create: true if the user has purchases:approve, otherwise false; on edit: unchanged. */
                         autoApprove?: boolean;
                         orderNumber?: string | null;
                         /**
@@ -16322,7 +20173,7 @@ export interface paths {
         put?: never;
         /**
          * Resume a stopped profile from the first occurrence on or after today
-         * @description Occurrences missed while stopped are not made up. A bill due today is created right away; with none left the profile expires.
+         * @description Occurrences missed while stopped are not made up. A bill due today is created right away; with none left the profile expires. 403 when the profile approves its bills automatically and the user may not approve bills.
          */
         post: {
             parameters: {
@@ -20089,11 +23940,31 @@ export interface paths {
                             /** @example Basic */
                             name: string;
                             /**
-                             * @description Monthly amount entered by the user (no statutory calculation)
+                             * @description Monthly amount entered by the user
                              * @example 30000.00
                              */
                             amount: string;
+                            /** @description Earning counted in PF wages (used only when PF is switched on in the payroll settings). Earnings only. */
+                            pfWage?: boolean;
                         }[];
+                        /** @description PF is deducted for this employee when PF is switched on in the payroll settings */
+                        pfApplicable?: boolean;
+                        /**
+                         * @description Universal Account Number (PF), 12 digits
+                         * @example 100200300400
+                         */
+                        uan?: string | null;
+                        /** @description ESI is deducted for this employee when ESI is switched on in the payroll settings */
+                        esiApplicable?: boolean;
+                        /** @description ESI insurance number, 10 to 17 digits */
+                        esiNumber?: string | null;
+                        /** @description Professional tax is deducted (from the slabs of the work location state) when switched on in the payroll settings */
+                        ptApplicable?: boolean;
+                        /**
+                         * @description TDS on salary to withhold each month, as worked out by your organisation (used when TDS is switched on in the payroll settings)
+                         * @example 2500.00
+                         */
+                        monthlyTds?: string | null;
                     };
                 };
             };
@@ -20396,11 +24267,31 @@ export interface paths {
                             /** @example Basic */
                             name: string;
                             /**
-                             * @description Monthly amount entered by the user (no statutory calculation)
+                             * @description Monthly amount entered by the user
                              * @example 30000.00
                              */
                             amount: string;
+                            /** @description Earning counted in PF wages (used only when PF is switched on in the payroll settings). Earnings only. */
+                            pfWage?: boolean;
                         }[];
+                        /** @description PF is deducted for this employee when PF is switched on in the payroll settings */
+                        pfApplicable?: boolean;
+                        /**
+                         * @description Universal Account Number (PF), 12 digits
+                         * @example 100200300400
+                         */
+                        uan?: string | null;
+                        /** @description ESI is deducted for this employee when ESI is switched on in the payroll settings */
+                        esiApplicable?: boolean;
+                        /** @description ESI insurance number, 10 to 17 digits */
+                        esiNumber?: string | null;
+                        /** @description Professional tax is deducted (from the slabs of the work location state) when switched on in the payroll settings */
+                        ptApplicable?: boolean;
+                        /**
+                         * @description TDS on salary to withhold each month, as worked out by your organisation (used when TDS is switched on in the payroll settings)
+                         * @example 2500.00
+                         */
+                        monthlyTds?: string | null;
                     };
                 };
             };
@@ -20886,7 +24777,7 @@ export interface paths {
         put?: never;
         /**
          * Create a draft payroll run
-         * @description Manual payroll: every earning and deduction is entered by the user. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns. The server sums each line (gross = earnings, net = gross − deductions) and the run. Employees must be active and not on another non-void run for an overlapping period.
+         * @description Earnings and other deductions are entered by the user. PF, ESI, professional tax and TDS on salary are added only when switched on in the payroll settings, calculated from the rates, ceilings, slabs and monthly TDS the organisation entered (no rates are built in); the figures are not verified as statutorily compliant and CORREM BOOKS files no statutory returns. The server calculates the statutory rows and sums each line (gross = earnings, net = gross − deductions) and the run. Employees must be active and not on another non-void run for an overlapping period.
          */
         post: {
             parameters: {
@@ -20941,10 +24832,12 @@ export interface paths {
                                 /** @example Basic */
                                 name: string;
                                 /**
-                                 * @description Monthly amount entered by the user (no statutory calculation)
+                                 * @description Monthly amount entered by the user
                                  * @example 30000.00
                                  */
                                 amount: string;
+                                /** @description Earning counted in PF wages (used only when PF is switched on in the payroll settings). Earnings only. */
+                                pfWage?: boolean;
                             }[];
                         }[];
                     };
@@ -21026,7 +24919,7 @@ export interface paths {
         };
         /**
          * What a new payroll run starts from: active employees with standing pay, usable accounts and suggestions
-         * @description Manual payroll: every earning and deduction is entered by the user. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns. Accounts are suggested only when they already exist in the chart; none are created.
+         * @description Earnings and other deductions are entered by the user. PF, ESI, professional tax and TDS on salary are added only when switched on in the payroll settings, calculated from the rates, ceilings, slabs and monthly TDS the organisation entered (no rates are built in); the figures are not verified as statutorily compliant and CORREM BOOKS files no statutory returns. Accounts are suggested only when they already exist in the chart; none are created.
          */
         get: {
             parameters: {
@@ -21139,7 +25032,10 @@ export interface paths {
                 };
             };
         };
-        /** Edit a draft payroll run (lines are replaced when sent) */
+        /**
+         * Edit a draft payroll run (lines are replaced when sent; statutory rows are calculated again)
+         * @description Earnings and other deductions are entered by the user. PF, ESI, professional tax and TDS on salary are added only when switched on in the payroll settings, calculated from the rates, ceilings, slabs and monthly TDS the organisation entered (no rates are built in); the figures are not verified as statutorily compliant and CORREM BOOKS files no statutory returns. Send only the rows the user typed; statutory rows are never sent and are worked out again on every save.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -21196,10 +25092,12 @@ export interface paths {
                                 /** @example Basic */
                                 name: string;
                                 /**
-                                 * @description Monthly amount entered by the user (no statutory calculation)
+                                 * @description Monthly amount entered by the user
                                  * @example 30000.00
                                  */
                                 amount: string;
+                                /** @description Earning counted in PF wages (used only when PF is switched on in the payroll settings). Earnings only. */
+                                pfWage?: boolean;
                             }[];
                         }[];
                     };
@@ -21338,6 +25236,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll-runs/{id}/recalculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recalculate the statutory deductions of a draft run from the current payroll settings and employee details
+         * @description Earnings and other deductions are entered by the user. PF, ESI, professional tax and TDS on salary are added only when switched on in the payroll settings, calculated from the rates, ceilings, slabs and monthly TDS the organisation entered (no rates are built in); the figures are not verified as statutorily compliant and CORREM BOOKS files no statutory returns. Only the statutory rows (and employer contributions) are replaced; the rows the user typed are left as they are.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft payroll run */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollRun"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not found in this organisation (RESOURCE_NOT_FOUND) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll-runs/{id}/approve": {
         parameters: {
             query?: never;
@@ -21349,7 +25352,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a draft payroll run and post it to the ledger
-         * @description Posts one journal on the pay date: Dr the salary expense account (gross) / Cr the net pay payable account (net) / Cr the deductions account (deductions, when any). Checks the books lock date. A repeated request finds the run approved and posts nothing.
+         * @description Posts one journal on the pay date: Dr the salary expense account (gross) and the employer contribution account (employer PF + ESI) / Cr the net pay payable account (net), the PF, ESI, professional tax and TDS payable accounts of the payroll settings (statutory amounts, employer shares included) and the deductions account (the other deductions, when any). Refused with 409 (rule statutory_settings_changed) when the statutory settings changed after the run was calculated: recalculate it first. Checks the books lock date. A repeated request finds the run approved and posts nothing.
          */
         post: {
             parameters: {
@@ -21662,6 +25665,477 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/statutory-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statutory deduction settings (PF, ESI, professional tax slabs, TDS on salary) with the accounts each choice accepts
+         * @description Every rate, ceiling, wage limit and professional tax slab is entered by the organisation; CORREM BOOKS has no built-in statutory rates and does not verify them. Figures calculated from these settings are not presented as statutorily compliant, and nothing is filed. Everything is off until switched on; version 0 means the settings were never saved.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Statutory settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollStatutorySettings"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Replace the statutory deduction settings and every professional tax slab
+         * @description Every rate, ceiling, wage limit and professional tax slab is entered by the organisation; CORREM BOOKS has no built-in statutory rates and does not verify them. Figures calculated from these settings are not presented as statutorily compliant, and nothing is filed. Switching anything on needs its rates and accounts (PF, ESI, professional tax and TDS payable: other current liability accounts; employer contributions: an expense account) and confirm: true, which records who confirmed and when (422 rule statutory_confirmation_required otherwise). Professional tax slabs are listed per state from the lowest gross up and must not overlap. Draft runs calculated with an older version must be recalculated before approval.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Version being replaced (0 when the settings were never saved) */
+                        version: number;
+                        pfEnabled: boolean;
+                        /**
+                         * @description Percentage you entered (0–100, up to 4 decimals); null when not entered
+                         * @example null
+                         */
+                        pfEmployeeRate: string | null;
+                        /**
+                         * @description Percentage you entered (0–100, up to 4 decimals); null when not entered
+                         * @example null
+                         */
+                        pfEmployerRate: string | null;
+                        /**
+                         * @description Monthly PF wages above this are not counted; null for no ceiling
+                         * @example 59000.00
+                         */
+                        pfWageCeiling: string | null;
+                        esiEnabled: boolean;
+                        /**
+                         * @description Percentage you entered (0–100, up to 4 decimals); null when not entered
+                         * @example null
+                         */
+                        esiEmployeeRate: string | null;
+                        /**
+                         * @description Percentage you entered (0–100, up to 4 decimals); null when not entered
+                         * @example null
+                         */
+                        esiEmployerRate: string | null;
+                        /**
+                         * @description Employees whose monthly gross is above this are not covered; null for no limit
+                         * @example 59000.00
+                         */
+                        esiWageLimit: string | null;
+                        ptEnabled: boolean;
+                        tdsEnabled: boolean;
+                        /**
+                         * Format: uuid
+                         * @description Other current liability credited with employee and employer PF
+                         */
+                        pfPayableAccountId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Other current liability credited with employee and employer ESI
+                         */
+                        esiPayableAccountId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Other current liability credited with professional tax withheld
+                         */
+                        ptPayableAccountId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Other current liability credited with TDS on salary; null uses the system TDS Payable account
+                         */
+                        tdsPayableAccountId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description Expense account debited with the employer PF and ESI contributions
+                         */
+                        employerContributionAccountId: string | null;
+                        /** @description Every professional tax slab, per state in ascending order (replaces the stored list) */
+                        ptSlabs: {
+                            /**
+                             * @description GST state code the slab applies to (the employee's work location state)
+                             * @example 27
+                             */
+                            stateCode: string;
+                            /**
+                             * @description Lowest monthly gross pay of the slab (inclusive)
+                             * @example 0
+                             */
+                            minMonthlyGross: string;
+                            /**
+                             * @description Highest monthly gross pay of the slab (inclusive); null for no upper bound
+                             * @example null
+                             */
+                            maxMonthlyGross?: string | null;
+                            /**
+                             * @description Professional tax deducted each month for a gross in this slab, as you entered it
+                             * @example 0
+                             */
+                            monthlyAmount: string;
+                            /** @description Month (1–12) in which specialAmount is deducted instead */
+                            specialMonth?: number | null;
+                            /**
+                             * @description Amount deducted in the special month
+                             * @example 59000.00
+                             */
+                            specialAmount?: string | null;
+                        }[];
+                        /** @description Required (true) whenever anything stays switched on: you confirm the rates, ceilings and slabs are your organisation's own and checked by you or your tax adviser. Records who confirmed and when. */
+                        confirm?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Statutory settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollStatutorySettings"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-settings/default-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the default statutory payroll accounts that are missing and return their ids
+         * @description Creates (or reuses, when they exist with the right type) plain ledger accounts "PF Payable", "ESI Payable", "Professional Tax Payable" (other current liability) and "Employer PF & ESI Contribution" (expense); TDS uses the system TDS Payable account. The settings themselves are not changed: save them to use the accounts.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Account ids */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollStatutoryDefaultAccounts"];
+                        };
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statutory deductions summary of approved and paid runs whose period ends in a date range, per employee
+         * @description PF wages, employee and employer PF and ESI, professional tax and TDS as recorded on the runs (never recalculated). Every rate, ceiling, wage limit and professional tax slab is entered by the organisation; CORREM BOOKS has no built-in statutory rates and does not verify them. Figures calculated from these settings are not presented as statutorily compliant, and nothing is filed.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First period end date to include */
+                    from: string;
+                    /** @description Last period end date to include */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            success: true;
+                            data: components["schemas"]["PayrollStatutorySummary"];
+                        };
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payroll/statutory-summary/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the statutory deductions summary (CSV, one row per employee and a total) */
+        get: {
+            parameters: {
+                query: {
+                    /** @description First period end date to include */
+                    from: string;
+                    /** @description Last period end date to include */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description CSV file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                /** @description Invalid request (VALIDATION_FAILED, BAD_REQUEST, IDEMPOTENCY_KEY_REQUIRED) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description No valid session (UNAUTHENTICATED) or invalid suite signature (SIGNATURE_INVALID) */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Not permitted (FORBIDDEN), no seat/subscription (NO_ACCESS) or cross-origin mutation (CSRF_REJECTED) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/staff-options": {
         parameters: {
             query?: never;
@@ -21824,8 +26298,11 @@ export interface paths {
                          * @example 50000
                          */
                         hourlyRate?: string | null;
-                        /** @enum {string} */
-                        budgetType?: "none" | "hours" | "amount";
+                        /**
+                         * @description none; amount = total project cost (budgetAmount); hours = total project hours (budgetMinutes); hours_per_task = budget minutes on each task (at least one task); hours_per_staff = budget minutes for each staff member (at least one). Budgets of another type are cleared when the type changes.
+                         * @enum {string}
+                         */
+                        budgetType?: "none" | "hours" | "amount" | "hours_per_task" | "hours_per_staff";
                         /** @description Budgeted time in minutes (budgetType hours) */
                         budgetMinutes?: number | null;
                         /**
@@ -21856,6 +26333,8 @@ export interface paths {
                             ratePerHour?: string | null;
                             /** @description Defaults to true; time on a non-billable task is never invoiced */
                             billable?: boolean;
+                            /** @description Budgeted time of the task in minutes (only with budgetType hours_per_task) */
+                            budgetMinutes?: number | null;
                         }[];
                         staff?: {
                             /** Format: uuid */
@@ -21865,6 +26344,8 @@ export interface paths {
                              * @example 50000
                              */
                             ratePerHour?: string | null;
+                            /** @description Budgeted time of the staff member in minutes (only with budgetType hours_per_staff) */
+                            budgetMinutes?: number | null;
                         }[];
                     };
                 };
@@ -21999,7 +26480,7 @@ export interface paths {
         };
         /**
          * Edit a project (and, when given, replace its task and staff lists)
-         * @description Guarded by version. Customer and billing method are fixed once the project has invoices that are not void.
+         * @description Guarded by version. Customer and billing method are fixed once the project has invoices that are not void. Changing the budget type clears budgets that no longer apply (the project hours or amount, task budget hours, staff budget hours); hours per task / per staff need at least one task / staff member with budget hours.
          */
         put: {
             parameters: {
@@ -22033,8 +26514,11 @@ export interface paths {
                          * @example 50000
                          */
                         hourlyRate?: string | null;
-                        /** @enum {string} */
-                        budgetType?: "none" | "hours" | "amount";
+                        /**
+                         * @description none; amount = total project cost (budgetAmount); hours = total project hours (budgetMinutes); hours_per_task = budget minutes on each task (at least one task); hours_per_staff = budget minutes for each staff member (at least one). Budgets of another type are cleared when the type changes.
+                         * @enum {string}
+                         */
+                        budgetType?: "none" | "hours" | "amount" | "hours_per_task" | "hours_per_staff";
                         /** @description Budgeted time in minutes (budgetType hours) */
                         budgetMinutes?: number | null;
                         /**
@@ -22066,6 +26550,8 @@ export interface paths {
                             ratePerHour?: string | null;
                             /** @description Defaults to true; time on a non-billable task is never invoiced */
                             billable?: boolean;
+                            /** @description Budgeted time of the task in minutes (only with budgetType hours_per_task) */
+                            budgetMinutes?: number | null;
                             /** Format: uuid */
                             id?: string;
                             /** @enum {string} */
@@ -22080,6 +26566,8 @@ export interface paths {
                              * @example 50000
                              */
                             ratePerHour?: string | null;
+                            /** @description Budgeted time of the staff member in minutes (only with budgetType hours_per_staff) */
+                            budgetMinutes?: number | null;
                         }[];
                     };
                 };
@@ -22226,7 +26714,7 @@ export interface paths {
         };
         /**
          * Logged, billed and unbilled time, invoices, budget usage, per task and staff
-         * @description Time is billed while its invoice is not void. The unbilled value is an estimate at current rates; the invoiced amount is before tax.
+         * @description Time is billed while its invoice is not void. The unbilled value is an estimate at current rates; the invoiced amount is before tax. Budget: total project hours = all logged time against the budget; total project cost = invoiced (before tax) plus unbilled time at current rates; hours per task / per staff = logged time of each task / staff member against its budget, with totals.
          */
         get: {
             parameters: {
@@ -22523,6 +27011,11 @@ export interface paths {
                          * @example 59000.00
                          */
                         amount?: string;
+                        /**
+                         * @description Time-based projects: how billed time is shown on the invoice — one line for the project, per task, per staff member, or per time entry. Project hours allow all four; task hours task or entry; staff hours staff or entry. Default: task (staff for staff hours).
+                         * @enum {string}
+                         */
+                        lineLayout?: "project" | "task" | "staff" | "entry";
                     };
                 };
             };
@@ -22633,6 +27126,8 @@ export interface paths {
                         ratePerHour?: string | null;
                         /** @description Defaults to true; time on a non-billable task is never invoiced */
                         billable?: boolean;
+                        /** @description Budgeted time of the task in minutes (only with budgetType hours_per_task) */
+                        budgetMinutes?: number | null;
                     };
                 };
             };
@@ -22747,6 +27242,8 @@ export interface paths {
                         billable?: boolean;
                         /** @enum {string} */
                         status?: "active" | "inactive";
+                        /** @description Budgeted time of the task in minutes (only with budgetType hours_per_task) */
+                        budgetMinutes?: number | null;
                     };
                 };
             };
@@ -22919,6 +27416,8 @@ export interface paths {
                          * @example 50000
                          */
                         ratePerHour?: string | null;
+                        /** @description Budgeted time of the staff member in minutes (only with budgetType hours_per_staff) */
+                        budgetMinutes?: number | null;
                     };
                 };
             };
@@ -23006,7 +27505,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Change a staff member's hourly rate */
+        /**
+         * Change a staff member's hourly rate or budget hours
+         * @description A field left out keeps its value; null clears it. Budget minutes apply only to an hours-per-staff budget, which needs at least one staff member with a budget.
+         */
         put: {
             parameters: {
                 query?: never;
@@ -23021,10 +27523,12 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description Hourly rate (up to 4 decimals), before tax
+                         * @description Hourly rate (staff-hours projects); null clears it
                          * @example 50000
                          */
-                        ratePerHour: string | null;
+                        ratePerHour?: string | null;
+                        /** @description Budgeted time of the staff member in minutes (only with budgetType hours_per_staff) */
+                        budgetMinutes?: number | null;
                     };
                 };
             };
@@ -23080,6 +27584,15 @@ export interface paths {
                 };
                 /** @description Conflict with current state (CONFLICT, DUPLICATE_RECORD, CONCURRENT_UPDATE, INVALID_STATE_TRANSITION) */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Business rule violated (BUSINESS_RULE_VIOLATION) or idempotency key reused (IDEMPOTENCY_KEY_REUSED) */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -23578,7 +28091,7 @@ export interface paths {
             parameters: {
                 query: {
                     /** @description Kind of record the file belongs to */
-                    entityType: "customer" | "vendor" | "item" | "estimate" | "sales_order" | "invoice" | "credit_note" | "customer_payment" | "purchase_order" | "bill" | "vendor_credit" | "vendor_payment" | "expense" | "manual_journal";
+                    entityType: "customer" | "vendor" | "item" | "estimate" | "sales_order" | "invoice" | "credit_note" | "customer_payment" | "purchase_order" | "bill" | "vendor_credit" | "vendor_payment" | "delivery_challan" | "purchase_return" | "inventory_adjustment" | "transfer_order" | "expense" | "manual_journal";
                     entityId: string;
                 };
                 header?: never;
@@ -23647,7 +28160,7 @@ export interface paths {
             parameters: {
                 query: {
                     /** @description Kind of record the file belongs to */
-                    entityType: "customer" | "vendor" | "item" | "estimate" | "sales_order" | "invoice" | "credit_note" | "customer_payment" | "purchase_order" | "bill" | "vendor_credit" | "vendor_payment" | "expense" | "manual_journal";
+                    entityType: "customer" | "vendor" | "item" | "estimate" | "sales_order" | "invoice" | "credit_note" | "customer_payment" | "purchase_order" | "bill" | "vendor_credit" | "vendor_payment" | "delivery_challan" | "purchase_return" | "inventory_adjustment" | "transfer_order" | "expense" | "manual_journal";
                     entityId: string;
                     /** @description The file's name as the user chose it (shown and used for downloads; the type is taken from the bytes) */
                     fileName: string;
@@ -25314,6 +29827,9 @@ export interface components {
             pricesIncludeTax: boolean;
             roundOffTotals: boolean;
             inventoryEnabled: boolean;
+            eInvoicingEnabled: boolean;
+            /** @enum {string} */
+            gstFilingFrequency: "monthly" | "quarterly";
             defaultPaymentTermId: string | null;
             invoiceNotes: string | null;
             invoiceTerms: string | null;
@@ -25412,6 +29928,12 @@ export interface components {
             expenseTotal: string;
             /** @description Income − expenses */
             netTotal: string;
+            /** @description Total budgeted movement of asset accounts for the year */
+            assetTotal: string;
+            /** @description Total budgeted movement of liability accounts for the year */
+            liabilityTotal: string;
+            /** @description Total budgeted movement of equity accounts for the year */
+            equityTotal: string;
             version: number;
             createdAt: string;
             updatedAt: string;
@@ -25467,7 +29989,11 @@ export interface components {
             id: string;
             code: string | null;
             name: string;
-            type: string;
+            /**
+             * @description Account type (also the budget section)
+             * @enum {string}
+             */
+            type: "income" | "expense" | "asset" | "liability" | "equity";
             subtype: string;
             isActive: boolean;
         };
@@ -25492,7 +30018,10 @@ export interface components {
             totals: {
                 income: components["schemas"]["BudgetSectionTotals"];
                 expense: components["schemas"]["BudgetSectionTotals"];
-                net: components["schemas"]["BudgetSectionTotals"];
+                asset: components["schemas"]["BudgetSectionTotals"];
+                liability: components["schemas"]["BudgetSectionTotals"];
+                equity: components["schemas"]["BudgetSectionTotals"];
+                net: components["schemas"]["BudgetSectionTotals"] & unknown;
             };
         };
         BudgetSectionTotals: {
@@ -25516,14 +30045,17 @@ export interface components {
                 accountId: string;
                 account: components["schemas"]["BudgetAccount"];
                 /**
-                 * @description "other": no longer an income or expense account (left out of the totals)
+                 * @description The account type: income and expense (profit and loss), then asset, liability and equity (balance sheet)
                  * @enum {string}
                  */
-                section: "income" | "expense" | "other";
+                section: "income" | "expense" | "asset" | "liability" | "equity";
             })[];
             totals: {
                 income: components["schemas"]["BudgetComparisonRow"];
                 expense: components["schemas"]["BudgetComparisonRow"];
+                asset: components["schemas"]["BudgetComparisonRow"];
+                liability: components["schemas"]["BudgetComparisonRow"];
+                equity: components["schemas"]["BudgetComparisonRow"];
                 net: components["schemas"]["BudgetComparisonRow"] & unknown;
             };
         };
@@ -25565,6 +30097,640 @@ export interface components {
              * @enum {boolean}
              */
             verifiedWithGstn: false;
+        };
+        GstReturnsOverview: {
+            financialYear: {
+                startYear: number;
+                label: string;
+                from: string;
+                to: string;
+            };
+            /** @enum {string} */
+            frequency: "monthly" | "quarterly";
+            registration: {
+                gstRegistered: boolean;
+                compositionScheme: boolean;
+                gstin: string | null;
+            };
+            periods: (components["schemas"]["GstReturnPeriod"] & {
+                /** @enum {string} */
+                status: "upcoming" | "current" | "ended";
+                gstr1: components["schemas"]["GstReturnFiling"] | null;
+                gstr3b: components["schemas"]["GstReturnFiling"] | null;
+            })[];
+            note: string;
+        };
+        GstReturnFiling: {
+            id: string;
+            /** @enum {string} */
+            returnType: "gstr1" | "gstr3b";
+            periodStart: string;
+            periodEnd: string;
+            arn: string | null;
+            filedOn: string;
+            notes: string | null;
+            recordedBy: string;
+            recordedAt: string;
+            /**
+             * @description Always true: the filing was entered by a user, not reported by the GST portal.
+             * @enum {boolean}
+             */
+            enteredManually: true;
+            /**
+             * @description Always false: CORREM BOOKS is not connected to the GST portal.
+             * @enum {boolean}
+             */
+            verifiedWithGstPortal: false;
+        };
+        GstReturnPeriod: {
+            from: string;
+            to: string;
+            /** @enum {string} */
+            kind: "month" | "quarter";
+            label: string;
+            /** @description MMYYYY of the last month of the period, as the GST offline tool writes it */
+            fp: string;
+        };
+        Gstr1: {
+            /** @enum {string} */
+            returnType: "gstr1" | "gstr3b";
+            period: components["schemas"]["GstReturnPeriod"];
+            gstin: string | null;
+            legalName: string;
+            warnings: components["schemas"]["GstReturnWarning"][];
+            filing: (components["schemas"]["GstReturnFiling"] & {
+                /** @description The books now give different figures than when the filing was recorded. */
+                changedSinceFiled: boolean;
+                changedSections: string[];
+            }) | null;
+            preparedAt: string;
+            note: string;
+            /**
+             * @description B2CL invoice value limit for this period (₹1,00,000 from 1 August 2024, Notification 12/2024–Central Tax).
+             * @example 1800.00
+             */
+            b2clLimit: string;
+            /** @example 1800.00 */
+            b2clLimitCurrent: string;
+            b2b: {
+                rows: {
+                    documentId: string;
+                    number: string;
+                    date: string;
+                    customerName: string;
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    value: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    gstin: string;
+                    /** @enum {string} */
+                    invoiceType: "R" | "SEWP" | "SEWOP" | "DE";
+                    reverseCharge: boolean;
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            b2cl: {
+                rows: {
+                    documentId: string;
+                    number: string;
+                    date: string;
+                    customerName: string;
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    value: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            b2cs: {
+                rows: {
+                    placeOfSupply: string;
+                    /** @enum {string} */
+                    supplyType: "intra_state" | "inter_state";
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            exp: {
+                rows: {
+                    documentId: string;
+                    number: string;
+                    date: string;
+                    customerName: string;
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    value: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @enum {string} */
+                    exportType: "WPAY" | "WOPAY";
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            cdnr: {
+                rows: {
+                    documentId: string;
+                    number: string;
+                    date: string;
+                    customerName: string;
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    value: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    gstin: string;
+                    /** @enum {string} */
+                    noteType: "C";
+                    /** @enum {string} */
+                    invoiceType: "R" | "SEWP" | "SEWOP" | "DE";
+                    originalInvoiceNumber: string | null;
+                    originalInvoiceDate: string | null;
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            cdnur: {
+                rows: {
+                    documentId: string;
+                    number: string;
+                    date: string;
+                    customerName: string;
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    value: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @enum {string} */
+                    urType: "B2CL" | "EXPWP" | "EXPWOP";
+                    /** @enum {string} */
+                    noteType: "C";
+                    originalInvoiceNumber: string | null;
+                    originalInvoiceDate: string | null;
+                }[];
+                totals: {
+                    documents: number;
+                    /** @example 1800.00 */
+                    value: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+            };
+            nil: {
+                rows: {
+                    /** @enum {string} */
+                    supplyType: "INTRB2B" | "INTRAB2B" | "INTRB2C" | "INTRAB2C";
+                    label: string;
+                    /** @example 1800.00 */
+                    nilRated: string;
+                    /** @example 1800.00 */
+                    exempt: string;
+                    /** @example 1800.00 */
+                    nonGst: string;
+                }[];
+                totals: {
+                    /** @example 1800.00 */
+                    nilRated: string;
+                    /** @example 1800.00 */
+                    exempt: string;
+                    /** @example 1800.00 */
+                    nonGst: string;
+                };
+            };
+            hsn: {
+                b2b: {
+                    hsnSac: string;
+                    description: string;
+                    uqc: string;
+                    quantity: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    totalValue: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                }[];
+                b2c: {
+                    hsnSac: string;
+                    description: string;
+                    uqc: string;
+                    quantity: string;
+                    rate: string;
+                    /** @example 1800.00 */
+                    totalValue: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                }[];
+                totals: {
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @example 1800.00 */
+                    totalValue: string;
+                };
+            };
+            documentsIssued: {
+                /** @enum {string} */
+                nature: "invoices" | "credit_notes";
+                natureLabel: string;
+                series: string;
+                from: string;
+                to: string;
+                total: number;
+                cancelled: number;
+                net: number;
+            }[];
+            liability: {
+                /** @example 1800.00 */
+                taxable: string;
+                /** @example 1800.00 */
+                igst: string;
+                /** @example 1800.00 */
+                cgst: string;
+                /** @example 1800.00 */
+                sgst: string;
+                /** @example 1800.00 */
+                cess: string;
+            };
+        };
+        GstReturnWarning: {
+            code: string;
+            message: string;
+            /** @enum {string} */
+            documentType?: "invoice" | "credit_note" | "bill" | "vendor_credit" | "expense";
+            documentId?: string;
+            documentNumber?: string;
+        };
+        Gstr3b: {
+            /** @enum {string} */
+            returnType: "gstr1" | "gstr3b";
+            period: components["schemas"]["GstReturnPeriod"];
+            gstin: string | null;
+            legalName: string;
+            warnings: components["schemas"]["GstReturnWarning"][];
+            filing: (components["schemas"]["GstReturnFiling"] & {
+                /** @description The books now give different figures than when the filing was recorded. */
+                changedSinceFiled: boolean;
+                changedSections: string[];
+            }) | null;
+            preparedAt: string;
+            note: string;
+            outward: {
+                key: string;
+                label: string;
+                /** @example 1800.00 */
+                taxable: string;
+                /** @example 1800.00 */
+                igst: string;
+                /** @example 1800.00 */
+                cgst: string;
+                /** @example 1800.00 */
+                sgst: string;
+                /** @example 1800.00 */
+                cess: string;
+            }[];
+            interState: {
+                unregistered: {
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                }[];
+                composition: {
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                }[];
+                uinHolders: {
+                    placeOfSupply: string;
+                    /** @example 1800.00 */
+                    taxable: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                }[];
+            };
+            itc: {
+                available: {
+                    key: string;
+                    label: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @description False: CORREM BOOKS does not record this kind of credit; always nil. */
+                    modelled: boolean;
+                }[];
+                reversed: {
+                    key: string;
+                    label: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @description False: CORREM BOOKS does not record this kind of credit; always nil. */
+                    modelled: boolean;
+                }[];
+                net: {
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                };
+                ineligible: {
+                    key: string;
+                    label: string;
+                    /** @example 1800.00 */
+                    igst: string;
+                    /** @example 1800.00 */
+                    cgst: string;
+                    /** @example 1800.00 */
+                    sgst: string;
+                    /** @example 1800.00 */
+                    cess: string;
+                    /** @description False: CORREM BOOKS does not record this kind of credit; always nil. */
+                    modelled: boolean;
+                }[];
+            };
+            exemptInward: {
+                key: string;
+                label: string;
+                /** @example 1800.00 */
+                interState: string;
+                /** @example 1800.00 */
+                intraState: string;
+            }[];
+            taxPayable: {
+                /** @enum {string} */
+                head: "igst" | "cgst" | "sgst" | "cess";
+                /** @example 1800.00 */
+                payableOtherThanReverseCharge: string;
+                /** @example 1800.00 */
+                inputTaxCredit: string;
+                /** @example 1800.00 */
+                netAfterCredit: string;
+                /** @example 1800.00 */
+                payableReverseCharge: string;
+            }[];
+            reconciliation: {
+                key: string;
+                label: string;
+                /** @example 1800.00 */
+                fromReturn: string;
+                /** @example 1800.00 */
+                fromLedger: string;
+                /** @example 1800.00 */
+                difference: string;
+                matches: boolean;
+            }[];
+            reconciled: boolean;
+            itcClaimable: boolean;
+        };
+        EInvoicePendingDocument: {
+            /** @enum {string} */
+            documentType: "invoice" | "credit_note";
+            documentId: string;
+            number: string;
+            date: string;
+            customerId: string;
+            customerName: string;
+            gstTreatment: string;
+            total: string;
+        };
+        EInvoiceRecord: {
+            id: string;
+            /** @enum {string} */
+            documentType: "invoice" | "credit_note";
+            documentId: string;
+            documentNumber: string;
+            documentDate: string;
+            documentStatus: string;
+            documentTotal: string;
+            customerId: string;
+            customerName: string;
+            irn: string;
+            ackNumber: string;
+            ackDate: string;
+            signedQrCode: string | null;
+            /** @enum {string} */
+            status: "active" | "cancelled";
+            cancelReason: string | null;
+            cancelReasonLabel: string | null;
+            cancelRemarks: string | null;
+            cancelledAt: string | null;
+            cancelledBy: string | null;
+            recordedBy: string;
+            recordedAt: string;
+            version: number;
+            /**
+             * @description Always true: the IRN details were entered by a user.
+             * @enum {boolean}
+             */
+            enteredManually: true;
+            /**
+             * @description Always false: CORREM BOOKS is not connected to the Invoice Registration Portal.
+             * @enum {boolean}
+             */
+            verifiedWithIrp: false;
+        };
+        EInvoiceStatus: {
+            /** @enum {string} */
+            documentType: "invoice" | "credit_note";
+            documentId: string;
+            documentNumber: string;
+            /** @description e-Invoicing is turned on in the organisation settings. */
+            enabled: boolean;
+            applicable: boolean;
+            reasons: string[];
+            canRecord: boolean;
+            active: components["schemas"]["EInvoiceRecord"] | null;
+            records: components["schemas"]["EInvoiceRecord"][];
+            note: string;
+        };
+        EInvoicePayload: {
+            /** @enum {string} */
+            documentType: "invoice" | "credit_note";
+            documentId: string;
+            documentNumber: string;
+            /** @enum {string} */
+            schemaVersion: "1.1";
+            /** @description INV-01 JSON text (schema 1.1) for the user to upload on the IRP; amounts are exact JSON numbers */
+            json: string;
+            problems: {
+                field: string;
+                message: string;
+            }[];
+            ready: boolean;
+            note: string;
         };
         CustomerSummary: {
             id: string;
@@ -25760,6 +30926,250 @@ export interface components {
             version: number;
             createdAt: string;
             updatedAt: string;
+            /** @description Tracked items: the account holding the value of its stock */
+            inventoryAccountId: string | null;
+            /** @description Tracked items: quantity in all warehouses (excludes stock in transit); null when the item does not track inventory */
+            stockOnHand: string | null;
+        };
+        Warehouse: {
+            id: string;
+            name: string;
+            code: string | null;
+            addressLine1: string | null;
+            addressLine2: string | null;
+            city: string | null;
+            stateCode: string | null;
+            postalCode: string | null;
+            phone: string | null;
+            email: string | null;
+            /** @description Documents without a warehouse use the primary warehouse */
+            isPrimary: boolean;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            version: number;
+            createdAt: string;
+            updatedAt: string;
+        };
+        ItemStock: {
+            itemId: string;
+            itemName: string;
+            unit: string | null;
+            trackInventory: boolean;
+            reorderLevel: string | null;
+            warehouses: {
+                warehouseId: string;
+                warehouseName: string;
+                isPrimary: boolean;
+                status: string;
+                quantity: string;
+                /** @description The item's FIFO value shared across warehouses by quantity */
+                value: string;
+            }[];
+            /** @description Quantity that left a warehouse on a transfer order and has not arrived yet */
+            inTransit: string;
+            inTransitValue: string;
+            /** @description Quantity in all warehouses (excludes stock in transit) */
+            stockOnHand: string;
+            /** @description Stock on hand plus stock in transit */
+            totalQuantity: string;
+            /** @description FIFO value of the total quantity (equals its share of the Inventory Asset account) */
+            totalValue: string;
+            averageCost: string | null;
+            /** @description Stock on hand is at or below the reorder level */
+            lowStock: boolean;
+            opening: {
+                asOfDate: string;
+                lines: {
+                    warehouseId: string;
+                    warehouseName: string;
+                    quantity: string;
+                    unitCost: string;
+                    value: string;
+                }[];
+            } | null;
+        };
+        StockMovement: {
+            id: string;
+            date: string;
+            warehouse: {
+                id: string;
+                name: string;
+            };
+            /** @enum {string} */
+            sourceType: "opening" | "bill" | "invoice" | "credit_note" | "vendor_credit" | "adjustment" | "transfer_out" | "transfer_in";
+            /** @description The document, adjustment or transfer order (the item itself for opening stock) */
+            sourceId: string;
+            sourceNumber: string | null;
+            /** @description Signed: positive in, negative out, zero for a value adjustment */
+            quantity: string;
+            unitCost: string | null;
+            /** @description Signed FIFO value (zero for transfers) */
+            value: string;
+            createdAt: string;
+        };
+        InventoryAdjustmentSummary: {
+            id: string;
+            adjustmentNumber: string;
+            adjustmentDate: string;
+            /** @enum {string} */
+            mode: "quantity" | "value";
+            warehouse: {
+                id: string;
+                name: string;
+            };
+            account: {
+                id: string;
+                name: string;
+                code: string | null;
+            };
+            reason: string;
+            reference: string | null;
+            /** @enum {string} */
+            status: "draft" | "adjusted" | "void";
+            lineCount: number;
+            version: number;
+        };
+        InventoryAdjustment: components["schemas"]["InventoryAdjustmentSummary"] & {
+            description: string | null;
+            adjustedAt: string | null;
+            voidedAt: string | null;
+            voidReason: string | null;
+            createdAt: string;
+            /** @description Value posted (signed; adjusted adjustments only) */
+            totalValue: string | null;
+            lines: {
+                id: string;
+                lineNumber: number;
+                item: {
+                    id: string;
+                    name: string;
+                    sku: string | null;
+                    unit: string | null;
+                };
+                quantityAdjusted: string;
+                unitCost: string | null;
+                valueAdjusted: string;
+                description: string | null;
+                /** @description Value posted for the line (signed; adjusted adjustments only) */
+                value: string | null;
+            }[];
+        };
+        TransferOrderSummary: {
+            id: string;
+            transferNumber: string;
+            transferDate: string;
+            receivedDate: string | null;
+            fromWarehouse: {
+                id: string;
+                name: string;
+            };
+            toWarehouse: {
+                id: string;
+                name: string;
+            };
+            reason: string | null;
+            /** @enum {string} */
+            status: "draft" | "in_transit" | "transferred" | "void";
+            lineCount: number;
+            version: number;
+        };
+        TransferOrder: components["schemas"]["TransferOrderSummary"] & {
+            initiatedAt: string | null;
+            receivedAt: string | null;
+            voidedAt: string | null;
+            voidReason: string | null;
+            createdAt: string;
+            lines: {
+                id: string;
+                lineNumber: number;
+                item: {
+                    id: string;
+                    name: string;
+                    sku: string | null;
+                    unit: string | null;
+                };
+                quantity: string;
+                description: string | null;
+            }[];
+        };
+        InventorySummary: {
+            warehouses: {
+                id: string;
+                name: string;
+                isPrimary: boolean;
+                status: string;
+            }[];
+            rows: {
+                itemId: string;
+                name: string;
+                sku: string | null;
+                unit: string | null;
+                status: string;
+                reorderLevel: string | null;
+                byWarehouse: {
+                    warehouseId: string;
+                    quantity: string;
+                }[];
+                stockOnHand: string;
+                inTransit: string;
+                lowStock: boolean;
+            }[];
+            totals: {
+                items: number;
+                lowStock: number;
+            };
+        };
+        InventoryValuation: {
+            asOf: string;
+            warehouseId: string | null;
+            rows: {
+                itemId: string;
+                name: string;
+                sku: string | null;
+                unit: string | null;
+                quantity: string;
+                value: string;
+                averageCost: string | null;
+            }[];
+            totalValue: string;
+            /** @description Inventory Asset ledger balance at the date (all warehouses only) */
+            ledger: {
+                accounts: {
+                    id: string;
+                    name: string;
+                    balance: string;
+                }[];
+                balance: string;
+                /** @description Ledger balance minus stock value; non-zero means something else was posted to an inventory account */
+                difference: string;
+                matches: boolean;
+            } | null;
+        };
+        StockMovementSummary: {
+            from: string;
+            to: string;
+            openingDate: string;
+            warehouseId: string | null;
+            rows: {
+                itemId: string;
+                name: string;
+                sku: string | null;
+                unit: string | null;
+                openingQuantity: string;
+                openingValue: string | null;
+                inQuantity: string;
+                inValue: string | null;
+                outQuantity: string;
+                outValue: string | null;
+                closingQuantity: string;
+                closingValue: string | null;
+            }[];
+            totals: {
+                openingValue: string;
+                inValue: string;
+                outValue: string;
+                closingValue: string;
+            } | null;
         };
         InvoiceSummary: {
             id: string;
@@ -25791,6 +31201,14 @@ export interface components {
             estimateId: string | null;
             /** @description The sales order this invoice bills */
             salesOrderId: string | null;
+            /** @description Documents this invoice was made from: a recurring invoice profile, a delivery challan or a project */
+            origins: {
+                /** @enum {string} */
+                kind: "recurring_invoice" | "delivery_challan" | "project";
+                id: string;
+                /** @description Profile name, challan number or project name */
+                number: string;
+            }[];
             placeOfSupply: string;
             supplyType: string;
             gstTreatment: string;
@@ -25820,6 +31238,8 @@ export interface components {
             sentAt: string | null;
             voidedAt: string | null;
             voidReason: string | null;
+            /** @description Warehouse the goods of tracked items leave from (set to the primary warehouse at approval when empty) */
+            warehouseId: string | null;
             version: number;
             lines: {
                 lineNumber: number;
@@ -25918,6 +31338,8 @@ export interface components {
             voidedAt: string | null;
             voidReason: string | null;
             version: number;
+            /** @description Warehouse returned goods of tracked items go back into (set to the primary warehouse at approval when empty) */
+            warehouseId: string | null;
             lines: {
                 lineNumber: number;
                 itemId: string | null;
@@ -26309,6 +31731,15 @@ export interface components {
             orderNumber: string | null;
             /** @description The purchase order this bill bills */
             purchaseOrderId: string | null;
+            /** @description The recurring bill profile this bill was made from, if any */
+            origins: {
+                /** @enum {string} */
+                kind: "recurring_bill";
+                id: string;
+                /** @description Recurring bill profile number */
+                number: string;
+                name: string;
+            }[];
             sourceOfSupply: string;
             supplyType: string;
             gstTreatment: string;
@@ -26337,6 +31768,8 @@ export interface components {
             voidedAt: string | null;
             voidReason: string | null;
             version: number;
+            /** @description Warehouse the goods of tracked items are received into (set to the primary warehouse at approval when empty) */
+            warehouseId: string | null;
             lines: {
                 lineNumber: number;
                 itemId: string | null;
@@ -26436,6 +31869,8 @@ export interface components {
             voidedAt: string | null;
             voidReason: string | null;
             version: number;
+            /** @description Warehouse the returned goods of tracked items leave from (set to the primary warehouse at approval when empty) */
+            warehouseId: string | null;
             lines: {
                 lineNumber: number;
                 itemId: string | null;
@@ -26973,6 +32408,16 @@ export interface components {
                 accountNumberMasked: string | null;
             } | null;
             notes: string | null;
+            /** @description Which statutory deductions apply to the employee; they are calculated only when switched on in the payroll settings, from the rates the organisation entered */
+            statutory: {
+                pfApplicable: boolean;
+                uan: string | null;
+                esiApplicable: boolean;
+                esiNumber: string | null;
+                ptApplicable: boolean;
+                /** @description TDS on salary withheld each month, as entered by the organisation */
+                monthlyTds: string | null;
+            };
             salaryComponents: components["schemas"]["PayComponent"][];
             standingPay: components["schemas"]["PayTotals"];
             /** @description Where the employee is used; an employee in use cannot be deleted, only deactivated */
@@ -26990,6 +32435,8 @@ export interface components {
             name: string;
             amount: string;
             position: number;
+            /** @description Earning counted in PF wages */
+            pfWage: boolean;
         };
         /** @description Sums of the standing components (display only; payroll runs hold their own figures) */
         PayTotals: {
@@ -27025,6 +32472,8 @@ export interface components {
             grossTotal: string;
             deductionsTotal: string;
             netTotal: string;
+            /** @description Employer PF and ESI contributions (posted on top of gross pay) */
+            employerContributionsTotal: string;
             paymentDate: string | null;
             version: number;
         };
@@ -27056,6 +32505,17 @@ export interface components {
                 payableAccountId: string | null;
                 /** @description An existing liability account named for deductions, if any */
                 deductionsAccountId: string | null;
+            };
+            /** @description What the payroll settings switch on (statutory rows are calculated by the server when a run is saved) */
+            statutory: {
+                pfEnabled: boolean;
+                esiEnabled: boolean;
+                ptEnabled: boolean;
+                tdsEnabled: boolean;
+                anyEnabled: boolean;
+                settingsVersion: number;
+                notice: string;
+                rounding: string;
             };
         };
         PayrollAccountOption: {
@@ -27107,8 +32567,22 @@ export interface components {
                 grossAmount: string;
                 deductions: string;
                 netAmount: string;
-                components: components["schemas"]["PayComponent"][];
+                employerPf: string;
+                employerEsi: string;
+                components: components["schemas"]["PayrollRunComponent"][];
+                statutory: {
+                    /** @description Σ earnings counted in PF wages */
+                    pfWages: string;
+                    /** @description PF wages the rates were applied to (after the ceiling); null when PF did not apply */
+                    pfWagesCounted: string | null;
+                    /** @description Gross pay ESI was applied to; null when ESI did not apply */
+                    esiWages: string | null;
+                    /** @description Things to check, e.g. no professional tax slab for the work state */
+                    warnings: string[];
+                    notes: string[];
+                };
             }[];
+            statutory: components["schemas"]["PayrollRunStatutory"];
             /** @description The current (not reversed) ledger postings of the run */
             journals: {
                 approval: {
@@ -27119,6 +32593,191 @@ export interface components {
                     id: string;
                     entryNumber: string;
                 } | null;
+            };
+        };
+        PayrollRunComponent: components["schemas"]["PayComponent"] & {
+            /**
+             * @description Set on deductions calculated from the statutory settings (not editable; recalculated on save); null on rows typed by the user
+             * @enum {string|null}
+             */
+            statutoryCode: "pf_employee" | "esi_employee" | "professional_tax" | "tds" | null;
+        };
+        PayrollRunStatutory: {
+            /** @description Always shown with calculated figures: they come from the organisation's own settings and are not verified as compliant */
+            notice: string;
+            rounding: string;
+            /** @description Whether the run was calculated with statutory settings (false for runs made before they existed) */
+            calculated: boolean;
+            /** @description Whether anything statutory was switched on when the run was calculated */
+            anyEnabled: boolean;
+            /** @description Settings version the run was calculated with */
+            settingsVersion: number | null;
+            calculatedAt: string | null;
+            currentSettingsVersion: number;
+            /** @description False when the settings changed since the run was calculated: a draft must be recalculated before approval */
+            upToDate: boolean;
+            /** @description The rates and limits the run was calculated with */
+            settings: {
+                pfEnabled: boolean;
+                pfEmployeeRate: string | null;
+                pfEmployerRate: string | null;
+                pfWageCeiling: string | null;
+                esiEnabled: boolean;
+                esiEmployeeRate: string | null;
+                esiEmployerRate: string | null;
+                esiWageLimit: string | null;
+                ptEnabled: boolean;
+                tdsEnabled: boolean;
+            } | null;
+            totals: {
+                pfEmployee: string;
+                pfEmployer: string;
+                esiEmployee: string;
+                esiEmployer: string;
+                professionalTax: string;
+                tds: string;
+                /** @description Deductions typed by the user (credited to the run's deductions account) */
+                otherDeductions: string;
+                /** @description Employer PF + ESI (a cost on top of gross pay) */
+                employerContributions: string;
+            };
+            accounts: {
+                pfPayable: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                } | null;
+                esiPayable: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                } | null;
+                ptPayable: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                } | null;
+                tdsPayable: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                } | null;
+                employerContribution: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                } | null;
+            };
+        };
+        PayrollStatutorySettings: {
+            /** @description 0 until the settings are first saved */
+            version: number;
+            pfEnabled: boolean;
+            pfEmployeeRate: string | null;
+            pfEmployerRate: string | null;
+            pfWageCeiling: string | null;
+            esiEnabled: boolean;
+            esiEmployeeRate: string | null;
+            esiEmployerRate: string | null;
+            esiWageLimit: string | null;
+            ptEnabled: boolean;
+            tdsEnabled: boolean;
+            pfPayableAccountId: string | null;
+            esiPayableAccountId: string | null;
+            ptPayableAccountId: string | null;
+            /** @description The system TDS Payable account until another is chosen */
+            tdsPayableAccountId: string | null;
+            employerContributionAccountId: string | null;
+            ptSlabs: {
+                stateCode: string;
+                minMonthlyGross: string;
+                maxMonthlyGross: string | null;
+                monthlyAmount: string;
+                specialMonth: number | null;
+                specialAmount: string | null;
+            }[];
+            /** @description Who last confirmed the figures are the organisation's own */
+            confirmedBy: string | null;
+            confirmedAt: string | null;
+            updatedAt: string | null;
+            anyEnabled: boolean;
+            notice: string;
+            rounding: string;
+            accountOptions: {
+                /** @description Active other current liability accounts (PF, ESI, professional tax and TDS payable) */
+                liability: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                    subtype: string;
+                }[];
+                /** @description Active expense accounts (employer contributions) */
+                expense: {
+                    id: string;
+                    name: string;
+                    code: string | null;
+                    subtype: string;
+                }[];
+            };
+            systemTdsPayableAccountId: string | null;
+        };
+        PayrollStatutoryDefaultAccounts: {
+            pfPayableAccountId: string | null;
+            esiPayableAccountId: string | null;
+            ptPayableAccountId: string | null;
+            employerContributionAccountId: string | null;
+            /** @description The system TDS Payable account */
+            tdsPayableAccountId: string | null;
+            /** @description Names of the accounts created now (existing ones are reused) */
+            created: string[];
+        };
+        PayrollStatutorySummary: {
+            from: string;
+            to: string;
+            notice: string;
+            runs: {
+                id: string;
+                payrollNumber: string;
+                periodStart: string;
+                periodEnd: string;
+                /** @enum {string} */
+                status: "approved" | "paid";
+            }[];
+            /** @description True when the period has more runs than one summary covers; narrow the dates */
+            truncated: boolean;
+            employees: {
+                /** @description PF wages the rates were applied to (after the ceiling) */
+                pfWages: string;
+                pfEmployee: string;
+                pfEmployer: string;
+                esiWages: string;
+                esiEmployee: string;
+                esiEmployer: string;
+                professionalTax: string;
+                tds: string;
+                /** @description PF + ESI (both shares) + professional tax + TDS */
+                total: string;
+                employee: {
+                    id: string;
+                    employeeNumber: string;
+                    displayName: string;
+                    uan: string | null;
+                    esiNumber: string | null;
+                };
+                runs: number;
+            }[];
+            totals: {
+                /** @description PF wages the rates were applied to (after the ceiling) */
+                pfWages: string;
+                pfEmployee: string;
+                pfEmployer: string;
+                esiWages: string;
+                esiEmployee: string;
+                esiEmployer: string;
+                professionalTax: string;
+                tds: string;
+                /** @description PF + ESI (both shares) + professional tax + TDS */
+                total: string;
             };
         };
         ProjectStaffOption: {
@@ -27138,8 +32797,11 @@ export interface components {
             billingMethod: "fixed_cost" | "project_hours" | "task_hours" | "staff_hours";
             /** @enum {string} */
             status: "active" | "inactive";
-            /** @enum {string} */
-            budgetType: "none" | "hours" | "amount";
+            /**
+             * @description none, amount (total project cost), hours (total project hours), hours_per_task, hours_per_staff
+             * @enum {string}
+             */
+            budgetType: "none" | "hours" | "amount" | "hours_per_task" | "hours_per_staff";
             /** @description Whole minutes */
             loggedMinutes: number;
             /** @description Billable minutes not on an invoice that is not void */
@@ -27168,6 +32830,8 @@ export interface components {
             billable: boolean;
             /** @enum {string} */
             status: "active" | "inactive";
+            /** @description Budgeted minutes (hours-per-task budgets) */
+            budgetMinutes: number | null;
             /** @description Whole minutes */
             loggedMinutes: number;
         };
@@ -27178,6 +32842,8 @@ export interface components {
             name: string;
             employeeActive: boolean;
             ratePerHour: string | null;
+            /** @description Budgeted minutes (hours-per-staff budgets) */
+            budgetMinutes: number | null;
             /** @description Whole minutes */
             loggedMinutes: number;
         };
@@ -27204,13 +32870,35 @@ export interface components {
             remainingFixedAmount: string | null;
             budget: {
                 /** @enum {string} */
-                type: "hours" | "amount";
+                type: "hours" | "amount" | "hours_per_task" | "hours_per_staff";
+                /** @description Hours budgets: budgeted minutes (per task / per staff: the sum of their budgets) */
                 budgetMinutes: number | null;
+                /** @description Amount budget (total project cost) */
                 budgetAmount: string | null;
+                /** @description Hours budgets: all logged minutes */
                 usedMinutes: number | null;
-                /** @description Invoiced (before tax) plus unbilled time at current rates */
+                /** @description Amount budget: invoiced (before tax) plus unbilled time at current rates */
                 usedAmount: string | null;
+                /** @description Budget − used; negative when over budget */
+                remainingMinutes: number | null;
+                /** @description Budget − used; negative when over budget */
+                remainingAmount: string | null;
+                /** @description Used ÷ budget × 100 (2 decimals); may exceed 100 */
                 percent: string;
+                overBudget: boolean;
+                /** @description hours_per_task: one line per task; hours_per_staff: one per staff member; empty for the other budget types */
+                lines: {
+                    /** @description Task id (hours_per_task) or employee id (hours_per_staff) */
+                    id: string;
+                    name: string;
+                    /** @description Null: no budget for this task / person */
+                    budgetMinutes: number | null;
+                    /** @description Whole minutes */
+                    usedMinutes: number;
+                    remainingMinutes: number | null;
+                    percent: string | null;
+                    overBudget: boolean;
+                }[];
             } | null;
             invoices: {
                 invoiceId: string;

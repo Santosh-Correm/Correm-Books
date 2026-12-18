@@ -18,6 +18,7 @@ import type {
   ProjectCreateInput,
   ProjectUpdateInput,
   StaffInput,
+  StaffUpdateInput,
   TaskInput,
   TaskSyncInput,
   TaskUpdateInput,
@@ -67,6 +68,23 @@ function fieldsOf(p: Project): Fields {
 }
 
 const positive = (v: string | null | undefined): v is string => typeof v === 'string' && dec(v).gt(0);
+
+type BudgetType = Fields['budgetType'];
+type WithBudget = { budgetMinutes?: number | null | undefined };
+
+/**
+ * Budget hours on tasks apply only to an hours-per-task budget, and on staff
+ * only to an hours-per-staff budget: refused when a request sets them for
+ * another budget type (stored ones are cleared when the type changes).
+ */
+function checkListBudgets(budgetType: BudgetType, tasks: readonly WithBudget[] | undefined, staff: readonly WithBudget[] | undefined): void {
+  if (budgetType !== 'hours_per_task' && tasks?.some((t) => t.budgetMinutes != null)) {
+    throw businessRule('budget_inconsistent', 'Budget hours on tasks apply only when the budget is hours per task.', { field: 'tasks' });
+  }
+  if (budgetType !== 'hours_per_staff' && staff?.some((s) => s.budgetMinutes != null)) {
+    throw businessRule('budget_inconsistent', 'Budget hours on staff apply only when the budget is hours per staff.', { field: 'staff' });
+  }
+}
 
 /**
  * Billing and budget fields made consistent with the billing method and budget
@@ -205,6 +223,7 @@ export class ProjectService {
       const txc = { ...ctx, db: tx };
       const { tasks = [], staff = [], ...rest } = input;
       const fields = resolveFields(rest, null);
+      checkListBudgets(fields.budgetType, tasks, staff);
       await customerService.requireActive(txc, fields.customerId);
       await this.checkInvoiceDefaults(txc, fields, null);
       checkUniqueNames(tasks.map((t) => t.name), 'Task');
@@ -213,8 +232,9 @@ export class ProjectService {
         tx,
         { ...rowOf(fields), organisationId: ctx.organisationId, status: 'active' },
         tasks.map((t) => this.taskRow(ctx.organisationId, t)),
-        staff.map((s) => ({ organisationId: ctx.organisationId, employeeId: s.employeeId, ratePerHour: s.ratePerHour ?? null })),
+        staff.map((s) => ({ organisationId: ctx.organisationId, employeeId: s.employeeId, ratePerHour: s.ratePerHour ?? null, budgetMinutes: s.budgetMinutes ?? null })),
       );
+      await this.settleBudgets(txc, project.id, fields.budgetType);
       await auditService.record(tx, ctx.organisationId, ctx.actor, {
         action: 'project.created',
         entityType: 'project',
@@ -239,6 +259,7 @@ export class ProjectService {
       const { version, tasks, staff, ...rest } = input;
       const beforeFields = fieldsOf(before);
       const fields = resolveFields(rest, beforeFields);
+      checkListBudgets(fields.budgetType, tasks, staff);
 
       const liveInvoices = await this.repo.invoiceCount(tx, ctx.organisationId, id, false);
       if (liveInvoices > 0) {
@@ -257,15 +278,22 @@ export class ProjectService {
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, rowOf(fields)), true, 'Project');
       const taskChanges = tasks ? await this.syncTasks(txc, before, tasks) : null;
       const staffChanges = staff ? await this.syncStaff(txc, before, staff) : null;
+      const cleared = await this.settleBudgets(txc, id, fields.budgetType);
 
       const after = await this.get(txc, id);
       const changes = diffFields(beforeFields, fieldsOf(after), AUDITED);
+      const metadata = {
+        ...(taskChanges ? { tasks: taskChanges } : {}),
+        ...(staffChanges ? { staff: staffChanges } : {}),
+        ...(cleared.tasks > 0 ? { taskBudgetsCleared: cleared.tasks } : {}),
+        ...(cleared.staff > 0 ? { staffBudgetsCleared: cleared.staff } : {}),
+      };
       await auditService.record(tx, ctx.organisationId, ctx.actor, {
         action: 'project.updated',
         entityType: 'project',
         entityId: id,
         changes,
-        ...(taskChanges || staffChanges ? { metadata: { ...(taskChanges ? { tasks: taskChanges } : {}), ...(staffChanges ? { staff: staffChanges } : {}) } } : {}),
+        ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
       });
       return after;
     });
@@ -304,7 +332,8 @@ export class ProjectService {
   async addTask(ctx: ServiceContext, projectId: string, input: TaskInput): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
+      checkListBudgets(project.budgetType, [input], undefined);
       const task = await this.repo.createTask(tx, { ...this.taskRow(ctx.organisationId, input), projectId });
       await this.repo.touch(tx, ctx.organisationId, projectId);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'project.task_added', entityType: 'project', entityId: projectId, metadata: { taskId: task.id, name: task.name } });
@@ -314,10 +343,12 @@ export class ProjectService {
   async updateTask(ctx: ServiceContext, projectId: string, taskId: string, input: TaskUpdateInput): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
       const task = await this.repo.findTask(tx, ctx.organisationId, projectId, taskId);
       if (!task) throw notFound('Task');
+      checkListBudgets(project.budgetType, [input], undefined);
       await this.applyTaskUpdate(txc, projectId, task, input);
+      await this.settleBudgets(txc, projectId, project.budgetType);
       await this.repo.touch(tx, ctx.organisationId, projectId);
     });
   }
@@ -326,10 +357,11 @@ export class ProjectService {
   async deleteTask(ctx: ServiceContext, projectId: string, taskId: string): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
       const task = await this.repo.findTask(tx, ctx.organisationId, projectId, taskId);
       if (!task) throw notFound('Task');
       await this.removeTask(txc, projectId, task);
+      await this.settleBudgets(txc, projectId, project.budgetType);
       await this.repo.touch(tx, ctx.organisationId, projectId);
     });
   }
@@ -339,28 +371,37 @@ export class ProjectService {
   async addStaff(ctx: ServiceContext, projectId: string, input: StaffInput): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
+      checkListBudgets(project.budgetType, undefined, [input]);
       const employee = await activeEmployee(txc, input.employeeId);
       if (await this.repo.findStaffByEmployee(tx, ctx.organisationId, projectId, input.employeeId)) throw conflict('This employee is already on the project staff.', { rule: 'staff_duplicate' });
-      const s = await this.repo.createStaff(tx, { organisationId: ctx.organisationId, projectId, employeeId: employee.id, ratePerHour: input.ratePerHour ?? null });
+      const s = await this.repo.createStaff(tx, { organisationId: ctx.organisationId, projectId, employeeId: employee.id, ratePerHour: input.ratePerHour ?? null, budgetMinutes: input.budgetMinutes ?? null });
       await this.repo.touch(tx, ctx.organisationId, projectId);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'project.staff_added', entityType: 'project', entityId: projectId, metadata: { staffId: s.id, employeeId: employee.id } });
     });
   }
 
-  async updateStaff(ctx: ServiceContext, projectId: string, staffId: string, ratePerHour: string | null): Promise<void> {
+  /** Changes a staff member's rate and/or budget (a field left out keeps its value). */
+  async updateStaff(ctx: ServiceContext, projectId: string, staffId: string, input: StaffUpdateInput): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
       const s = await this.repo.findStaff(tx, ctx.organisationId, projectId, staffId);
       if (!s) throw notFound('Staff member');
-      await this.repo.updateStaff(tx, ctx.organisationId, projectId, staffId, { ratePerHour });
+      checkListBudgets(project.budgetType, undefined, [input]);
+      const before = { ratePerHour: plainOrNull(s.ratePerHour), budgetMinutes: s.budgetMinutes };
+      const after = {
+        ratePerHour: input.ratePerHour === undefined ? before.ratePerHour : input.ratePerHour === null ? null : plain(dec(input.ratePerHour)),
+        budgetMinutes: input.budgetMinutes === undefined ? before.budgetMinutes : input.budgetMinutes,
+      };
+      await this.repo.updateStaff(tx, ctx.organisationId, projectId, staffId, after);
+      await this.settleBudgets(txc, projectId, project.budgetType);
       await this.repo.touch(tx, ctx.organisationId, projectId);
       await auditService.record(tx, ctx.organisationId, ctx.actor, {
         action: 'project.staff_updated',
         entityType: 'project',
         entityId: projectId,
-        changes: { ratePerHour: { from: plainOrNull(s.ratePerHour), to: ratePerHour } },
+        changes: diffFields(before, after, ['ratePerHour', 'budgetMinutes']),
         metadata: { staffId, employeeId: s.employeeId },
       });
     });
@@ -370,10 +411,11 @@ export class ProjectService {
   async deleteStaff(ctx: ServiceContext, projectId: string, staffId: string): Promise<void> {
     await inTransaction(ctx.db, async (tx) => {
       const txc = { ...ctx, db: tx };
-      await this.locked(txc, projectId);
+      const project = await this.locked(txc, projectId);
       const s = await this.repo.findStaff(tx, ctx.organisationId, projectId, staffId);
       if (!s) throw notFound('Staff member');
       await this.removeStaff(txc, projectId, s.id, s.employeeId);
+      await this.settleBudgets(txc, projectId, project.budgetType);
       await this.repo.touch(tx, ctx.organisationId, projectId);
     });
   }
@@ -386,7 +428,33 @@ export class ProjectService {
   }
 
   private taskRow(organisationId: number, t: TaskInput) {
-    return { organisationId, name: t.name.trim(), nameKey: nameKey(t.name), description: t.description ?? null, ratePerHour: t.ratePerHour ?? null, billable: t.billable ?? true };
+    return {
+      organisationId,
+      name: t.name.trim(),
+      nameKey: nameKey(t.name),
+      description: t.description ?? null,
+      ratePerHour: t.ratePerHour ?? null,
+      billable: t.billable ?? true,
+      budgetMinutes: t.budgetMinutes ?? null,
+    };
+  }
+
+  /**
+   * Keeps task and staff budgets consistent with the project's budget type
+   * (Zoho's "hours per task" / "hours per staff"): budgets that no longer apply
+   * are cleared, and an hours-per-task (per-staff) budget needs at least one
+   * task (staff member) with budget hours.
+   */
+  private async settleBudgets(ctx: Pick<TxContext, 'db' | 'organisationId'>, projectId: string, budgetType: BudgetType): Promise<{ tasks: number; staff: number }> {
+    const tasks = budgetType === 'hours_per_task' ? 0 : await this.repo.clearTaskBudgets(ctx.db, ctx.organisationId, projectId);
+    const staff = budgetType === 'hours_per_staff' ? 0 : await this.repo.clearStaffBudgets(ctx.db, ctx.organisationId, projectId);
+    if (budgetType === 'hours_per_task' && (await this.repo.countTaskBudgets(ctx.db, ctx.organisationId, projectId)) === 0) {
+      throw businessRule('budget_task_hours_required', 'Enter budget hours for at least one task, or choose another budget type.', { field: 'tasks' });
+    }
+    if (budgetType === 'hours_per_staff' && (await this.repo.countStaffBudgets(ctx.db, ctx.organisationId, projectId)) === 0) {
+      throw businessRule('budget_staff_hours_required', 'Enter budget hours for at least one staff member, or choose another budget type.', { field: 'staff' });
+    }
+    return { tasks, staff };
   }
 
   /** Income account and tax rate must be usable for sales (checked when set or changed). */
@@ -414,9 +482,10 @@ export class ProjectService {
       ratePerHour: input.ratePerHour === undefined ? plainOrNull(task.ratePerHour) : input.ratePerHour,
       billable: input.billable ?? task.billable,
       status: input.status ?? task.status,
+      budgetMinutes: input.budgetMinutes === undefined ? task.budgetMinutes : input.budgetMinutes,
     };
-    const beforeView = { name: task.name, description: task.description, ratePerHour: plainOrNull(task.ratePerHour), billable: task.billable, status: task.status };
-    const changes = diffFields(beforeView, after, ['name', 'description', 'ratePerHour', 'billable', 'status']);
+    const beforeView = { name: task.name, description: task.description, ratePerHour: plainOrNull(task.ratePerHour), billable: task.billable, status: task.status, budgetMinutes: task.budgetMinutes };
+    const changes = diffFields(beforeView, after, ['name', 'description', 'ratePerHour', 'billable', 'status', 'budgetMinutes']);
     if (!changes) return;
     await this.repo.updateTask(ctx.db, ctx.organisationId, projectId, task.id, { ...after, nameKey: nameKey(name) });
     await auditService.record(ctx.db, ctx.organisationId, ctx.actor, { action: 'project.task_updated', entityType: 'project', entityId: projectId, changes, metadata: { taskId: task.id } });
@@ -461,7 +530,14 @@ export class ProjectService {
     for (const t of tasks) {
       const current = t.id ? existing.get(t.id) : undefined;
       if (current) {
-        await this.applyTaskUpdate(ctx, before.id, current, { name: t.name, description: t.description ?? null, ratePerHour: t.ratePerHour ?? null, billable: t.billable ?? current.billable, status: t.status ?? current.status });
+        await this.applyTaskUpdate(ctx, before.id, current, {
+          name: t.name,
+          description: t.description ?? null,
+          ratePerHour: t.ratePerHour ?? null,
+          billable: t.billable ?? current.billable,
+          status: t.status ?? current.status,
+          budgetMinutes: t.budgetMinutes ?? null,
+        });
         updated++;
       } else {
         await this.repo.createTask(ctx.db, { ...this.taskRow(ctx.organisationId, t), projectId: before.id, status: t.status ?? 'active' });
@@ -490,14 +566,15 @@ export class ProjectService {
     for (const s of staff) {
       const current = existing.get(s.employeeId);
       const rate = s.ratePerHour ?? null;
+      const budgetMinutes = s.budgetMinutes ?? null;
       if (current) {
-        if (plainOrNull(current.ratePerHour) !== (rate === null ? null : plain(dec(rate)))) {
-          await this.repo.updateStaff(ctx.db, ctx.organisationId, before.id, current.id, { ratePerHour: rate });
+        if (plainOrNull(current.ratePerHour) !== (rate === null ? null : plain(dec(rate))) || current.budgetMinutes !== budgetMinutes) {
+          await this.repo.updateStaff(ctx.db, ctx.organisationId, before.id, current.id, { ratePerHour: rate, budgetMinutes });
           updated++;
         }
       } else {
         await activeEmployee(ctx, s.employeeId);
-        await this.repo.createStaff(ctx.db, { organisationId: ctx.organisationId, projectId: before.id, employeeId: s.employeeId, ratePerHour: rate });
+        await this.repo.createStaff(ctx.db, { organisationId: ctx.organisationId, projectId: before.id, employeeId: s.employeeId, ratePerHour: rate, budgetMinutes });
         added++;
       }
     }

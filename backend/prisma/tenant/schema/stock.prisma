@@ -1,0 +1,225 @@
+// Module 7 — Stock and warehouses (owned by modules/inventory).
+//
+// Stock is tracked per item (goods with trackInventory) and warehouse through
+// an append-only movement ledger. Quantities never go below zero in any
+// warehouse on any date (checked whenever a movement is added or removed).
+//
+// Valuation is FIFO per item across all warehouses. Movements in carry their
+// own unit cost; the value of every movement out is derived by replaying the
+// item's movements in date order, and the stock journal of each source
+// document (Dr/Cr Inventory Asset) is re-posted when that value changes, so the
+// Inventory Asset account always equals the stock valuation. Transfers between
+// warehouses move quantity only and never change value.
+
+model Warehouse {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organisationId Int          @map("organisation_id")
+  name           String
+  nameKey        String       @map("name_key")
+  code           String?
+  addressLine1   String?      @map("address_line1")
+  addressLine2   String?      @map("address_line2")
+  city           String?
+  /// GST state code (two digits).
+  stateCode      String?      @map("state_code") @db.Char(2)
+  postalCode     String?      @map("postal_code")
+  phone          String?
+  email          String?
+  /// Exactly one active warehouse is primary: documents without a warehouse use it.
+  isPrimary      Boolean      @default(false) @map("is_primary")
+  status         RecordStatus @default(active)
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation         OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
+  movements            StockMovement[]
+  invoices             Invoice[]
+  bills                Bill[]
+  creditNotes          CreditNote[]
+  vendorCredits        VendorCredit[]
+  adjustments          InventoryAdjustment[]
+  transfersOut         TransferOrder[]       @relation("TransferFrom")
+  transfersIn          TransferOrder[]       @relation("TransferTo")
+
+  @@unique([organisationId, nameKey], map: "warehouses_name_key")
+  @@index([organisationId, status], map: "warehouses_status_idx")
+  @@map("warehouses")
+}
+
+enum StockMovementSource {
+  /// Opening stock of an item (sourceId is the item).
+  opening
+  bill
+  invoice
+  credit_note
+  vendor_credit
+  adjustment
+  transfer_out
+  transfer_in
+
+  @@map("stock_movement_source")
+}
+
+/// One change of an item's stock in one warehouse. Positive quantity = in.
+model StockMovement {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organisationId Int                 @map("organisation_id")
+  itemId         String              @map("item_id") @db.Uuid
+  warehouseId    String              @map("warehouse_id") @db.Uuid
+  movementDate   DateTime            @map("movement_date") @db.Date
+  sourceType     StockMovementSource @map("source_type")
+  /// The document (or the item, for opening stock).
+  sourceId       String              @map("source_id") @db.Uuid
+  sourceLineId   String?             @map("source_line_id") @db.Uuid
+  sourceNumber   String?             @map("source_number")
+  /// Signed: positive in, negative out; zero for a value adjustment.
+  quantity       Decimal             @db.Decimal(18, 6)
+  /// Cost per unit of stock coming in at a known cost (bills, opening stock,
+  /// increases). Null for movements valued by the FIFO replay.
+  unitCost       Decimal?            @map("unit_cost") @db.Decimal(20, 6)
+  /// Signed value: set from unitCost for movements in, by the FIFO replay for
+  /// movements out, and as entered for value adjustments. Zero for transfers.
+  value          Decimal             @default(0) @db.Decimal(20, 4)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  item         Item        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  warehouse    Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, itemId, movementDate], map: "stock_movements_item_date_idx")
+  @@index([organisationId, warehouseId, itemId], map: "stock_movements_warehouse_item_idx")
+  @@index([organisationId, sourceType, sourceId], map: "stock_movements_source_idx")
+  @@map("stock_movements")
+}
+
+enum InventoryAdjustmentMode {
+  /// Changes the quantity on hand (and its value).
+  quantity
+  /// Changes the value of the stock on hand without changing its quantity.
+  value
+
+  @@map("inventory_adjustment_mode")
+}
+
+enum InventoryAdjustmentStatus {
+  draft
+  /// Stock changed and the adjustment posted.
+  adjusted
+  void
+
+  @@map("inventory_adjustment_status")
+}
+
+model InventoryAdjustment {
+  id               String                    @id @default(uuid(7)) @db.Uuid
+  organisationId   Int                       @map("organisation_id")
+  adjustmentNumber String                    @map("adjustment_number")
+  adjustmentDate   DateTime                  @map("adjustment_date") @db.Date
+  mode             InventoryAdjustmentMode
+  warehouseId      String                    @map("warehouse_id") @db.Uuid
+  /// The account on the other side of the Inventory Asset posting.
+  accountId        String                    @map("account_id") @db.Uuid
+  reason           String
+  reference        String?
+  description      String?
+  status           InventoryAdjustmentStatus @default(draft)
+  adjustedAt       DateTime?                 @map("adjusted_at") @db.Timestamptz(6)
+  voidedAt         DateTime?                 @map("voided_at") @db.Timestamptz(6)
+  voidReason       String?                   @map("void_reason")
+  version          Int                       @default(1)
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity               @relation(fields: [organisationId], references: [organisationId])
+  warehouse    Warehouse                 @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  account      Account                   @relation("InventoryAdjustmentAccount", fields: [accountId], references: [id], onDelete: Restrict)
+  lines        InventoryAdjustmentLine[]
+
+  @@unique([organisationId, adjustmentNumber], map: "inventory_adjustments_number_key")
+  @@index([organisationId, adjustmentDate], map: "inventory_adjustments_date_idx")
+  @@index([organisationId, status], map: "inventory_adjustments_status_idx")
+  @@map("inventory_adjustments")
+}
+
+model InventoryAdjustmentLine {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organisationId   Int      @map("organisation_id")
+  adjustmentId     String   @map("adjustment_id") @db.Uuid
+  lineNumber       Int      @map("line_number")
+  itemId           String   @map("item_id") @db.Uuid
+  /// Quantity mode: signed change of the quantity on hand.
+  quantityAdjusted Decimal  @default(0) @map("quantity_adjusted") @db.Decimal(18, 6)
+  /// Quantity mode: cost per unit of an increase.
+  unitCost         Decimal? @map("unit_cost") @db.Decimal(20, 6)
+  /// Value mode: signed change of the value of the stock on hand.
+  valueAdjusted    Decimal  @default(0) @map("value_adjusted") @db.Decimal(20, 4)
+  description      String?
+
+  organisation OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  adjustment   InventoryAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Cascade)
+  item         Item                @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([adjustmentId, lineNumber], map: "inventory_adjustment_lines_line_key")
+  @@index([itemId], map: "inventory_adjustment_lines_item_idx")
+  @@map("inventory_adjustment_lines")
+}
+
+enum TransferOrderStatus {
+  draft
+  /// Stock has left the source warehouse and not yet arrived.
+  in_transit
+  /// Stock has arrived in the destination warehouse.
+  transferred
+  void
+
+  @@map("transfer_order_status")
+}
+
+model TransferOrder {
+  id              String              @id @default(uuid(7)) @db.Uuid
+  organisationId  Int                 @map("organisation_id")
+  transferNumber  String              @map("transfer_number")
+  transferDate    DateTime            @map("transfer_date") @db.Date
+  fromWarehouseId String              @map("from_warehouse_id") @db.Uuid
+  toWarehouseId   String              @map("to_warehouse_id") @db.Uuid
+  reason          String?
+  status          TransferOrderStatus @default(draft)
+  /// Day the stock arrived (set when received).
+  receivedDate    DateTime?           @map("received_date") @db.Date
+  initiatedAt     DateTime?           @map("initiated_at") @db.Timestamptz(6)
+  receivedAt      DateTime?           @map("received_at") @db.Timestamptz(6)
+  voidedAt        DateTime?           @map("voided_at") @db.Timestamptz(6)
+  voidReason      String?             @map("void_reason")
+  version         Int                 @default(1)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation  OrgIdentity         @relation(fields: [organisationId], references: [organisationId])
+  fromWarehouse Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
+  toWarehouse   Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  lines         TransferOrderLine[]
+
+  @@unique([organisationId, transferNumber], map: "transfer_orders_number_key")
+  @@index([organisationId, transferDate], map: "transfer_orders_date_idx")
+  @@index([organisationId, status], map: "transfer_orders_status_idx")
+  @@map("transfer_orders")
+}
+
+model TransferOrderLine {
+  id              String  @id @default(uuid(7)) @db.Uuid
+  organisationId  Int     @map("organisation_id")
+  transferOrderId String  @map("transfer_order_id") @db.Uuid
+  lineNumber      Int     @map("line_number")
+  itemId          String  @map("item_id") @db.Uuid
+  quantity        Decimal @db.Decimal(18, 6)
+  description     String?
+
+  organisation  OrgIdentity   @relation(fields: [organisationId], references: [organisationId])
+  transferOrder TransferOrder @relation(fields: [transferOrderId], references: [id], onDelete: Cascade)
+  item          Item          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([transferOrderId, lineNumber], map: "transfer_order_lines_line_key")
+  @@index([itemId], map: "transfer_order_lines_item_idx")
+  @@map("transfer_order_lines")
+}

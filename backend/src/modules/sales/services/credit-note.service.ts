@@ -21,6 +21,8 @@ import type { CreditNoteCreateInput, CreditNoteUpdateInput } from '../validators
 import { invoiceService } from './invoice.service.js';
 import { computeSalesDocument } from './sales-document.js';
 import { recordLifecycle } from '../../shared/record-lifecycle.js';
+import { assertGstAllowsDocumentChange } from '../../gst/index.js';
+import { stockService } from '../../inventory/index.js';
 
 registerUniqueConstraint('credit_notes_number_key', 'A credit note with this number already exists.', 'creditNoteNumber');
 
@@ -77,6 +79,7 @@ export class CreditNoteService {
         placeOfSupply: input.placeOfSupply ?? (input.customerId ? undefined : before.placeOfSupply),
         taxInclusive: input.taxInclusive ?? before.taxInclusive,
         notes: input.notes === undefined ? before.notes : input.notes,
+        warehouseId: input.warehouseId === undefined ? before.warehouseId : input.warehouseId,
         lines:
           input.lines ??
           before.lines.map((l) => ({
@@ -109,6 +112,7 @@ export class CreditNoteService {
       const txc = { ...ctx, db: tx };
       const note = await this.locked(txc, id);
       if (note.status !== 'draft') throw invalidTransition('Credit note', note.status, 'approved');
+      await assertGstAllowsDocumentChange(txc, { type: 'credit_note', id, date: note.creditNoteDate, action: 'approve' });
       await customerService.requireActive(txc, note.customerId);
       const lines = swapSides(salesPostingLines(salesAmountsOf(note, `Credit note ${note.creditNoteNumber}`)));
       if (movesMoney(lines)) {
@@ -124,6 +128,7 @@ export class CreditNoteService {
           lines,
         });
       }
+      await stockService.documentApproved(txc, 'credit_note', { id, number: note.creditNoteNumber, date: note.creditNoteDate, warehouseId: note.warehouseId, lines: note.lines });
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { status: statusFor(dec(money(note.balance))), approvedAt: new Date() }), true, 'Credit note');
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'credit_note.approved', entityType: 'credit_note', entityId: id, metadata: { creditNoteNumber: note.creditNoteNumber, total: money(note.total) } });
@@ -244,8 +249,10 @@ export class CreditNoteService {
       if (!dec(money(note.amountApplied)).isZero() || !dec(money(note.amountRefunded)).isZero()) {
         throw businessRule('credit_note_in_use', 'Remove the applications and void the refunds of this credit note first.');
       }
+      await assertGstAllowsDocumentChange(txc, { type: 'credit_note', id, date: note.creditNoteDate, action: 'void' });
       const posting = await postingService.activePostingFor(txc, 'credit_note', id);
       if (posting) await postingService.reverse(txc, posting.id, { date: fromDbDate(note.creditNoteDate), reason: `Credit note ${note.creditNoteNumber} voided: ${reason}`, idempotencyKey: `credit_note:${id}:void` });
+      await stockService.documentVoided(txc, 'credit_note', id);
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, note.version, { status: 'void', voidedAt: new Date(), voidReason: reason }), true, 'Credit note');
       const after = await this.get(txc, id);
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'credit_note.voided', entityType: 'credit_note', entityId: id, metadata: { reason } });
@@ -304,6 +311,7 @@ export class CreditNoteService {
         reason: input.reason ?? null,
         balance: doc.header.total,
         notes: input.notes ?? null,
+        warehouseId: await stockService.documentWarehouse(ctx, input.warehouseId),
       },
       lineRows: doc.lineRows,
     };

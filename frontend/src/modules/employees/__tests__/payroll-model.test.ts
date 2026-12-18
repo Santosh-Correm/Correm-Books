@@ -4,11 +4,14 @@ import { employeeFormSchema, employeeFormToCreateBody, employeeFormToUpdateBody,
 import { cleanAmount, componentsToBody, previewPay, previewTotals } from '../components/pay-model';
 import { addActiveEmployees, copyFromRun, emptyPayrollForm, monthPeriod, payrollFormSchema, payrollFormToBody, periodAfter, runToForm, type PayrollFormValues } from '../components/payroll-form-model';
 import { runStanding, STATEMENT_DISCLAIMER } from '../components/statement-parts';
-import { MANUAL_PAYROLL_NOTICE } from '../api';
+import { MANUAL_PAYROLL_NOTICE, STATUTORY_NOTICE } from '../api';
 
-// Fixture values only (no real people or accounts).
-const earning = (name: string, amount: string) => ({ kind: 'earning' as const, name, amount });
-const deduction = (name: string, amount: string) => ({ kind: 'deduction' as const, name, amount });
+// Fixture values only (no real people, accounts or rates).
+const earning = (name: string, amount: string, pfWage = false) => ({ kind: 'earning' as const, name, amount, pfWage });
+const deduction = (name: string, amount: string) => ({ kind: 'deduction' as const, name, amount, pfWage: false });
+/** As sent to the API: the PF-wage flag only on earnings that have it. */
+const sent = (c: { kind: 'earning' | 'deduction'; name: string; amount: string; pfWage: boolean }) => ({ kind: c.kind, name: c.name, amount: c.amount, ...(c.pfWage ? { pfWage: true } : {}) });
+const NO_STATUTORY = { pfEnabled: false, esiEnabled: false, ptEnabled: false, tdsEnabled: false, anyEnabled: false, settingsVersion: 0, notice: 'n', rounding: 'r' };
 
 describe('pay sums (the only arithmetic CORREM BOOKS does)', () => {
   it('gross = Σ earnings, deductions = Σ deductions, net = gross − deductions, exactly in decimals', () => {
@@ -49,24 +52,45 @@ describe('payroll periods', () => {
 
 const defaults: PayrollDefaults = {
   employees: [
-    { id: 'e-1', employeeNumber: 'EMP-1', displayName: 'First Fixture', department: 'Ops', designation: null, components: [{ kind: 'earning', name: 'Basic', amount: '30000.00', position: 0 }, { kind: 'deduction', name: 'Advance', amount: '500.00', position: 1 }] },
+    { id: 'e-1', employeeNumber: 'EMP-1', displayName: 'First Fixture', department: 'Ops', designation: null, components: [{ kind: 'earning', name: 'Basic', amount: '30000.00', position: 0, pfWage: true }, { kind: 'deduction', name: 'Advance', amount: '500.00', position: 1, pfWage: false }] },
     { id: 'e-2', employeeNumber: 'EMP-2', displayName: 'Second Fixture', department: null, designation: null, components: [] },
   ],
   accounts: { expense: [{ id: 'a-exp', name: 'Salaries and Employee Wages', code: null, subtype: 'expense' }], liability: [{ id: 'a-pay', name: 'Salaries Payable', code: null, subtype: 'other_current_liability' }, { id: 'a-ded', name: 'Payroll Deductions Payable', code: null, subtype: 'other_current_liability' }], payment: [] },
   suggested: { expenseAccountId: 'a-exp', payableAccountId: null, deductionsAccountId: null },
+  statutory: NO_STATUTORY,
 };
 
 const account = (id: string, name: string) => ({ id, name, code: null });
 const previousRun = {
   id: 'r-1', payrollNumber: 'PR-0007', periodStart: '2026-10-01', periodEnd: '2026-10-31', payDate: '2026-10-31', status: 'paid', employeeCount: 2,
-  grossTotal: '60000.00', deductionsTotal: '1000.00', netTotal: '59000.00', paymentDate: '2026-11-01', version: 3,
+  grossTotal: '60000.00', deductionsTotal: '2200.00', netTotal: '57800.00', employerContributionsTotal: '1300.00', paymentDate: '2026-11-01', version: 3,
   expenseAccount: account('a-exp', 'Salaries and Employee Wages'), payableAccount: account('a-pay', 'Salaries Payable'), deductionsAccount: account('a-ded', 'Payroll Deductions Payable'),
   paidThroughAccount: account('a-bank', 'Current account'), paymentReference: null, notes: 'October', approvedAt: '2026-10-31T10:00:00Z', paidAt: '2026-11-01T10:00:00Z',
   voidedAt: null, voidReason: null, createdAt: '2026-10-30T10:00:00Z', updatedAt: '2026-11-01T10:00:00Z',
   lines: [
-    { lineNumber: 1, employee: { id: 'e-1', employeeNumber: 'EMP-1', displayName: 'First Fixture', department: 'Ops', designation: null, status: 'active' }, grossAmount: '31000.00', deductions: '1000.00', netAmount: '30000.00', components: [{ kind: 'earning', name: 'Basic', amount: '30000.00', position: 0 }, { kind: 'earning', name: 'Overtime', amount: '1000.00', position: 1 }, { kind: 'deduction', name: 'Advance', amount: '1000.00', position: 2 }] },
-    { lineNumber: 2, employee: { id: 'e-9', employeeNumber: 'EMP-9', displayName: 'Left Fixture', department: null, designation: null, status: 'inactive' }, grossAmount: '29000.00', deductions: '0.00', netAmount: '29000.00', components: [{ kind: 'earning', name: 'Basic', amount: '29000.00', position: 0 }] },
+    {
+      lineNumber: 1, employee: { id: 'e-1', employeeNumber: 'EMP-1', displayName: 'First Fixture', department: 'Ops', designation: null, status: 'active' }, grossAmount: '31000.00', deductions: '2200.00', netAmount: '28800.00', employerPf: '1300.00', employerEsi: '0.00',
+      components: [
+        { kind: 'earning', name: 'Basic', amount: '30000.00', position: 0, pfWage: true, statutoryCode: null },
+        { kind: 'earning', name: 'Overtime', amount: '1000.00', position: 1, pfWage: false, statutoryCode: null },
+        { kind: 'deduction', name: 'Advance', amount: '1000.00', position: 2, pfWage: false, statutoryCode: null },
+        // Calculated by the server from the organisation's own settings: never copied or sent back.
+        { kind: 'deduction', name: 'Provident fund (employee share)', amount: '1200.00', position: 3, pfWage: false, statutoryCode: 'pf_employee' },
+      ],
+      statutory: { pfWages: '30000.00', pfWagesCounted: '10000.00', esiWages: null, warnings: [], notes: ['PF wages capped at the ceiling you entered.'] },
+    },
+    {
+      lineNumber: 2, employee: { id: 'e-9', employeeNumber: 'EMP-9', displayName: 'Left Fixture', department: null, designation: null, status: 'inactive' }, grossAmount: '29000.00', deductions: '0.00', netAmount: '29000.00', employerPf: '0.00', employerEsi: '0.00',
+      components: [{ kind: 'earning', name: 'Basic', amount: '29000.00', position: 0, pfWage: false, statutoryCode: null }],
+      statutory: { pfWages: '0.00', pfWagesCounted: null, esiWages: null, warnings: [], notes: [] },
+    },
   ],
+  statutory: {
+    notice: 'n', rounding: 'r', calculated: true, anyEnabled: true, settingsVersion: 2, calculatedAt: '2026-10-30T10:00:00Z', currentSettingsVersion: 2, upToDate: true,
+    settings: { pfEnabled: true, pfEmployeeRate: '12', pfEmployerRate: '13', pfWageCeiling: '10000.00', esiEnabled: false, esiEmployeeRate: null, esiEmployerRate: null, esiWageLimit: null, ptEnabled: false, tdsEnabled: false },
+    totals: { pfEmployee: '1200.00', pfEmployer: '1300.00', esiEmployee: '0.00', esiEmployer: '0.00', professionalTax: '0.00', tds: '0.00', otherDeductions: '1000.00', employerContributions: '1300.00' },
+    accounts: { pfPayable: account('a-pf', 'PF Payable'), esiPayable: null, ptPayable: null, tdsPayable: null, employerContribution: account('a-emp', 'Employer PF & ESI Contribution') },
+  },
   journals: { approval: null, payment: null },
 } satisfies PayrollRun;
 
@@ -79,30 +103,38 @@ describe('filling a payroll run', () => {
   it('"Load active employees" adds each active employee once, with their standing pay (or an empty Basic row)', () => {
     const first = addActiveEmployees([], defaults.employees);
     expect(first.added).toBe(2);
-    expect(first.lines[0]).toEqual({ employeeId: 'e-1', employeeName: 'First Fixture', employeeNumber: 'EMP-1', components: [earning('Basic', '30000.00'), deduction('Advance', '500.00')] });
+    expect(first.lines[0]).toEqual({ employeeId: 'e-1', employeeName: 'First Fixture', employeeNumber: 'EMP-1', components: [earning('Basic', '30000.00', true), deduction('Advance', '500.00')] });
     expect(first.lines[1]?.components).toEqual([earning('Basic', '')]);
     expect(addActiveEmployees(first.lines, defaults.employees).added).toBe(0);
   });
 
-  it('"Copy from the last run" takes its employees, figures and accounts for the next period, leaving out inactive employees', () => {
+  it('"Copy from the last run" takes its employees, figures and accounts for the next period, leaving out inactive employees and statutory rows', () => {
     const { values, skipped } = copyFromRun(previousRun, defaults.employees);
     expect(skipped).toBe(1);
     expect(values).toEqual({
       periodStart: '2026-11-01', periodEnd: '2026-11-30', payDate: '2026-11-30',
       expenseAccountId: 'a-exp', payableAccountId: 'a-pay', deductionsAccountId: 'a-ded',
-      lines: [{ employeeId: 'e-1', employeeName: 'First Fixture', employeeNumber: 'EMP-1', components: [earning('Basic', '30000.00'), earning('Overtime', '1000.00'), deduction('Advance', '1000.00')] }],
+      lines: [{ employeeId: 'e-1', employeeName: 'First Fixture', employeeNumber: 'EMP-1', components: [earning('Basic', '30000.00', true), earning('Overtime', '1000.00'), deduction('Advance', '1000.00')] }],
     });
   });
 
-  it('a saved run fills its edit form and goes back to the same body', () => {
+  it('a saved run fills its edit form and goes back to the same body, without the calculated statutory rows', () => {
     const v = runToForm(previousRun);
     expect(payrollFormToBody(v)).toEqual({
       periodStart: '2026-10-01', periodEnd: '2026-10-31', payDate: '2026-10-31', expenseAccountId: 'a-exp', payableAccountId: 'a-pay', deductionsAccountId: 'a-ded', notes: 'October',
       lines: [
-        { employeeId: 'e-1', components: [earning('Basic', '30000.00'), earning('Overtime', '1000.00'), deduction('Advance', '1000.00')] },
-        { employeeId: 'e-9', components: [earning('Basic', '29000.00')] },
+        { employeeId: 'e-1', components: [{ kind: 'earning', name: 'Basic', amount: '30000.00', pfWage: true }, sent(earning('Overtime', '1000.00')), sent(deduction('Advance', '1000.00'))] },
+        { employeeId: 'e-9', components: [sent(earning('Basic', '29000.00'))] },
       ],
     });
+  });
+
+  it('sends the PF-wage flag only on earnings that count toward PF wages', () => {
+    expect(componentsToBody([earning('Basic', '20000', true), earning('Bonus', '500'), { ...deduction('Advance', '100'), pfWage: true }])).toEqual([
+      { kind: 'earning', name: 'Basic', amount: '20000', pfWage: true },
+      { kind: 'earning', name: 'Bonus', amount: '500' },
+      { kind: 'deduction', name: 'Advance', amount: '100' },
+    ]);
   });
 });
 
@@ -150,7 +182,8 @@ const storedEmployee = {
   id: 'e-1', employeeNumber: 'EMP-1', firstName: 'First', lastName: 'Fixture', displayName: 'First Fixture', email: null, phone: null, department: 'Ops', designation: null,
   dateOfJoining: '2026-01-05', dateOfExit: null, status: 'active', version: 4, pan: 'ABCPK1234F', workState: '29',
   bankAccount: { accountHolderName: 'First Fixture', bankName: 'Fixture Bank', ifsc: 'FIXT0001234', accountNumberLast4: '9012', accountNumberMasked: 'XXXXXX9012' },
-  notes: null, salaryComponents: [{ kind: 'earning', name: 'Basic', amount: '30000.00', position: 0 }], standingPay: { gross: '30000.00', deductions: '0.00', net: '30000.00' },
+  notes: null, salaryComponents: [{ kind: 'earning', name: 'Basic', amount: '30000.00', position: 0, pfWage: true }], standingPay: { gross: '30000.00', deductions: '0.00', net: '30000.00' },
+  statutory: { pfApplicable: true, uan: '100200300400', esiApplicable: false, esiNumber: null, ptApplicable: true, monthlyTds: '1500.00' },
   usage: { payrollRuns: 0, projects: 0, timeEntries: 0 }, createdAt: '2026-01-05T00:00:00Z', updatedAt: '2026-01-05T00:00:00Z',
 } satisfies Employee;
 
@@ -200,16 +233,37 @@ describe('employee form', () => {
     expect(body.employeeNumber).toBeNull();
     expect(body).not.toHaveProperty('bankAccount');
     expect(body.salaryComponents).toEqual([]);
+    expect(body).toMatchObject({ pfApplicable: false, uan: null, esiApplicable: false, esiNumber: null, ptApplicable: false, monthlyTds: null });
+  });
+
+  it('checks the UAN, ESI number and monthly TDS like the backend, and round-trips the statutory details', () => {
+    const v = { ...emptyEmployeeForm(), firstName: 'Solo', uan: '12345', esiNumber: '12AB', monthlyTds: '-1' };
+    expect(issues(v)).toEqual([
+      'uan: UAN is 12 digits',
+      'esiNumber: ESI number is 10 to 17 digits',
+      'monthlyTds: Enter an amount of 0 or more with up to 2 decimals, or leave it empty',
+    ]);
+    const ok = { ...v, pfApplicable: true, uan: '100200300400', esiApplicable: true, esiNumber: '1234567890', ptApplicable: true, monthlyTds: '₹ 1,500.50' };
+    expect(issues(ok)).toEqual([]);
+    expect(employeeFormToCreateBody(ok)).toMatchObject({ pfApplicable: true, uan: '100200300400', esiApplicable: true, esiNumber: '1234567890', ptApplicable: true, monthlyTds: '1500.50' });
+
+    const form = employeeToForm(storedEmployee);
+    expect(form).toMatchObject({ pfApplicable: true, uan: '100200300400', esiApplicable: false, esiNumber: '', ptApplicable: true, monthlyTds: '1500.00' });
+    expect(form.salaryComponents).toEqual([earning('Basic', '30000.00', true)]);
+    expect(employeeFormToUpdateBody(form, 4)).toMatchObject({ salaryComponents: [{ kind: 'earning', name: 'Basic', amount: '30000.00', pfWage: true }], monthlyTds: '1500.00', esiNumber: null });
   });
 });
 
 describe('statements never claim statutory compliance', () => {
-  it('says plainly that nothing statutory is calculated or filed', () => {
+  it('says plainly that statutory figures come from the organisation’s own rates, are not verified and nothing is filed', () => {
     expect(MANUAL_PAYROLL_NOTICE).toBe(
-      'Manual payroll: you enter every earning and deduction. CORREM BOOKS does not calculate PF, ESI, professional tax or TDS and does not file statutory returns — check the figures with your payroll adviser.',
+      'You enter every earning and other deduction. PF, ESI, professional tax and TDS are added only when switched on in Payroll settings, calculated from the rates, ceilings and slabs your organisation entered — none are built in. CORREM BOOKS does not verify them as statutorily compliant and does not file statutory returns; check the figures with your payroll adviser.',
     );
+    expect(STATUTORY_NOTICE).toBe("Calculated from your organisation's payroll settings (rates entered by you). Not verified as statutorily compliant.");
     expect(STATEMENT_DISCLAIMER).toContain('not a statutory payslip');
-    expect(STATEMENT_DISCLAIMER).toContain('does not calculate PF, ESI, professional tax or TDS');
+    expect(STATEMENT_DISCLAIMER).toContain('not verified as statutorily compliant');
+    expect(STATEMENT_DISCLAIMER).toContain('CORREM BOOKS files nothing');
+    for (const text of [MANUAL_PAYROLL_NOTICE, STATUTORY_NOTICE, STATEMENT_DISCLAIMER]) expect(text).not.toMatch(/\bis (statutorily )?compliant\b/i);
   });
 
   it('prints where the run stands', () => {

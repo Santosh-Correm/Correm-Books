@@ -287,7 +287,10 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
                     <ul className="space-y-2 text-sm">
                       {d.linked.map((l) => (
                         <li key={`${l.kind}-${l.id}`} className="flex items-center justify-between gap-2">
-                          <span><span className="text-muted-foreground">{l.kind} </span><Link to={l.path} className="font-medium text-accent hover:underline">{l.number}</Link></span>
+                          <span>
+                            <span className="text-muted-foreground">{l.kind} </span>
+                            {can(l.resource ?? config.resource, 'view') ? <Link to={l.path} className="font-medium text-accent hover:underline">{l.number}</Link> : <span className="font-medium">{l.number}</span>}
+                          </span>
                           {l.status && <StatusBadge status={l.status} />}
                         </li>
                       ))}

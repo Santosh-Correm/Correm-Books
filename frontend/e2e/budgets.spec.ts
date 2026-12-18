@@ -114,7 +114,7 @@ test.describe('budgets as an administrator', () => {
     // Nothing entered: the form says what is missing and sends nothing.
     await page.getByRole('button', { name: 'Create budget' }).click();
     await expect(page.getByText('Enter a name for the budget.')).toBeVisible();
-    await expect(page.getByText('Add at least one income or expense account.')).toBeVisible();
+    await expect(page.getByText('Add at least one account.')).toBeVisible();
     await expect(page).toHaveURL(/\/accounting\/budgets\/new$/);
 
     // Accounts: added out of order, shown income first then expenses, each by code.
@@ -331,6 +331,111 @@ test.describe('budgets as an administrator', () => {
 
     // The duplicate-name attempt above is answered 409 on purpose.
     expect(errors.filter((e) => !/status of 409/.test(e))).toEqual([]);
+  });
+
+  test('balance sheet accounts: the second checkbox adds asset, liability and equity sections; actuals are net movements and net profit stays profit and loss only', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = trackErrors(page);
+    const stamp = newStamp();
+    const req = page.request;
+
+    // ---- data: new accounts (nothing else posts to them) and this year's movements in the first month
+    const fy = await apiGet<{ current: FiscalYear }>(req, '/budgets/fiscal-years');
+    const year = fy.current;
+    const acct = async (name: string, code: string, subtype: string) => (await apiPost<{ id: string }>(req, '/accounts', { name, code, subtype, description: 'Made by the budgets end-to-end test' })).id;
+    const office = `E2E Bgt Office ${stamp}`;
+    const equipment = `E2E Bgt Equipment ${stamp}`;
+    const loan = `E2E Bgt Loan ${stamp}`;
+    const capital = `E2E Bgt Capital ${stamp}`;
+    await acct(office, `E${stamp}4`, 'expense');
+    const equipmentId = await acct(equipment, `E${stamp}1`, 'fixed_asset');
+    const loanId = await acct(loan, `E${stamp}2`, 'long_term_liability');
+    const capitalId = await acct(capital, `E${stamp}3`, 'equity');
+    const clearing = await acct(`E2E Bgt BS Clearing ${stamp}`, `E${stamp}9`, 'other_current_asset');
+    const journal = (debit: string, credit: string, amount: string) =>
+      apiPost(req, '/journals', { date: year.start, notes: 'Budgets end-to-end test (balance sheet)', lines: [{ accountId: debit, debit: amount }, { accountId: credit, credit: amount }] });
+    await journal(clearing, capitalId, '5000'); // equity +5,000 (credit − debit)
+    await journal(equipmentId, clearing, '3000'); // asset +3,000 (debit − credit)
+    await journal(clearing, loanId, '2000'); // liability +2,000
+
+    await page.goto('/accounting/budgets/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'New budget' })).toBeVisible();
+    await field(page, 'Budget period').selectOption('yearly');
+    const pnl = page.getByRole('checkbox', { name: 'Income and expense accounts' });
+    const bs = page.getByRole('checkbox', { name: 'Asset, liability and equity accounts' });
+    await expect(pnl).toBeChecked();
+    await expect(bs).not.toBeChecked();
+    await expect(page.getByRole('combobox', { name: /^Add an asset account$/ })).toHaveCount(0);
+    await bs.check();
+    await expect(bs).toBeChecked();
+    await pickFromCombobox(page, /^Add an equity account$/, capital);
+    await pickFromCombobox(page, /^Add a liability account$/, loan);
+    await pickFromCombobox(page, /^Add an asset account$/, equipment);
+    await pickFromCombobox(page, /^Add an expense account$/, office);
+
+    const grid = page.getByRole('table', { name: /Budget amounts per account and period/ });
+    const labels = ['Income', 'Total income', 'Expenses', 'Total expenses', 'Assets', 'Total assets', 'Liabilities', 'Total liabilities', 'Equity', 'Total equity', 'Net profit/loss', office, equipment, loan, capital];
+    expect(await rowOrder(grid, labels)).toEqual([
+      'Income', 'Total income', 'Expenses', office, 'Total expenses', 'Assets', equipment, 'Total assets', 'Liabilities', loan, 'Total liabilities', 'Equity', capital, 'Total equity', 'Net profit/loss',
+    ]);
+    const cell = (account: string) => page.getByLabel(`${account}, Financial year ${year.label}`, { exact: true });
+    await cell(office).fill('1000');
+    await cell(equipment).fill('2500');
+    await cell(loan).fill('2500');
+    await cell(capital).fill('4000');
+    await expect(rowOf(grid, 'Total assets')).toContainText('₹2,500.00');
+    await expect(rowOf(grid, 'Total equity')).toContainText('₹4,000.00');
+    // Net profit/loss counts income and expenses only.
+    await expect(rowOf(grid, 'Net profit/loss')).toContainText('-₹1,000.00');
+
+    // Turning the balance sheet sections off asks first, because it removes their accounts; cancelled here.
+    await bs.click();
+    const remove = page.getByRole('alertdialog', { name: 'Remove the asset, liability and equity accounts?' });
+    await remove.getByRole('button', { name: 'Cancel' }).click();
+    await expect(remove).toBeHidden();
+    await expect(bs).toBeChecked();
+    await expect(cell(equipment)).toHaveValue('2500');
+    await expectAccessible(page, 'budget form with balance sheet accounts');
+
+    const name = `E2E Budget BS ${stamp}`;
+    await field(page, 'Name').fill(name);
+    await page.getByRole('button', { name: 'Create budget' }).click();
+    await page.waitForURL(new RegExp(`/accounting/budgets/${UUID}$`));
+    const id = page.url().split('/').pop() ?? '';
+    made.push(id);
+
+    // ---- Budget vs Actuals: assets debit − credit, liabilities and equity credit − debit; above / below budget, never favourable
+    const table = page.getByRole('table', { name: 'Budget vs Actuals per account and period' });
+    expect(await rowOrder(table, labels)).toEqual([
+      'Income', 'Total income', 'Expenses', office, 'Total expenses', 'Assets', equipment, 'Total assets', 'Liabilities', loan, 'Total liabilities', 'Equity', capital, 'Total equity', 'Net profit/loss',
+    ]);
+    await expect(rowOf(table, equipment).getByRole('cell')).toHaveText(['₹2,500.00', '₹3,000.00', '₹500.00 (Above budget)', '+20.00%', '₹2,500.00', '₹3,000.00', '₹500.00 (Above budget)', '+20.00%']);
+    await expect(rowOf(table, loan).getByRole('cell')).toHaveText(['₹2,500.00', '₹2,000.00', '-₹500.00 (Below budget)', '-20.00%', '₹2,500.00', '₹2,000.00', '-₹500.00 (Below budget)', '-20.00%']);
+    await expect(rowOf(table, capital).getByRole('cell')).toHaveText(['₹4,000.00', '₹5,000.00', '₹1,000.00 (Above budget)', '+25.00%', '₹4,000.00', '₹5,000.00', '₹1,000.00 (Above budget)', '+25.00%']);
+    await expect(rowOf(table, 'Net profit/loss').getByRole('cell')).toHaveText(['-₹1,000.00', '₹0.00', '₹1,000.00 (Favourable)', '+100.00%', '-₹1,000.00', '₹0.00', '₹1,000.00 (Favourable)', '+100.00%']);
+    await expect(page.getByText(/actual is the net movement in the period from the ledger/)).toBeVisible();
+    const assetsCard = page.getByRole('heading', { level: 2, name: 'Assets' }).locator('xpath=..');
+    await expect(assetsCard).toContainText('₹3,000.00');
+    const sections = page.getByRole('group', { name: 'Section shown in the chart' });
+    await sections.locator('label').filter({ hasText: /^Liabilities$/ }).click();
+    await expect(sections.getByRole('radio', { name: 'Liabilities' })).toBeChecked();
+    await expect(page.locator('figcaption')).toHaveText('Liabilities: budget and actual per period');
+    await expectAccessible(page, 'budget vs actuals with balance sheet accounts');
+
+    // ---- edit: the saved lines tick the second checkbox; turning it off removes those accounts
+    await page.getByRole('link', { name: 'Edit' }).click();
+    await page.waitForURL(`**/accounting/budgets/${id}/edit`);
+    await expect(bs).toBeChecked();
+    await bs.click();
+    await remove.getByRole('button', { name: 'Remove accounts' }).click();
+    await expect(bs).not.toBeChecked();
+    await expect(cell(equipment)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save budget' }).click();
+    await page.waitForURL(`**/accounting/budgets/${id}`);
+    await expect(page.getByText('Budget saved').first()).toBeVisible();
+    expect(await rowOrder(table, labels)).toEqual(['Income', 'Total income', 'Expenses', office, 'Total expenses', 'Net profit/loss']);
+    await expect(page.getByRole('heading', { level: 2, name: 'Assets' })).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 });
 

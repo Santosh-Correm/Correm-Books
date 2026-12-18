@@ -95,6 +95,7 @@ export const deliveryChallanConfig: DocConfig = {
   printTitle: 'DELIVERY CHALLAN',
   partyHeading: 'Deliver to',
   auditEntity: 'delivery_challan',
+  attachmentEntity: 'delivery_challan',
   description: 'Goods sent to customers without a sale: job work, supply on approval, liquid gas and others. Challans post nothing to the books.',
   emptyText: 'Create a challan for goods that leave without a sale, mark it open when they ship, and convert it into an invoice if the customer keeps them.',
   statuses: [

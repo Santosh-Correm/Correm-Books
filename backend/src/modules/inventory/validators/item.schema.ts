@@ -20,7 +20,8 @@ const fields = {
   purchasePrice: UnitRate.optional().nullable(),
   purchaseAccountId: z.uuid().optional().nullable(),
   taxRateId: z.uuid().optional().nullable(),
-  trackInventory: z.boolean().optional(),
+  trackInventory: z.boolean().optional().openapi({ description: 'Goods only. Cannot be turned on once the item is on an approved document, nor off once it has stock movements.' }),
+  inventoryAccountId: z.uuid().optional().nullable().openapi({ description: 'Tracked items: the asset (stock) account holding the value of its stock; defaults to Inventory Asset' }),
   reorderLevel: Quantity.optional().nullable(),
 };
 
@@ -37,6 +38,7 @@ export const ItemListQuery = PageQuerySchema.extend({
   itemType: z.enum(['goods', 'service']).optional(),
   sellable: bool,
   purchasable: bool,
+  trackInventory: bool.openapi({ description: 'true = only items that track inventory' }),
   search: z.string().trim().max(100).optional(),
   sort: sortParam(['name', 'createdAt'], 'name'),
 });

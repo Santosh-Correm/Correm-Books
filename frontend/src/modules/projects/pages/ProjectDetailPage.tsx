@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Table, TBody, TD, TFoot, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddIcon, CopyIcon, DeleteIcon, EditIcon, MoreIcon, PendingIcon, SalesIcon, VoidIcon, SuccessIcon } from '@/constants/icons';
 import { formatDate } from '@/utils/dates';
@@ -29,6 +29,9 @@ import { TaskDialog, StaffDialog } from '../components/task-staff-dialogs';
 import { TimeEntriesTable, TimeTotals } from '../components/time-entries-table';
 import { TimerControl } from '../components/timer-control';
 import { decimalHours, formatMinutes } from '../lib/duration';
+import { budgetTypeLabel } from '../lib/project-form';
+
+type ProjectBudget = NonNullable<ProjectBillingSummary['budget']>;
 
 const dash = <span className="text-muted-foreground">—</span>;
 type DialogKind = 'log' | 'invoice' | 'deactivate' | 'delete' | null;
@@ -218,31 +221,87 @@ function SummaryTiles({ project, summary, error, onRetry }: { project: Project; 
         <StatTile label="Billed hours" value={s ? (isTimeBased(project.billingMethod) ? formatMinutes(s.billedMinutes) : 'Not billed by time') : loading} hint={s && isTimeBased(project.billingMethod) ? `${decimalHours(s.billedMinutes)} h on invoices` : undefined} />
         <StatTile label="Invoiced" value={s ? <Money value={s.invoicedAmount} /> : loading} hint="Before tax, invoices that are not void" />
       </div>
-      {s?.budget && (
-        <Card>
-          <CardBody className="space-y-2 pt-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-              <p className="font-medium text-foreground">Budget {s.budget.type === 'hours' ? '(hours)' : '(cost)'}</p>
-              <p className="text-foreground-secondary">
-                {s.budget.type === 'hours' ? (
-                  <>
-                    {formatMinutes(s.budget.usedMinutes ?? 0)} of {formatMinutes(s.budget.budgetMinutes ?? 0)} hours used
-                  </>
-                ) : (
-                  <>
-                    <Money value={s.budget.usedAmount} /> of <Money value={s.budget.budgetAmount} /> used
-                  </>
-                )}{' '}
-                · {formatPercent(s.budget.percent)}
-              </p>
-            </div>
-            <Progress value={Math.min(100, dec(s.budget.percent).toNumber())} label={`Budget used: ${formatPercent(s.budget.percent)}`} />
-            {dec(s.budget.percent).gt(100) && <p className="text-xs font-medium text-danger">Over budget.</p>}
-            {s.budget.type === 'amount' && <p className="text-xs text-muted-foreground">Used = invoiced (before tax) plus unbilled time at current rates.</p>}
-          </CardBody>
-        </Card>
-      )}
+      {s?.budget && <BudgetCard budget={s.budget} />}
     </div>
+  );
+}
+
+/** Budget against what is used (Zoho's project budget): total, and per task or staff member for hours-per-task / per-staff budgets. */
+function BudgetCard({ budget: b }: { budget: ProjectBudget }) {
+  const hours = b.type !== 'amount';
+  const perLine = b.type === 'hours_per_task' || b.type === 'hours_per_staff';
+  const who = b.type === 'hours_per_staff' ? 'Staff member' : 'Task';
+  const remaining = (minutes: number | null) => (minutes === null ? dash : minutes < 0 ? <span className="text-danger">{formatMinutes(-minutes)} over</span> : formatMinutes(minutes));
+  return (
+    <Card>
+      <CardBody className="space-y-2 pt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+          <p className="font-medium text-foreground">Budget: {budgetTypeLabel(b.type)}</p>
+          <p className="text-foreground-secondary">
+            {hours ? (
+              <>
+                {formatMinutes(b.usedMinutes ?? 0)} of {formatMinutes(b.budgetMinutes ?? 0)} hours used
+              </>
+            ) : (
+              <>
+                <Money value={b.usedAmount} /> of <Money value={b.budgetAmount} /> used
+              </>
+            )}{' '}
+            · {formatPercent(b.percent)}
+          </p>
+        </div>
+        <Progress value={Math.min(100, dec(b.percent).toNumber())} label={`Budget used: ${formatPercent(b.percent)}`} />
+        {hours ? (
+          b.overBudget ? (
+            <p className="text-xs font-medium text-danger">Over budget by {formatMinutes(-(b.remainingMinutes ?? 0))} hours.</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Remaining: {formatMinutes(b.remainingMinutes ?? 0)} hours.</p>
+          )
+        ) : (
+          <p className={b.overBudget ? 'text-xs font-medium text-danger' : 'text-xs text-muted-foreground'}>
+            {b.overBudget ? 'Over budget. ' : ''}Remaining: <Money value={b.remainingAmount} signed />.
+          </p>
+        )}
+        {b.type === 'amount' && <p className="text-xs text-muted-foreground">Used = invoiced (before tax) plus unbilled time at current rates.</p>}
+        {perLine && <p className="text-xs text-muted-foreground">The budget is the sum of the {b.type === 'hours_per_staff' ? 'staff members’' : 'tasks’'} budget hours; used is all time logged on the project.</p>}
+      </CardBody>
+      {perLine && (
+        <Table caption={b.type === 'hours_per_staff' ? 'Budget hours per staff member' : 'Budget hours per task'}>
+          <THead>
+            <TR>
+              <TH>{who}</TH>
+              <TH numeric>Budget</TH>
+              <TH numeric>Logged</TH>
+              <TH numeric>Remaining</TH>
+              <TH numeric>Used</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {b.lines.map((l) => (
+              <TR key={l.id}>
+                <TD>
+                  <span className="font-medium">{l.name}</span>
+                  {l.overBudget && <Badge tone="danger" className="ml-2">Over budget</Badge>}
+                </TD>
+                <TD numeric>{l.budgetMinutes === null ? <span className="text-muted-foreground">No budget</span> : formatMinutes(l.budgetMinutes)}</TD>
+                <TD numeric>{formatMinutes(l.usedMinutes)}</TD>
+                <TD numeric>{remaining(l.remainingMinutes)}</TD>
+                <TD numeric>{l.percent === null ? dash : formatPercent(l.percent)}</TD>
+              </TR>
+            ))}
+          </TBody>
+          <TFoot>
+            <TR>
+              <TH scope="row">Total</TH>
+              <TD numeric>{formatMinutes(b.budgetMinutes ?? 0)}</TD>
+              <TD numeric>{formatMinutes(b.usedMinutes ?? 0)}</TD>
+              <TD numeric>{remaining(b.remainingMinutes)}</TD>
+              <TD numeric>{formatPercent(b.percent)}</TD>
+            </TR>
+          </TFoot>
+        </Table>
+      )}
+    </Card>
   );
 }
 
@@ -289,6 +348,7 @@ function TasksPanel({ project, summary }: { project: Project; summary: ProjectBi
   });
   const byTask = new Map((summary?.tasks ?? []).map((t) => [t.taskId, t]));
   const rates = project.billingMethod === 'task_hours';
+  const budgets = project.budgetType === 'hours_per_task';
   return (
     <Card>
       <CardHeader
@@ -304,6 +364,7 @@ function TasksPanel({ project, summary }: { project: Project; summary: ProjectBi
             <TR>
               <TH>Task</TH>
               {rates && <TH numeric>Rate per hour</TH>}
+              {budgets && <TH numeric>Budget hours</TH>}
               <TH>Billable</TH>
               <TH>Status</TH>
               <TH numeric>Logged</TH>
@@ -322,6 +383,7 @@ function TasksPanel({ project, summary }: { project: Project; summary: ProjectBi
                     {t.description && <span className="block text-xs text-muted-foreground">{t.description}</span>}
                   </TD>
                   {rates && <TD numeric>{t.ratePerHour ? <Money value={t.ratePerHour} /> : <Badge tone="warning">No rate</Badge>}</TD>}
+                  {budgets && <TD numeric>{t.budgetMinutes === null ? dash : formatMinutes(t.budgetMinutes)}</TD>}
                   <TD>{t.billable ? 'Yes' : 'No'}</TD>
                   <TD><StatusBadge status={t.status} /></TD>
                   <TD numeric>{formatMinutes(t.loggedMinutes)}</TD>
@@ -370,6 +432,7 @@ function StaffPanel({ project, summary }: { project: Project; summary: ProjectBi
   });
   const byEmployee = new Map((summary?.staff ?? []).map((m) => [m.employeeId, m]));
   const rates = project.billingMethod === 'staff_hours';
+  const budgets = project.budgetType === 'hours_per_staff';
   return (
     <Card>
       <CardHeader
@@ -385,6 +448,7 @@ function StaffPanel({ project, summary }: { project: Project; summary: ProjectBi
             <TR>
               <TH>Staff member</TH>
               {rates && <TH numeric>Rate per hour</TH>}
+              {budgets && <TH numeric>Budget hours</TH>}
               <TH numeric>Logged</TH>
               <TH numeric>Billed</TH>
               <TH numeric>Unbilled</TH>
@@ -402,12 +466,13 @@ function StaffPanel({ project, summary }: { project: Project; summary: ProjectBi
                     {!m.employeeActive && <span className="block text-xs text-warning">No longer an active employee</span>}
                   </TD>
                   {rates && <TD numeric>{m.ratePerHour ? <Money value={m.ratePerHour} /> : <Badge tone="warning">No rate</Badge>}</TD>}
+                  {budgets && <TD numeric>{m.budgetMinutes === null ? dash : formatMinutes(m.budgetMinutes)}</TD>}
                   <TD numeric>{formatMinutes(m.loggedMinutes)}</TD>
                   <TD numeric>{t ? formatMinutes(t.billedMinutes) : dash}</TD>
                   <TD numeric>{t ? formatMinutes(t.unbilledMinutes) : dash}</TD>
                   {mayEdit && (
                     <TD className="text-right whitespace-nowrap">
-                      <Button variant="ghost" size="icon" aria-label={`Change the rate of ${m.name}`} onClick={() => { setEditing(m); }}>
+                      <Button variant="ghost" size="icon" aria-label={budgets ? `Change the rate or budget hours of ${m.name}` : `Change the rate of ${m.name}`} onClick={() => { setEditing(m); }}>
                         <EditIcon aria-hidden="true" />
                       </Button>
                       <Button variant="ghost" size="icon" aria-label={m.loggedMinutes > 0 ? `${m.name} has logged time and cannot be removed` : `Remove ${m.name} from the project`} disabled={m.loggedMinutes > 0} onClick={() => { setRemoving(m); }}>
@@ -490,7 +555,20 @@ function DetailsPanel({ project: p }: { project: Project }) {
     ...(p.billingMethod === 'project_hours' ? [{ label: 'Rate per hour', value: <Money value={p.hourlyRate} /> }] : []),
     {
       label: 'Budget',
-      value: p.budgetType === 'hours' ? `${formatMinutes(p.budgetMinutes ?? 0)} hours` : p.budgetType === 'amount' ? <Money value={p.budgetAmount} /> : 'No budget',
+      value:
+        p.budgetType === 'hours' ? (
+          `Total project hours: ${formatMinutes(p.budgetMinutes ?? 0)}`
+        ) : p.budgetType === 'amount' ? (
+          <>
+            Total project cost: <Money value={p.budgetAmount} />
+          </>
+        ) : p.budgetType === 'hours_per_task' ? (
+          `Hours per task (${formatMinutes(p.tasks.reduce((n, t) => n + (t.budgetMinutes ?? 0), 0))} in all)`
+        ) : p.budgetType === 'hours_per_staff' ? (
+          `Hours per staff (${formatMinutes(p.staff.reduce((n, s) => n + (s.budgetMinutes ?? 0), 0))} in all)`
+        ) : (
+          'No budget'
+        ),
     },
     { label: 'SAC code', value: p.sacCode ?? dash },
     { label: 'Created', value: formatDate(p.createdAt) },

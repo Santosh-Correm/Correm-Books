@@ -33,9 +33,31 @@ Components use **semantic names only** (Tailwind classes such as `bg-surface`, `
 | `--danger` / `-soft` | `#b2313e` [HRMS] / `#fdeef0` | `#f08a94` / `#3a1a1f` | Errors, void, destructive actions |
 | `--info` / `-soft` | `#315ebd` [HRMS] / `#e8effc` | `#8fb1f2` / `#1c2a47` | Information notes |
 | `--chart-1…5` | `#3162c2 #edb550 #377847 #b2313e #6b5bb5` | `#7ea3ef #edb550 #6cc785 #f08a94 #b4a6f0` | Chart series |
+| `--chart-budget` / `--chart-actual` | `#257de0` / `#ef590d` | `#338ced` / `#e76624` | Budget vs Actuals bars (3:1 or more on surface and background, in the contrast test) |
 
-Status is never shown by colour alone: every badge pairs colour with an icon and a word. All 18 text and
-control pairs above are checked for contrast in both themes by `src/styles/__tests__/contrast.test.ts`.
+Status is never shown by colour alone: every badge pairs colour with an icon and a word. The text and
+control pairs above (18), the two Budget vs Actuals bar colours (3:1 against surface and background) and
+the sign-in panel's text (below) are checked for contrast in both themes by
+`src/styles/__tests__/contrast.test.ts`.
+
+Statuses added on 2026-12-18 use the existing tones (`src/components/data-display/status-badge.tsx`):
+*delivered* and *credited* success, *returned* info (with a return icon), *stopped* warning (a recurring
+profile makes nothing while stopped) and *unbilled* neutral.
+
+### Sign-in panel
+
+The pages shown without a session have a dark brand panel, styled after the Correm HRMS sign-in page. Its
+colours are defined in `tokens.css` only and stay the same in both themes:
+
+| Token | Value (both themes) | Use |
+|---|---|---|
+| `--auth-panel` | `#1c1d21` | Panel background |
+| `--auth-panel-foreground` | `#f5f6fa` | Product name and tagline on the panel |
+| `--auth-panel-muted` | `#c5cad4` | Highlight text and footer on the panel |
+| `--auth-panel-tile` | `#252b47` | Navy-tinted tiles behind the amber highlight icons |
+
+Panel text on the panel (15.6:1) and muted text on the panel (10.2:1) are in the contrast unit test.
+The amber icons on their tiles (7.5:1) are calculated from the values, not tested.
 
 ## Themes
 
@@ -83,7 +105,8 @@ organisation profile, sessions, theme and sign-out.
   (no horizontal scrolling at any zoom).
 - Collapsed rail: 72 px; 44 × 44 px icon buttons with 6 px between them, short centred dividers between
   groups, tooltips on hover and focus, the amber bar on the active module, dimmed icons for modules that
-  are not available yet.
+  are not available yet. Since 2026-12-18 no module icon is dimmed; only two sub-pages, Stock &
+  Warehouses and Returns & e-Invoicing, carry the "soon" tag.
 - Phones and tablets: the same navigation in a drawer.
 
 Ctrl+K opens the command palette (pages and live record search).
@@ -109,3 +132,14 @@ Ctrl+K opens the command palette (pages and live record search).
 - **Detail**: number, status badge and party; context actions (only those the status and role allow);
   printable document view; tabs for journal, payments, attachments and history.
 - **Not available yet**: says what is missing and why, and links to what does exist. No dead buttons.
+- **Sign-in and other pages without a session** (`src/layouts/AuthLayout.tsx`: development sign-in,
+  sign-in error, no access, deleted organisation): a split layout. On the left, from 1024 px wide, the dark
+  brand panel with the logo, the line "Your business books, in one workspace." and three highlights that
+  name only features that exist. On the right, the page title, the form or message, and a light/dark switch
+  that is kept in this browser only. There is no password form: the development sign-in picks a test user
+  and organisation, and outside development mode the page offers only "Continue with Correm Suite".
+- **A page that cannot open** (`src/app/router/route-error.tsx`): replaces only the page, so the header and
+  sidebar keep working. If the page's code could not be loaded, it reloads once (a `sessionStorage` flag
+  stops a second reload of the same address within 30 seconds), then says "This page could not be opened"
+  with Reload page and Go to dashboard. Other failures say "Something went wrong on this page". The
+  router's developer screen is never shown.

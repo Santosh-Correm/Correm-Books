@@ -36,6 +36,7 @@ interface Task {
   ratePerHour: string | null;
   billable: boolean;
   status: string;
+  budgetMinutes: number | null;
   loggedMinutes: number;
 }
 interface StaffMember {
@@ -45,6 +46,7 @@ interface StaffMember {
   name: string;
   employeeActive: boolean;
   ratePerHour: string | null;
+  budgetMinutes: number | null;
   loggedMinutes: number;
 }
 interface Project {
@@ -236,6 +238,96 @@ describe('projects', () => {
     await admin.fails(admin.post(`/projects/${p.id}/staff`, { employeeId: leftCompany }), 422, 'employee_inactive');
     const inactive = await admin.ok<Project>(admin.put(`/projects/${p.id}/tasks/${taskId(synced, 'Testing')}`, { status: 'inactive', billable: false }));
     expect(inactive.tasks.find((t) => t.name === 'Testing')).toMatchObject({ status: 'inactive', billable: false });
+  });
+});
+
+describe('budgets (Zoho: total cost, total hours, hours per task, hours per staff)', () => {
+  interface Line { id: string; name: string; budgetMinutes: number | null; usedMinutes: number; remainingMinutes: number | null; percent: string | null; overBudget: boolean }
+  interface Budget { type: string; budgetMinutes: number | null; budgetAmount: string | null; usedMinutes: number | null; usedAmount: string | null; remainingMinutes: number | null; remainingAmount: string | null; percent: string; overBudget: boolean; lines: Line[] }
+  const budgetOf = async (id: string) => (await admin.ok<{ budget: Budget | null }>(admin.get(`/projects/${id}/summary`))).budget;
+  const project = (id: string) => admin.ok<Project>(admin.get(`/projects/${id}`));
+
+  it('hours per task: needs budget hours on at least one task, and compares each task with its budget', async () => {
+    const base = { customerId: customer, billingMethod: 'task_hours', budgetType: 'hours_per_task' };
+    await admin.fails(admin.post('/projects', { ...base, projectName: 'PT1', tasks: [{ name: 'Design', ratePerHour: '1000' }] }), 422, 'budget_task_hours_required');
+    await admin.fails(admin.post('/projects', { ...base, projectName: 'PT2', budgetMinutes: 600, tasks: [{ name: 'Design', budgetMinutes: 60 }] }), 422, 'budget_inconsistent');
+    await admin.fails(admin.post('/projects', { ...base, projectName: 'PT3', tasks: [{ name: 'Design', budgetMinutes: 0 }] }), 400, 'VALIDATION_FAILED');
+    await admin.fails(admin.post('/projects', { ...base, projectName: 'PT4', tasks: [{ name: 'Design', budgetMinutes: 60 }], staff: [{ employeeId: asha, budgetMinutes: 60 }] }), 422, 'budget_inconsistent');
+    await admin.fails(admin.post('/projects', { ...base, budgetType: 'hours', budgetMinutes: 600, projectName: 'PT5', tasks: [{ name: 'Design', budgetMinutes: 60 }] }), 422, 'budget_inconsistent');
+
+    const p = await createProject({
+      ...base,
+      tasks: [{ name: 'Design', ratePerHour: '1000', budgetMinutes: 600 }, { name: 'Build', ratePerHour: '1000', budgetMinutes: 300 }, { name: 'Support', ratePerHour: '800' }],
+      staff: [{ employeeId: asha }, { employeeId: ravi }],
+    });
+    expect(p).toMatchObject({ budgetType: 'hours_per_task', budgetMinutes: null });
+    expect(p.tasks.map((t) => [t.name, t.budgetMinutes])).toEqual([['Design', 600], ['Build', 300], ['Support', null]]);
+    await log(p.id, taskId(p, 'Design'), asha, 420, day(25));
+    await log(p.id, taskId(p, 'Build'), ravi, 360, day(25));
+    await log(p.id, taskId(p, 'Support'), asha, 60, day(26));
+
+    const b = await budgetOf(p.id);
+    expect(b).toMatchObject({ type: 'hours_per_task', budgetMinutes: 900, usedMinutes: 840, remainingMinutes: 60, percent: '93.33', overBudget: false, budgetAmount: null });
+    expect(b?.lines).toEqual([
+      { id: taskId(p, 'Build'), name: 'Build', budgetMinutes: 300, usedMinutes: 360, remainingMinutes: -60, percent: '120.00', overBudget: true },
+      { id: taskId(p, 'Design'), name: 'Design', budgetMinutes: 600, usedMinutes: 420, remainingMinutes: 180, percent: '70.00', overBudget: false },
+      { id: taskId(p, 'Support'), name: 'Support', budgetMinutes: null, usedMinutes: 60, remainingMinutes: null, percent: null, overBudget: false },
+    ]);
+
+    // Task budgets change through the task endpoints; the last budget cannot be removed.
+    await admin.ok(admin.put(`/projects/${p.id}/tasks/${taskId(p, 'Build')}`, { budgetMinutes: 480 }));
+    expect((await budgetOf(p.id))?.lines[0]).toMatchObject({ name: 'Build', budgetMinutes: 480, percent: '75.00', overBudget: false });
+    await admin.ok(admin.put(`/projects/${p.id}/tasks/${taskId(p, 'Design')}`, { budgetMinutes: null }));
+    await admin.fails(admin.put(`/projects/${p.id}/tasks/${taskId(p, 'Build')}`, { budgetMinutes: null }), 422, 'budget_task_hours_required');
+    const qa = await admin.ok<Project>(admin.post(`/projects/${p.id}/tasks`, { name: 'QA', budgetMinutes: 120 }), 201);
+    expect(qa.tasks.find((t) => t.name === 'QA')?.budgetMinutes).toBe(120);
+    await admin.fails(admin.post(`/projects/${p.id}/staff`, { employeeId: meera, budgetMinutes: 60 }), 422, 'budget_inconsistent');
+    const after = await project(p.id);
+    expect(after.tasks.map((t) => [t.name, t.budgetMinutes])).toEqual([['Design', null], ['Build', 480], ['Support', null], ['QA', 120]]);
+    expect((await budgetOf(p.id))).toMatchObject({ budgetMinutes: 600, usedMinutes: 840, remainingMinutes: -240, percent: '140.00', overBudget: true });
+  });
+
+  it('hours per staff: compares each staff member with their budget; switching the budget type clears budgets that no longer apply', async () => {
+    let p = await createProject({ billingMethod: 'task_hours', budgetType: 'hours_per_task', tasks: [{ name: 'Audit', ratePerHour: '900', budgetMinutes: 600 }], staff: [{ employeeId: asha }, { employeeId: ravi }] });
+    await log(p.id, taskId(p, 'Audit'), asha, 480, day(27));
+    await log(p.id, taskId(p, 'Audit'), ravi, 360, day(27));
+
+    // Without staff budgets the switch is refused and nothing changes.
+    await admin.fails(admin.put(`/projects/${p.id}`, { version: p.version, budgetType: 'hours_per_staff' }), 422, 'budget_staff_hours_required');
+    expect((await project(p.id)).tasks[0]?.budgetMinutes).toBe(600);
+
+    p = await admin.ok<Project>(admin.put(`/projects/${p.id}`, { version: p.version, budgetType: 'hours_per_staff', staff: [{ employeeId: asha, budgetMinutes: 600 }, { employeeId: ravi, budgetMinutes: 300 }] }));
+    expect(p.budgetType).toBe('hours_per_staff');
+    expect(p.tasks.map((t) => t.budgetMinutes)).toEqual([null]);
+    expect(p.staff.map((s) => [s.name, s.budgetMinutes])).toEqual([['Asha Rao', 600], ['Ravi Kumar', 300]]);
+    const audit = await alphaDb.auditLog.findFirst({ where: { entityType: 'project', entityId: p.id, action: 'project.updated' }, orderBy: { occurredAt: 'desc' } });
+    expect(audit?.metadata).toMatchObject({ taskBudgetsCleared: 1 });
+
+    const b = await budgetOf(p.id);
+    expect(b).toMatchObject({ type: 'hours_per_staff', budgetMinutes: 900, usedMinutes: 840, remainingMinutes: 60, percent: '93.33', overBudget: false });
+    expect(b?.lines).toEqual([
+      { id: asha, name: 'Asha Rao', budgetMinutes: 600, usedMinutes: 480, remainingMinutes: 120, percent: '80.00', overBudget: false },
+      { id: ravi, name: 'Ravi Kumar', budgetMinutes: 300, usedMinutes: 360, remainingMinutes: -60, percent: '120.00', overBudget: true },
+    ]);
+
+    // The staff endpoint changes the rate and / or the budget.
+    const raviRow = p.staff.find((s) => s.employeeId === ravi);
+    await admin.fails(admin.put(`/projects/${p.id}/staff/${raviRow?.id ?? ''}`, {}), 400, 'VALIDATION_FAILED');
+    const changed = await admin.ok<Project>(admin.put(`/projects/${p.id}/staff/${raviRow?.id ?? ''}`, { budgetMinutes: 360 }));
+    expect(changed.staff.find((s) => s.employeeId === ravi)).toMatchObject({ budgetMinutes: 360, ratePerHour: null });
+    expect((await budgetOf(p.id))?.lines[1]).toMatchObject({ percent: '100.00', overBudget: false, remainingMinutes: 0 });
+    await admin.fails(admin.post(`/projects/${p.id}/tasks`, { name: 'Extra', budgetMinutes: 60 }), 422, 'budget_inconsistent');
+
+    // Total project hours: staff budgets are cleared; the summary compares all logged time.
+    const hours = await admin.ok<Project>(admin.put(`/projects/${p.id}`, { version: changed.version, budgetType: 'hours', budgetMinutes: 1200 }));
+    expect(hours.staff.map((s) => s.budgetMinutes)).toEqual([null, null]);
+    expect(await budgetOf(p.id)).toMatchObject({ type: 'hours', budgetMinutes: 1200, usedMinutes: 840, remainingMinutes: 360, percent: '70.00', overBudget: false, lines: [] });
+  });
+
+  it('total project cost compares invoiced (before tax) plus unbilled time at current rates with the budgeted amount', async () => {
+    const p = await createProject({ billingMethod: 'project_hours', hourlyRate: '1000', budgetType: 'amount', budgetAmount: '5000', tasks: [{ name: 'Advice' }], staff: [{ employeeId: meera }] });
+    await log(p.id, taskId(p, 'Advice'), meera, 360, day(28));
+    expect(await budgetOf(p.id)).toMatchObject({ type: 'amount', budgetAmount: '5000.00', usedAmount: '6000.00', remainingAmount: '-1000.00', percent: '120.00', overBudget: true, budgetMinutes: null, usedMinutes: null, lines: [] });
   });
 });
 

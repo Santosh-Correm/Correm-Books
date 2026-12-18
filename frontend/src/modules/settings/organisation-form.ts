@@ -18,6 +18,8 @@ export const organisationSchema = z
     tradeName: opt(300),
     gstRegistered: z.boolean(),
     compositionScheme: z.boolean(),
+    eInvoicingEnabled: z.boolean(),
+    gstFilingFrequency: z.enum(['monthly', 'quarterly']),
     gstin: z.string().trim().toUpperCase(),
     pan: z.string().trim().toUpperCase().regex(/^$|^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN is 5 letters, 4 digits and a letter'),
     stateCode: z.string(),
@@ -48,6 +50,9 @@ export const organisationSchema = z
     if (v.gstRegistered && !v.gstin) ctx.addIssue({ code: 'custom', path: ['gstin'], message: 'A GST-registered business needs its GSTIN' });
     if (v.gstRegistered && !v.stateCode) ctx.addIssue({ code: 'custom', path: ['stateCode'], message: 'A GST-registered business needs its state' });
     if (v.compositionScheme && !v.gstRegistered) ctx.addIssue({ code: 'custom', path: ['compositionScheme'], message: 'The composition scheme applies only to registered businesses' });
+    if (v.eInvoicingEnabled && (!v.gstRegistered || v.compositionScheme)) {
+      ctx.addIssue({ code: 'custom', path: ['eInvoicingEnabled'], message: 'e-Invoicing applies only to businesses registered under the regular GST scheme' });
+    }
   });
 
 export type OrganisationFormValues = z.infer<typeof organisationSchema>;
@@ -60,6 +65,8 @@ export function settingsToForm(s: OrganisationSettings): OrganisationFormValues 
     tradeName: ns(s.tradeName),
     gstRegistered: s.gstRegistered,
     compositionScheme: s.compositionScheme,
+    eInvoicingEnabled: s.eInvoicingEnabled,
+    gstFilingFrequency: s.gstFilingFrequency,
     gstin: ns(s.gstin),
     pan: ns(s.pan),
     stateCode: ns(s.stateCode),
@@ -93,6 +100,8 @@ export function formToBody(v: OrganisationFormValues, version: number): Settings
     tradeName: orNull(v.tradeName),
     gstRegistered: v.gstRegistered,
     compositionScheme: v.compositionScheme,
+    eInvoicingEnabled: v.eInvoicingEnabled,
+    gstFilingFrequency: v.gstFilingFrequency,
     gstin: orNull(v.gstin),
     pan: orNull(v.pan),
     stateCode: orNull(v.stateCode),

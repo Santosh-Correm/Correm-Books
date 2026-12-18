@@ -28,7 +28,11 @@ export const BudgetCreateBody = z
     fiscalYear: FiscalYear,
     period: Period,
     notes: OptionalText(2000),
-    lines: z.array(BudgetLineBody).min(1, 'Add at least one income or expense account.').max(500),
+    lines: z
+      .array(BudgetLineBody)
+      .min(1, 'Add at least one account.')
+      .max(500)
+      .openapi({ description: 'Income and expense accounts and/or asset, liability and equity accounts (any subtype), each once.' }),
   })
   .strict();
 
@@ -39,7 +43,7 @@ export const BudgetUpdateBody = z
     fiscalYear: FiscalYear.optional(),
     period: Period.optional().openapi({ description: 'Changing the period needs the lines again, with one amount per new period.' }),
     notes: OptionalText(2000),
-    lines: z.array(BudgetLineBody).min(1, 'Add at least one income or expense account.').max(500).optional().openapi({ description: 'Replaces every line of the budget when sent.' }),
+    lines: z.array(BudgetLineBody).min(1, 'Add at least one account.').max(500).optional().openapi({ description: 'Replaces every line of the budget when sent.' }),
   })
   .strict();
 
@@ -69,7 +73,7 @@ const UuidList = z
     const ids = splitIds(s);
     return ids.length >= 1 && ids.length <= 500 && ids.every((id) => UUID_RE.test(id));
   }, 'Use 1 to 500 account ids separated by commas.')
-  .openapi({ description: 'Comma-separated account ids (income and expense accounts).', example: '0190a0c4-0000-7000-8000-000000000001,0190a0c4-0000-7000-8000-000000000002' });
+  .openapi({ description: 'Comma-separated account ids (income, expense, asset, liability or equity accounts).', example: '0190a0c4-0000-7000-8000-000000000001,0190a0c4-0000-7000-8000-000000000002' });
 
 export const BudgetPrefillQuery = z.object({
   fiscalYear: FiscalYearQuery,

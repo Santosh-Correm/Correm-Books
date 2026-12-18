@@ -42,19 +42,36 @@ const PAGES = [
   '/settings/numbering',
   '/automation',
   '/integrations',
-  // Employees and projects (built 2026-12-18), and the remaining "Not available yet" pages
+  // Built 2026-12-18: recurring invoices and bills, delivery challans, purchase returns, budgets, employees & payroll, projects
+  '/sales/recurring-invoices',
+  '/sales/recurring-invoices/new',
+  '/sales/delivery-challans',
+  '/sales/delivery-challans/new',
+  '/purchases/recurring-bills',
+  '/purchases/recurring-bills/new',
+  '/purchases/returns',
+  '/accounting/budgets',
+  '/accounting/budgets/new',
   '/employees',
+  '/employees/new',
+  '/employees/payroll',
+  '/employees/payroll/new',
+  '/employees/payroll/settings',
+  '/employees/payroll/statutory-summary',
   '/projects',
+  '/projects/new',
+  '/projects/timesheets',
+  // The remaining "Not available yet" pages
   '/gst/filing',
   '/inventory/stock',
 ];
 
 /** Detail pages: the first record of each list (test organisation 9001 has records from the flow tests). */
-const DETAIL_FROM = ['/customers', '/sales/invoices', '/sales/payments', '/purchases/bills'];
+const DETAIL_FROM = ['/customers', '/sales/invoices', '/sales/payments', '/purchases/bills', '/sales/delivery-challans', '/sales/recurring-invoices', '/projects'];
 
 for (const theme of ['light', 'dark'] as const) {
   test(`automated WCAG checks pass (${theme} theme)`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000);
     await signIn(page, '/dashboard');
     await settle(page);
     await useTheme(page, theme);
@@ -78,3 +95,18 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+/** Pages seen without a session: the sign-in hand-over and the suite status pages. */
+test.describe('signed-out pages', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const theme of ['light', 'dark'] as const) {
+    test(`pass automated WCAG checks (${theme} theme)`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const path of ['/dev/sign-in', '/no-access', '/auth/error', '/organisation-deleted']) {
+        await page.goto(path);
+        await settle(page);
+        await expectAccessible(page, `${path} (${theme}, signed out)`);
+      }
+    });
+  }
+});

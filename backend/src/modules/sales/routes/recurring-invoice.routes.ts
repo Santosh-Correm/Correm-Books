@@ -63,7 +63,7 @@ export function registerRecurringInvoiceRoutes(api: ApiRouter, c: RecurringInvoi
   });
   api.endpoint({
     method: 'post', path: '/recurring-invoices/:id/generate', summary: 'Create due invoices now', tags, auth: 'session',
-    description: 'Makes the invoice of every occurrence dated today or earlier that has none yet (each occurrence at most once). 422 when nothing is due.',
+    description: 'Makes the invoice of every occurrence dated today or earlier that has none yet (each occurrence at most once). 422 when nothing is due. A profile that approves automatically approves them only when the user may approve invoices; otherwise they stay drafts and the profile says why.',
     params: IdParam, middleware: can('create'),
     success: { status: 201, description: 'The invoices made and the profile', schema: RecurringGenerationDto },
     errors: [401, 403, 404, 409, 422], handler: (req, { params }) => c.generate(req, params.id),

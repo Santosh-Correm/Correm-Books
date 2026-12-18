@@ -7,7 +7,23 @@ import { Decimal, dec, toAmount } from '@/utils/money';
  */
 
 export type PeriodKind = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
-export type BudgetSection = 'income' | 'expense' | 'other';
+/** A budget section is the account type: income and expenses (profit and loss), assets, liabilities and equity (balance sheet). */
+export type BudgetSection = 'income' | 'expense' | 'asset' | 'liability' | 'equity';
+export type BudgetGroup = 'pnl' | 'balance_sheet';
+
+/** Sections in Zoho's order, with the group they belong to (the form's two checkboxes). */
+export const BUDGET_SECTIONS: readonly { key: BudgetSection; label: string; group: BudgetGroup }[] = [
+  { key: 'income', label: 'Income', group: 'pnl' },
+  { key: 'expense', label: 'Expenses', group: 'pnl' },
+  { key: 'asset', label: 'Assets', group: 'balance_sheet' },
+  { key: 'liability', label: 'Liabilities', group: 'balance_sheet' },
+  { key: 'equity', label: 'Equity', group: 'balance_sheet' },
+];
+
+export const groupOf = (section: BudgetSection): BudgetGroup => (section === 'income' || section === 'expense' ? 'pnl' : 'balance_sheet');
+
+/** True when an account type can be budgeted (every chart-of-accounts type can). */
+export const isBudgetSection = (type: string): type is BudgetSection => BUDGET_SECTIONS.some((s) => s.key === type);
 
 export const PERIOD_OPTIONS: readonly { value: PeriodKind; label: string; unit: string }[] = [
   { value: 'monthly', label: 'Monthly', unit: 'month' },
@@ -97,30 +113,28 @@ export interface GridRow {
   amounts: readonly string[];
 }
 
-export interface GridTotals {
-  income: string[];
-  expense: string[];
-  net: string[];
-  incomeTotal: string;
-  expenseTotal: string;
-  netTotal: string;
+export interface SectionTotals {
+  periods: string[];
+  total: string;
 }
 
-/** Per-period totals of the income and expense sections and net (income − expenses). */
+/** Per section, and net profit (income − expenses; balance-sheet sections never enter it). */
+export type GridTotals = Record<BudgetSection, SectionTotals> & { net: SectionTotals };
+
+/** Per-period totals of every section and net (income − expenses). */
 export function gridTotals(rows: readonly GridRow[], count: number): GridTotals {
   const col = (section: BudgetSection) =>
     Array.from({ length: count }, (_, i) => rows.filter((r) => r.section === section).reduce<Decimal>((t, r) => t.plus(dec(parseAmountInput(r.amounts[i] ?? '') ?? '0')), new Decimal(0)));
+  const of = (xs: Decimal[]): SectionTotals => ({ periods: xs.map((x) => toAmount(x)), total: toAmount(xs.reduce((t, x) => t.plus(x), new Decimal(0))) });
   const income = col('income');
   const expense = col('expense');
-  const net = income.map((x, i) => x.minus(expense[i] ?? 0));
-  const total = (xs: Decimal[]) => toAmount(xs.reduce((t, x) => t.plus(x), new Decimal(0)));
   return {
-    income: income.map((x) => toAmount(x)),
-    expense: expense.map((x) => toAmount(x)),
-    net: net.map((x) => toAmount(x)),
-    incomeTotal: total(income),
-    expenseTotal: total(expense),
-    netTotal: total(net),
+    income: of(income),
+    expense: of(expense),
+    asset: of(col('asset')),
+    liability: of(col('liability')),
+    equity: of(col('equity')),
+    net: of(income.map((x, i) => x.minus(expense[i] ?? 0))),
   };
 }
 
@@ -137,16 +151,18 @@ export function hasAnyAmount(rows: readonly { amounts: readonly string[] }[]): b
   return rows.some((r) => r.amounts.some((a) => a.trim() !== '' && !dec(parseAmountInput(a) ?? '0').isZero()));
 }
 
-export function sectionOf(type: string): BudgetSection {
-  return type === 'income' ? 'income' : type === 'expense' ? 'expense' : 'other';
+/** The section of an account: its type. */
+export function sectionOf(type: BudgetSection): BudgetSection {
+  return type;
 }
 
-const SECTION_ORDER: Readonly<Record<BudgetSection, number>> = { income: 0, expense: 1, other: 2 };
+const SECTION_ORDER: Readonly<Record<string, number>> = { income: 0, expense: 1, asset: 2, liability: 3, equity: 4 };
+const orderOf = (type: string) => SECTION_ORDER[type] ?? BUDGET_SECTIONS.length;
 
-/** Zoho order: income section, then expense section; each by account code (none last), then name. */
+/** Zoho order: income, expenses, assets, liabilities, equity; each by account code (none last), then name. */
 export function compareAccounts(a: { code: string | null; name: string; type: string }, b: { code: string | null; name: string; type: string }): number {
   return (
-    SECTION_ORDER[sectionOf(a.type)] - SECTION_ORDER[sectionOf(b.type)] ||
+    orderOf(a.type) - orderOf(b.type) ||
     (a.code === null ? 1 : 0) - (b.code === null ? 1 : 0) ||
     (a.code ?? '').localeCompare(b.code ?? '', 'en', { numeric: true }) ||
     a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
@@ -155,21 +171,30 @@ export function compareAccounts(a: { code: string | null; name: string; type: st
 
 // ---- variance -------------------------------------------------------------------------------
 
-export type VarianceTone = 'favourable' | 'unfavourable' | 'on_budget';
+export type VarianceTone = 'favourable' | 'unfavourable' | 'on_budget' | 'above_budget' | 'below_budget';
 
 /**
- * Whether a variance (actual − budget) is good news: more income or profit
- * than budgeted is favourable; more expense than budgeted is unfavourable.
+ * What a variance (actual − budget) means: more income or profit than
+ * budgeted is favourable; more expense than budgeted is unfavourable. For
+ * assets, liabilities and equity a larger or smaller movement is neither good
+ * nor bad by itself, so it is only called above or below budget.
  */
-export function varianceTone(kind: 'income' | 'expense' | 'net' | 'other', variance: string): VarianceTone {
+export function varianceTone(kind: BudgetSection | 'net', variance: string): VarianceTone {
   const v = dec(variance);
   if (v.isZero()) return 'on_budget';
   const above = v.gt(0);
+  if (kind === 'asset' || kind === 'liability' || kind === 'equity') return above ? 'above_budget' : 'below_budget';
   if (kind === 'expense') return above ? 'unfavourable' : 'favourable';
   return above ? 'favourable' : 'unfavourable';
 }
 
-export const TONE_TEXT: Readonly<Record<VarianceTone, string>> = { favourable: 'Favourable', unfavourable: 'Unfavourable', on_budget: 'On budget' };
+export const TONE_TEXT: Readonly<Record<VarianceTone, string>> = {
+  favourable: 'Favourable',
+  unfavourable: 'Unfavourable',
+  on_budget: 'On budget',
+  above_budget: 'Above budget',
+  below_budget: 'Below budget',
+};
 
 /** "12.50%" or "—" (no percentage when the budget is zero). */
 export function percentText(p: string | null): string {

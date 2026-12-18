@@ -18,11 +18,12 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TBody, TD, TFoot, TH, THead, TR } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ApproveIcon, DeleteIcon, EditIcon, MoreIcon, PaymentIcon, PrintIcon, VoidIcon } from '@/constants/icons';
+import { ApproveIcon, CalculatorIcon, DeleteIcon, EditIcon, MoreIcon, PaymentIcon, PrintIcon, VoidIcon } from '@/constants/icons';
 import { formatDate, formatDateTime } from '@/utils/dates';
 import { accountLabel, canApproveRun, canEditRun, canPayRun, canVoidRun, payrollApi, payrollKeys, type PayrollPayBody, type PayrollRun } from '../api';
 import { RecordPaymentDialog } from '../components/record-payment-dialog';
 import { ManualPayrollNotice, ReasonDialog } from '../components/shared';
+import { LineStatutoryMessages, RunStatutoryDetails } from '../components/statutory-parts';
 
 type DialogKind = 'approve' | 'pay' | 'void' | 'delete' | null;
 
@@ -34,7 +35,7 @@ export default function PayrollRunDetailPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState('overview');
   const [dialog, setDialog] = useState<DialogKind>(null);
-  const [actionError, setActionError] = useState<{ title: string; message: string } | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; message: string; recalculate?: boolean } | null>(null);
   const [deleted, setDeleted] = useState(false);
   const q = useQuery({ queryKey: payrollKeys.one(id), queryFn: ({ signal }) => payrollApi.get(id, signal), enabled: !deleted });
 
@@ -52,11 +53,17 @@ export default function PayrollRunDetailPage() {
   const failed = (err: unknown, title: string) => {
     setDialog(null);
     // The backend's refusal (inactive employee, locked period, overlapping run…) stays on the page.
-    setActionError({ title, message: asApiError(err).message });
-    if (asApiError(err).status === 409) void q.refetch();
+    const e = asApiError(err);
+    setActionError({ title, message: e.message, recalculate: e.rule === 'statutory_settings_changed' });
+    if (e.status === 409) void q.refetch();
   };
   const approve = useMutation({ mutationFn: (r: PayrollRun) => payrollApi.approve(r.id, r.version), onSuccess: (r) => { changed(r, 'Payroll run approved and posted'); }, onError: (err) => { failed(err, 'Not approved'); } });
   const pay = useMutation({ mutationFn: (body: PayrollPayBody) => payrollApi.pay(id, body), onSuccess: (r) => { changed(r, 'Payment recorded'); } });
+  const recalculate = useMutation({
+    mutationFn: (r: PayrollRun) => payrollApi.recalculate(r.id, r.version),
+    onSuccess: (r) => { changed(r, 'Statutory deductions recalculated'); },
+    onError: (err) => { failed(err, 'Not recalculated'); },
+  });
   const voidRun = useMutation({ mutationFn: (v: { run: PayrollRun; reason: string }) => payrollApi.void(v.run.id, v.run.version, v.reason), onSuccess: (r) => { changed(r, 'Payroll run voided'); }, onError: (err) => { failed(err, 'Not voided'); } });
   const remove = useMutation({
     mutationFn: () => payrollApi.remove(id),
@@ -72,7 +79,7 @@ export default function PayrollRunDetailPage() {
   if (q.isPending) return <PageLoader />;
   if (q.error) return <PageContainer><ErrorState error={q.error} onRetry={() => void q.refetch()} /></PageContainer>;
   const r = q.data;
-  const busy = approve.isPending || pay.isPending || voidRun.isPending || remove.isPending;
+  const busy = approve.isPending || pay.isPending || voidRun.isPending || remove.isPending || recalculate.isPending;
   const mayApprove = can('payroll', 'approve');
   const showApprove = mayApprove && canApproveRun(r.status);
   const showPay = mayApprove && canPayRun(r.status);
@@ -80,6 +87,15 @@ export default function PayrollRunDetailPage() {
   const showEdit = can('payroll', 'edit') && canEditRun(r.status);
   const showDelete = can('payroll', 'delete') && r.status === 'draft';
   const employeeLinks = can('employees', 'view');
+  const st = r.statutory;
+  const showStatutory = st.anyEnabled || r.employerContributionsTotal !== '0.00' || r.lines.some((l) => l.components.some((c) => c.statutoryCode));
+  const stale = r.status === 'draft' && !st.upToDate;
+  const mayRecalculate = can('payroll', 'edit') && r.status === 'draft';
+  const recalcButton = mayRecalculate && (
+    <Button size="sm" variant="secondary" icon={<CalculatorIcon />} loading={recalculate.isPending} disabled={busy} onClick={() => { recalculate.mutate(r); }}>
+      Recalculate statutory deductions
+    </Button>
+  );
 
   return (
     <PageContainer>
@@ -140,6 +156,14 @@ export default function PayrollRunDetailPage() {
         {actionError && (
           <InlineAlert tone="danger" title={actionError.title}>
             {actionError.message}
+            {actionError.recalculate && recalcButton && <div className="mt-2">{recalcButton}</div>}
+          </InlineAlert>
+        )}
+        {stale && !actionError?.recalculate && (
+          <InlineAlert tone="warning" title="Payroll settings changed since this run was calculated">
+            The statutory deductions on this draft were worked out with payroll settings version {String(st.settingsVersion ?? 0)}; the settings are now at version {String(st.currentSettingsVersion)}.
+            Recalculate them before approving{mayRecalculate ? '' : ' (someone who can edit payroll runs can do this)'}.
+            {recalcButton && <div className="mt-2">{recalcButton}</div>}
           </InlineAlert>
         )}
         {r.status === 'void' && (
@@ -154,11 +178,12 @@ export default function PayrollRunDetailPage() {
         )}
       </div>
 
-      <section aria-label="Run totals" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Run totals" className={showStatutory ? 'mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5' : 'mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4'}>
         <StatTile label="Employees" value={<span className="tabular">{r.employeeCount}</span>} />
         <StatTile label="Gross pay" value={<Money value={r.grossTotal} />} />
-        <StatTile label="Deductions" value={<Money value={r.deductionsTotal} />} />
+        <StatTile label="Deductions" value={<Money value={r.deductionsTotal} />} hint={showStatutory ? 'Statutory and other deductions' : undefined} />
         <StatTile label="Net pay" value={<Money value={r.netTotal} />} hint={r.status === 'paid' && r.paymentDate ? `Paid ${formatDate(r.paymentDate)}` : r.status === 'approved' ? 'Owed to employees' : undefined} />
+        {showStatutory && <StatTile label="Employer contributions" value={<Money value={r.employerContributionsTotal} />} hint="Employer PF and ESI, on top of gross pay" />}
       </section>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -171,7 +196,14 @@ export default function PayrollRunDetailPage() {
         <TabsContent value="overview">
           <div className="space-y-6">
             <Card>
-              <CardHeader title="Pay by employee" description="As entered on this run. Open a pay statement to print one employee's figures." />
+              <CardHeader
+                title="Pay by employee"
+                description={
+                  showStatutory
+                    ? "Earnings and other deductions as entered; PF, ESI, professional tax and TDS calculated from your organisation's payroll settings. Open a pay statement to see and print one employee's figures."
+                    : "As entered on this run. Open a pay statement to print one employee's figures."
+                }
+              />
               <CardBody className="px-0 pb-0">
                 <div className="overflow-x-auto scrollbar-thin">
                   <Table caption={`Pay by employee on ${r.payrollNumber}`}>
@@ -182,6 +214,8 @@ export default function PayrollRunDetailPage() {
                         <TH numeric>Gross</TH>
                         <TH numeric>Deductions</TH>
                         <TH numeric>Net pay</TH>
+                        {showStatutory && <TH numeric>Employer PF</TH>}
+                        {showStatutory && <TH numeric>Employer ESI</TH>}
                         <TH><span className="sr-only">Pay statement</span></TH>
                       </TR>
                     </THead>
@@ -198,11 +232,14 @@ export default function PayrollRunDetailPage() {
                               {l.employee.employeeNumber}
                               {l.employee.status === 'inactive' ? ' · inactive' : ''}
                             </span>
+                            {showStatutory && <LineStatutoryMessages warnings={l.statutory.warnings} notes={l.statutory.notes} />}
                           </TD>
                           <TD>{l.employee.department ?? <span className="text-muted-foreground">—</span>}</TD>
                           <TD numeric><Money value={l.grossAmount} /></TD>
                           <TD numeric><Money value={l.deductions} /></TD>
                           <TD numeric className="font-medium"><Money value={l.netAmount} /></TD>
+                          {showStatutory && <TD numeric><Money value={l.employerPf} /></TD>}
+                          {showStatutory && <TD numeric><Money value={l.employerEsi} /></TD>}
                           <TD className="text-right whitespace-nowrap">
                             <Link to={`/employees/payroll/${r.id}/statements/${l.employee.id}`} className="text-sm text-accent hover:underline">
                               Pay statement<span className="sr-only">{` of ${l.employee.displayName}`}</span>
@@ -217,6 +254,8 @@ export default function PayrollRunDetailPage() {
                         <TD numeric><Money value={r.grossTotal} /></TD>
                         <TD numeric><Money value={r.deductionsTotal} /></TD>
                         <TD numeric><Money value={r.netTotal} /></TD>
+                        {showStatutory && <TD numeric><Money value={st.totals.pfEmployer} /></TD>}
+                        {showStatutory && <TD numeric><Money value={st.totals.esiEmployer} /></TD>}
                         <TD />
                       </TR>
                     </TFoot>
@@ -224,6 +263,14 @@ export default function PayrollRunDetailPage() {
                 </div>
               </CardBody>
             </Card>
+            {showStatutory && (
+              <Card>
+                <CardHeader title="Statutory deductions" description="Worked out by CORREM BOOKS from the rates, ceilings and slabs your organisation entered in Payroll settings." />
+                <CardBody>
+                  <RunStatutoryDetails run={r} />
+                </CardBody>
+              </Card>
+            )}
             <Card>
               <CardHeader title="Details" />
               <CardBody>
@@ -282,12 +329,39 @@ export default function PayrollRunDetailPage() {
         title={`Approve ${r.payrollNumber}?`}
         description={
           <div className="space-y-2">
-            <p>
-              This posts one journal entry dated {formatDate(r.payDate)}: gross pay <Money value={r.grossTotal} /> to {accountLabel(r.expenseAccount)}, net pay <Money value={r.netTotal} /> owed in{' '}
-              {accountLabel(r.payableAccount)}
-              {r.deductionsAccount && r.deductionsTotal !== '0.00' ? <> and deductions <Money value={r.deductionsTotal} /> in {accountLabel(r.deductionsAccount)}</> : null}.
-            </p>
-            <p>The figures are exactly as entered; CORREM BOOKS has not checked them against any statutory rule.</p>
+            {showStatutory ? (
+              <>
+                <p>
+                  This posts one journal entry dated {formatDate(r.payDate)}: gross pay <Money value={r.grossTotal} /> to {accountLabel(r.expenseAccount)}
+                  {st.accounts.employerContribution && st.totals.employerContributions !== '0.00' ? <> and employer contributions <Money value={st.totals.employerContributions} /> to {accountLabel(st.accounts.employerContribution)}</> : null}, and credits:
+                </p>
+                <ul className="list-disc space-y-0.5 pl-5">
+                  <li>net pay <Money value={r.netTotal} /> to {accountLabel(r.payableAccount)}</li>
+                  {st.accounts.pfPayable && (st.totals.pfEmployee !== '0.00' || st.totals.pfEmployer !== '0.00') && (
+                    <li>PF <Money value={st.totals.pfEmployee} /> (employee) and <Money value={st.totals.pfEmployer} /> (employer) to {accountLabel(st.accounts.pfPayable)}</li>
+                  )}
+                  {st.accounts.esiPayable && (st.totals.esiEmployee !== '0.00' || st.totals.esiEmployer !== '0.00') && (
+                    <li>ESI <Money value={st.totals.esiEmployee} /> (employee) and <Money value={st.totals.esiEmployer} /> (employer) to {accountLabel(st.accounts.esiPayable)}</li>
+                  )}
+                  {st.accounts.ptPayable && st.totals.professionalTax !== '0.00' && <li>professional tax <Money value={st.totals.professionalTax} /> to {accountLabel(st.accounts.ptPayable)}</li>}
+                  {st.accounts.tdsPayable && st.totals.tds !== '0.00' && <li>TDS <Money value={st.totals.tds} /> to {accountLabel(st.accounts.tdsPayable)}</li>}
+                  {r.deductionsAccount && st.totals.otherDeductions !== '0.00' && <li>other deductions <Money value={st.totals.otherDeductions} /> to {accountLabel(r.deductionsAccount)}</li>}
+                </ul>
+                <p>
+                  Earnings and other deductions are exactly as entered. PF, ESI, professional tax and TDS were calculated from your organisation&apos;s payroll settings (rates entered by you); CORREM BOOKS has
+                  not checked them against any statutory rule.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  This posts one journal entry dated {formatDate(r.payDate)}: gross pay <Money value={r.grossTotal} /> to {accountLabel(r.expenseAccount)}, net pay <Money value={r.netTotal} /> owed in{' '}
+                  {accountLabel(r.payableAccount)}
+                  {r.deductionsAccount && r.deductionsTotal !== '0.00' ? <> and deductions <Money value={r.deductionsTotal} /> in {accountLabel(r.deductionsAccount)}</> : null}.
+                </p>
+                <p>The figures are exactly as entered; CORREM BOOKS has not checked them against any statutory rule.</p>
+              </>
+            )}
           </div>
         }
         confirmLabel="Approve and post"

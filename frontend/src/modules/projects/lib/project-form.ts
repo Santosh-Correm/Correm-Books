@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BillingMethod, Project, ProjectCreateBody, ProjectUpdateBody } from '../api';
+import type { BillingMethod, BudgetType, Project, ProjectCreateBody, ProjectUpdateBody } from '../api';
 import { formatMinutes, parseDuration } from './duration';
 
 /** Patterns of the backend's project body (openapi: projects POST/PUT). */
@@ -24,6 +24,8 @@ const taskSchema = z.object({
   ratePerHour: z.string(),
   billable: z.boolean(),
   status: z.enum(['active', 'inactive']),
+  /** Budget hours as typed (hours-per-task budgets): "12", "12:30", "12.5". */
+  budgetHours: z.string(),
   loggedMinutes: z.number(),
 });
 
@@ -33,8 +35,32 @@ const staffSchema = z.object({
   employeeNumber: z.string().nullable(),
   employeeActive: z.boolean(),
   ratePerHour: z.string(),
+  /** Budget hours as typed (hours-per-staff budgets). */
+  budgetHours: z.string(),
   loggedMinutes: z.number(),
 });
+
+/** Zoho Books' budget options, in its order. */
+export const BUDGET_TYPES: readonly { value: BudgetType; label: string }[] = [
+  { value: 'none', label: 'No budget' },
+  { value: 'amount', label: 'Total project cost' },
+  { value: 'hours', label: 'Total project hours' },
+  { value: 'hours_per_task', label: 'Hours per task' },
+  { value: 'hours_per_staff', label: 'Hours per staff' },
+];
+export const budgetTypeLabel = (t: BudgetType) => BUDGET_TYPES.find((b) => b.value === t)?.label ?? t;
+
+/** Why typed budget hours are not acceptable (blank is allowed: no budget), or null. */
+export function budgetHoursProblem(raw: string): string | null {
+  if (!raw.trim()) return null;
+  const m = parseDuration(raw);
+  if (m === null || m < 1) return 'Hours (12) or hours and minutes (12:30)';
+  if (m > BUDGET_MINUTES_MAX) return 'At most 1,000,000 hours';
+  return null;
+}
+
+/** Minutes of typed budget hours, or null when blank or not readable. */
+export const budgetMinutesOf = (raw: string): number | null => (raw.trim() && !budgetHoursProblem(raw) ? parseDuration(raw) : null);
 
 export const projectFormSchema = z
   .object({
@@ -45,7 +71,7 @@ export const projectFormSchema = z
     billingMethod: z.enum(['fixed_cost', 'project_hours', 'task_hours', 'staff_hours']),
     fixedCostAmount: z.string(),
     hourlyRate: z.string(),
-    budgetType: z.enum(['none', 'hours', 'amount']),
+    budgetType: z.enum(['none', 'hours', 'amount', 'hours_per_task', 'hours_per_staff']),
     budgetHours: z.string(),
     budgetAmount: z.string(),
     description: z.string().trim().max(2000, 'At most 2000 characters'),
@@ -81,17 +107,28 @@ export const projectFormSchema = z
       if (key && seen.has(key)) ctx.addIssue({ code: 'custom', path: ['tasks', i, 'name'], message: 'Another task already has this name' });
       seen.add(key);
       if (t.ratePerHour.trim() && !validRate(t.ratePerHour)) ctx.addIssue({ code: 'custom', path: ['tasks', i, 'ratePerHour'], message: 'Up to 4 decimals' });
+      const problem = v.budgetType === 'hours_per_task' ? budgetHoursProblem(t.budgetHours) : null;
+      if (problem) ctx.addIssue({ code: 'custom', path: ['tasks', i, 'budgetHours'], message: problem });
     });
     v.staff.forEach((s, i) => {
       if (s.ratePerHour.trim() && !validRate(s.ratePerHour)) ctx.addIssue({ code: 'custom', path: ['staff', i, 'ratePerHour'], message: 'Up to 4 decimals' });
+      const problem = v.budgetType === 'hours_per_staff' ? budgetHoursProblem(s.budgetHours) : null;
+      if (problem) ctx.addIssue({ code: 'custom', path: ['staff', i, 'budgetHours'], message: problem });
     });
+    // Hours per task / per staff need at least one budget (the backend refuses the project otherwise).
+    if (v.budgetType === 'hours_per_task' && !v.tasks.some((t) => budgetMinutesOf(t.budgetHours) !== null)) {
+      ctx.addIssue({ code: 'custom', path: ['tasks'], message: 'Enter budget hours for at least one task, or choose another budget.' });
+    }
+    if (v.budgetType === 'hours_per_staff' && !v.staff.some((s) => budgetMinutesOf(s.budgetHours) !== null)) {
+      ctx.addIssue({ code: 'custom', path: ['staff'], message: 'Enter budget hours for at least one staff member, or choose another budget.' });
+    }
   });
 
 export type ProjectFormValues = z.infer<typeof projectFormSchema>;
 export type TaskFormValue = ProjectFormValues['tasks'][number];
 export type StaffFormValue = ProjectFormValues['staff'][number];
 
-export const emptyTask = (): TaskFormValue => ({ name: '', description: '', ratePerHour: '', billable: true, status: 'active', loggedMinutes: 0 });
+export const emptyTask = (): TaskFormValue => ({ name: '', description: '', ratePerHour: '', billable: true, status: 'active', budgetHours: '', loggedMinutes: 0 });
 
 export function emptyProjectForm(pre: { customerId?: string | null; customerLabel?: string | undefined } = {}): ProjectFormValues {
   return {
@@ -131,8 +168,25 @@ export function projectToForm(p: Project, incomeAccountLabel?: string): ProjectF
     incomeAccountLabel,
     taxRateId: p.taxRateId,
     sacCode: p.sacCode ?? '',
-    tasks: p.tasks.map((t) => ({ id: t.id, name: t.name, description: t.description ?? '', ratePerHour: t.ratePerHour ?? '', billable: t.billable, status: t.status, loggedMinutes: t.loggedMinutes })),
-    staff: p.staff.map((s) => ({ employeeId: s.employeeId, name: s.name, employeeNumber: s.employeeNumber, employeeActive: s.employeeActive, ratePerHour: s.ratePerHour ?? '', loggedMinutes: s.loggedMinutes })),
+    tasks: p.tasks.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description ?? '',
+      ratePerHour: t.ratePerHour ?? '',
+      billable: t.billable,
+      status: t.status,
+      budgetHours: t.budgetMinutes !== null ? formatMinutes(t.budgetMinutes) : '',
+      loggedMinutes: t.loggedMinutes,
+    })),
+    staff: p.staff.map((s) => ({
+      employeeId: s.employeeId,
+      name: s.name,
+      employeeNumber: s.employeeNumber,
+      employeeActive: s.employeeActive,
+      ratePerHour: s.ratePerHour ?? '',
+      budgetHours: s.budgetMinutes !== null ? formatMinutes(s.budgetMinutes) : '',
+      loggedMinutes: s.loggedMinutes,
+    })),
   };
 }
 
@@ -177,20 +231,31 @@ function headerFields(v: ProjectFormValues) {
   };
 }
 
-const taskBody = (t: TaskFormValue) => ({ name: t.name.trim(), description: t.description.trim() || null, ratePerHour: validRate(t.ratePerHour), billable: t.billable });
-const staffBody = (s: StaffFormValue) => ({ employeeId: s.employeeId, ratePerHour: validRate(s.ratePerHour) });
+/** Budget hours go only with the budget type they belong to (the backend clears the others). */
+const taskBody = (t: TaskFormValue, budget: BudgetType) => ({
+  name: t.name.trim(),
+  description: t.description.trim() || null,
+  ratePerHour: validRate(t.ratePerHour),
+  billable: t.billable,
+  budgetMinutes: budget === 'hours_per_task' ? budgetMinutesOf(t.budgetHours) : null,
+});
+const staffBody = (s: StaffFormValue, budget: BudgetType) => ({
+  employeeId: s.employeeId,
+  ratePerHour: validRate(s.ratePerHour),
+  budgetMinutes: budget === 'hours_per_staff' ? budgetMinutesOf(s.budgetHours) : null,
+});
 
 /** Body of POST /projects. Rates of other billing methods are kept (they apply if the method is changed later). */
 export function toCreateBody(v: ProjectFormValues): ProjectCreateBody {
-  return { ...headerFields(v), tasks: v.tasks.map(taskBody), staff: v.staff.map(staffBody) };
+  return { ...headerFields(v), tasks: v.tasks.map((t) => taskBody(t, v.budgetType)), staff: v.staff.map((s) => staffBody(s, v.budgetType)) };
 }
 
 /** Body of PUT /projects/:id: the full task and staff lists (left out = removed). */
 export function toUpdateBody(v: ProjectFormValues, version: number): ProjectUpdateBody {
   return {
     ...headerFields(v),
-    tasks: v.tasks.map((t) => ({ ...taskBody(t), ...(t.id ? { id: t.id } : {}), status: t.status })),
-    staff: v.staff.map(staffBody),
+    tasks: v.tasks.map((t) => ({ ...taskBody(t, v.budgetType), ...(t.id ? { id: t.id } : {}), status: t.status })),
+    staff: v.staff.map((s) => staffBody(s, v.budgetType)),
     version,
   };
 }
@@ -202,6 +267,8 @@ export const RULE_FIELDS: Record<string, string> = {
   hourly_rate_required: 'hourlyRate',
   budget_hours_required: 'budgetHours',
   budget_amount_required: 'budgetAmount',
+  budget_task_hours_required: 'tasks.root',
+  budget_staff_hours_required: 'staff.root',
   billing_method_locked: 'billingMethod',
   customer_locked: 'customerId',
   customer_unknown: 'customerId',

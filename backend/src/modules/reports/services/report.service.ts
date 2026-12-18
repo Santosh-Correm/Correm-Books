@@ -59,7 +59,7 @@ const BS = {
 } as const satisfies Record<string, readonly AccountSubtype[]>;
 
 const GST_NOTE =
-  'Computed from the books. This is not a GST return: GSTR-1/GSTR-3B preparation, filing, e-invoicing (IRN) and e-way bills are not implemented, and nothing here has been submitted to or verified by the GST Network.';
+  'Computed from the books. This is not a GST return: GSTR-1 and GSTR-3B are prepared under GST → Returns and filed by you on the GST portal. Nothing here has been submitted to or verified by the GST Network, and e-way bills are not available.';
 
 /**
  * Module 9 — reports. Financial statements (P&L, balance sheet, cash flow,

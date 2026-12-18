@@ -30,7 +30,7 @@ const idem = () => ({ 'Idempotency-Key': `ops-${String(Date.now())}-${String(++k
 /** Ids made in 9001, checked from 9002 at the end. */
 const made: string[] = [];
 
-interface Doc { id: string; status: string; version: number; total: string; balanceDue?: string }
+interface Doc { id: string; status: string; version: number; total: string; balanceDue?: string; origins?: { kind: string; id: string; number: string }[]; lines?: { description: string; quantity: string; rate: string }[] }
 interface Tb { balanced: boolean; totalDebit: string; totalCredit: string }
 
 async function trialBalanceIsBalanced(): Promise<void> {
@@ -64,6 +64,8 @@ describe('modules working together', () => {
     const invoiceId = profile.runs[0]?.invoice?.id ?? '';
     const inv = await admin.ok<Doc>(admin.get(`/invoices/${invoiceId}`));
     expect(inv).toMatchObject({ status: 'approved', total: '11800.00' });
+    // The invoice names the profile it came from.
+    expect(inv.origins).toEqual([{ kind: 'recurring_invoice', id: profile.id, number: 'Ops retainer' }]);
 
     await admin.ok(admin.post('/customer-payments', { customerId: customer, paymentDate: today, amount: '11800.00', mode: 'bank_transfer', allocations: [{ invoiceId, amount: '11800.00' }] }, idem()), 201);
     expect((await admin.ok<Doc>(admin.get(`/invoices/${invoiceId}`))).status).toBe('paid');
@@ -83,6 +85,10 @@ describe('modules working together', () => {
     expect(await admin.ok<{ invoiced: boolean; displayStatus: string }>(admin.get(`/delivery-challans/${challan.id}`))).toMatchObject({ invoiced: false, displayStatus: 'open' });
     const second = await admin.ok<Doc>(admin.post(`/delivery-challans/${challan.id}/invoice`, {}), 201);
     expect(second.status).toBe('draft');
+    const { challanNumber } = await admin.ok<{ challanNumber: string }>(admin.get(`/delivery-challans/${challan.id}`));
+    expect((await admin.ok<Doc>(admin.get(`/invoices/${second.id}`))).origins).toEqual([{ kind: 'delivery_challan', id: challan.id, number: challanNumber }]);
+    // Voiding released the challan, so the voided invoice no longer claims it.
+    expect((await admin.ok<Doc>(admin.get(`/invoices/${first.id}`))).origins).toEqual([]);
     await trialBalanceIsBalanced();
   });
 
@@ -159,10 +165,27 @@ describe('modules working together', () => {
     expect(await unbilled()).toHaveLength(0);
 
     const inv = await admin.ok<Doc>(admin.get(`/invoices/${r.invoice.id}`));
+    expect(inv.origins).toEqual([{ kind: 'project', id: project.id, number: 'Ops website' }]);
     await admin.ok(admin.post(`/invoices/${inv.id}/approve`, { version: inv.version }));
     await admin.ok(admin.post(`/invoices/${inv.id}/void`, { reason: 'Billed too early' }));
     expect(await unbilled()).toHaveLength(1);
+
+    // Zoho's "display line items as": one line for the whole project, at the project rate.
+    await admin.ok(admin.post('/time-entries', { projectId: project.id, taskId, employeeId: employee.id, workDate: today, minutes: 30 }), 201);
+    const oneLine = await admin.ok<{ amount: string; invoice: { id: string } }>(admin.post(`/projects/${project.id}/invoice`, { invoiceDate: today, lineLayout: 'project' }), 201);
+    expect(oneLine.amount).toBe('3600.00');
+    const lines = (await admin.ok<Doc>(admin.get(`/invoices/${oneLine.invoice.id}`))).lines ?? [];
+    expect(lines.map((l) => [l.quantity, l.rate])).toEqual([['3', '1200']]);
+    expect(lines[0]?.description).toMatch(/^Ops website — 3\.00 hrs/);
     await trialBalanceIsBalanced();
+  });
+
+  it('refuses a line layout that would put time billed at different rates on one line', async () => {
+    const project = await admin.ok<{ id: string }>(admin.post('/projects', { projectName: 'Ops task rates', customerId: customer, billingMethod: 'task_hours', tasks: [{ name: 'Build', ratePerHour: '900' }] }), 201);
+    const e = await admin.fails(admin.post(`/projects/${project.id}/invoice`, { lineLayout: 'staff' }), 422, 'line_layout_not_allowed');
+    expect(e.message).toMatch(/one line per task or one line per time entry/);
+    const fixed = await admin.ok<{ id: string }>(admin.post('/projects', { projectName: 'Ops fixed', customerId: customer, billingMethod: 'fixed_cost', fixedCostAmount: '5000' }), 201);
+    await admin.fails(admin.post(`/projects/${fixed.id}/invoice`, { lineLayout: 'project' }), 422, 'line_layout_not_applicable');
   });
 
   it('organisation 9002 cannot see any of it', async () => {

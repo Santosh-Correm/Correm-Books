@@ -4,6 +4,12 @@ import { updateBodyOf } from '../../../common/validation/update-body.js';
 import { z } from '../../../openapi/zod.js';
 
 export const BILLING_METHODS = ['fixed_cost', 'project_hours', 'task_hours', 'staff_hours'] as const;
+/**
+ * How a project's progress is budgeted (Zoho Books' budget options): none; total
+ * project cost (amount); total project hours (hours); budget hours on each task
+ * (hours_per_task); budget hours for each staff member (hours_per_staff).
+ */
+export const BUDGET_TYPES = ['none', 'hours', 'amount', 'hours_per_task', 'hours_per_staff'] as const;
 
 const ProjectName = z.string().trim().min(1).max(100);
 const ProjectCode = z
@@ -14,6 +20,10 @@ const Sac = z.string().trim().regex(/^[0-9]{4}([0-9]{2}){0,2}$/, 'SAC must be 4,
 const Rate = UnitRate.openapi({ description: 'Hourly rate (up to 4 decimals), before tax' });
 /** Whole minutes of one time entry (1 minute to 24 hours). */
 export const EntryMinutes = z.number().int().min(1).max(1440).openapi({ description: 'Whole minutes, 1–1440' });
+/** A budget of time in whole minutes (1 minute to 1,000,000 hours). */
+const BudgetMinutes = z.number().int().min(1).max(60_000_000);
+const TaskBudget = BudgetMinutes.optional().nullable().openapi({ description: 'Budgeted time of the task in minutes (only with budgetType hours_per_task)' });
+const StaffBudget = BudgetMinutes.optional().nullable().openapi({ description: 'Budgeted time of the staff member in minutes (only with budgetType hours_per_staff)' });
 
 export const TaskBody = z
   .object({
@@ -21,6 +31,7 @@ export const TaskBody = z
     description: OptionalText(500),
     ratePerHour: Rate.optional().nullable().openapi({ description: 'Used when the project bills task hours' }),
     billable: z.boolean().optional().openapi({ description: 'Defaults to true; time on a non-billable task is never invoiced' }),
+    budgetMinutes: TaskBudget,
   })
   .strict();
 export type TaskInput = z.output<typeof TaskBody>;
@@ -36,6 +47,7 @@ export const TaskUpdateBody = z
     ratePerHour: Rate.optional().nullable(),
     billable: z.boolean().optional(),
     status: z.enum(['active', 'inactive']).optional(),
+    budgetMinutes: TaskBudget,
   })
   .strict();
 export type TaskUpdateInput = z.output<typeof TaskUpdateBody>;
@@ -44,11 +56,20 @@ export const StaffBody = z
   .object({
     employeeId: z.uuid(),
     ratePerHour: Rate.optional().nullable().openapi({ description: 'Used when the project bills staff hours' }),
+    budgetMinutes: StaffBudget,
   })
   .strict();
 export type StaffInput = z.output<typeof StaffBody>;
 
-export const StaffUpdateBody = z.object({ ratePerHour: Rate.nullable() }).strict();
+/** Change a staff member's rate and/or budget; a field left out keeps its value, null clears it. */
+export const StaffUpdateBody = z
+  .object({
+    ratePerHour: Rate.nullable().optional().openapi({ description: 'Hourly rate (staff-hours projects); null clears it' }),
+    budgetMinutes: StaffBudget,
+  })
+  .strict()
+  .refine((b) => b.ratePerHour !== undefined || b.budgetMinutes !== undefined, { error: 'Send ratePerHour, budgetMinutes or both.' });
+export type StaffUpdateInput = z.output<typeof StaffUpdateBody>;
 
 const projectFields = {
   projectName: ProjectName,
@@ -57,8 +78,14 @@ const projectFields = {
   billingMethod: z.enum(BILLING_METHODS).openapi({ description: 'fixed_cost: a fixed price; project_hours / task_hours / staff_hours: logged hours at the project, task or staff rate' }),
   fixedCostAmount: Money.optional().nullable().openapi({ description: 'Total price (fixed_cost only, > 0)' }),
   hourlyRate: Rate.optional().nullable().openapi({ description: 'Hourly rate (project_hours only, > 0)' }),
-  budgetType: z.enum(['none', 'hours', 'amount']).optional(),
-  budgetMinutes: z.number().int().min(1).max(60_000_000).optional().nullable().openapi({ description: 'Budgeted time in minutes (budgetType hours)' }),
+  budgetType: z
+    .enum(BUDGET_TYPES)
+    .optional()
+    .openapi({
+      description:
+        'none; amount = total project cost (budgetAmount); hours = total project hours (budgetMinutes); hours_per_task = budget minutes on each task (at least one task); hours_per_staff = budget minutes for each staff member (at least one). Budgets of another type are cleared when the type changes.',
+    }),
+  budgetMinutes: BudgetMinutes.optional().nullable().openapi({ description: 'Budgeted time in minutes (budgetType hours)' }),
   budgetAmount: Money.optional().nullable().openapi({ description: 'Budgeted amount (budgetType amount, > 0)' }),
   description: OptionalText(2000),
   incomeAccountId: z.uuid().optional().nullable().openapi({ description: 'Income account of invoice lines; defaults to the Sales account' }),
@@ -100,6 +127,13 @@ export const ProjectInvoiceBody = z
     to: IsoDate.optional().openapi({ description: 'Bill time logged on or before this day (time-based projects)' }),
     invoiceDate: IsoDate.optional().openapi({ description: 'Defaults to today (India time)' }),
     amount: PositiveMoney.optional().openapi({ description: 'Fixed-cost projects: amount to invoice; defaults to what is left of the price' }),
+    lineLayout: z
+      .enum(['project', 'task', 'staff', 'entry'])
+      .optional()
+      .openapi({
+        description:
+          'Time-based projects: how billed time is shown on the invoice — one line for the project, per task, per staff member, or per time entry. Project hours allow all four; task hours task or entry; staff hours staff or entry. Default: task (staff for staff hours).',
+      }),
   })
   .strict()
   .refine((b) => !b.from || !b.to || b.from <= b.to, { error: 'The start of the period cannot be after its end.', path: ['to'] });

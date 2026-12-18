@@ -70,8 +70,9 @@ const autoApproveForbidden = () => forbidden('Only users who may approve bills c
 /**
  * Module 4 — recurring bills: a bill template plus a schedule (every N weeks,
  * months or years from a start date, until an end date or for ever). On each
- * occurrence date a bill is made from it — a draft, or approved and posted
- * when the profile says so.
+ * occurrence date a bill is made from it — approved and posted (an open bill,
+ * as Zoho Books makes them; the default when the creator may approve bills) or
+ * left as a draft, as the profile says.
  *
  *   active ⇄ stopped (by hand);  active → expired (no occurrences left)
  *
@@ -111,7 +112,8 @@ export class RecurringBillService {
           endDate: endDate === null ? null : toDbDate(endDate),
           nextRunDate: next === null ? null : toDbDate(next),
           status: next === null ? 'expired' : 'active',
-          autoApprove: input.autoApprove ?? false,
+          // Like Zoho Books, profiles make open (approved) bills by default — when the user may approve bills.
+          autoApprove: input.autoApprove ?? opts.mayApprove,
           paymentTermDays: input.paymentTermDays ?? null,
           orderNumber: input.orderNumber ?? null,
           notes: input.notes ?? null,
@@ -239,6 +241,8 @@ export class RecurringBillService {
       const txc = { ...ctx, db: tx };
       const p = await this.locked(txc, id);
       if (p.status !== 'stopped') throw invalidTransition('Recurring bill', p.status, 'resumed');
+      // Resuming restarts automatic approval by the scheduler: only an approver may do that.
+      if (p.autoApprove && !opts.mayApprove) throw forbidden('Only users who may approve bills can resume a profile that approves its bills automatically.');
       const nextDate = nextRunFrom(scheduleOf(p), today, fromDbDateOrNull(p.lastRunDate));
       assertVersionedUpdate(
         await this.repo.update(tx, ctx.organisationId, id, version, { status: nextDate === null ? 'expired' : 'active', nextRunDate: nextDate === null ? null : toDbDate(nextDate), stoppedAt: null }),

@@ -28,6 +28,10 @@ export const ATTACHMENT_TARGETS: Record<AttachmentEntity, Target> = {
   bill: { resource: 'purchases', label: 'Bill', exists: (db, o, id) => db.bill.count({ where: { id, organisationId: o } }).then(found) },
   vendor_credit: { resource: 'purchases', label: 'Vendor credit', exists: (db, o, id) => db.vendorCredit.count({ where: { id, organisationId: o } }).then(found) },
   vendor_payment: { resource: 'purchases', label: 'Vendor payment', exists: (db, o, id) => db.vendorPayment.count({ where: { id, organisationId: o } }).then(found) },
+  delivery_challan: { resource: 'sales', label: 'Delivery challan', exists: (db, o, id) => db.deliveryChallan.count({ where: { id, organisationId: o } }).then(found) },
+  purchase_return: { resource: 'purchases', label: 'Purchase return', exists: (db, o, id) => db.purchaseReturn.count({ where: { id, organisationId: o } }).then(found) },
+  inventory_adjustment: { resource: 'items', label: 'Inventory adjustment', exists: (db, o, id) => db.inventoryAdjustment.count({ where: { id, organisationId: o } }).then(found) },
+  transfer_order: { resource: 'items', label: 'Transfer order', exists: (db, o, id) => db.transferOrder.count({ where: { id, organisationId: o } }).then(found) },
   expense: { resource: 'expenses', label: 'Expense', exists: (db, o, id) => db.expense.count({ where: { id, organisationId: o } }).then(found) },
   manual_journal: {
     resource: 'accounting',

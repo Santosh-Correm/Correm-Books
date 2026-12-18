@@ -14,6 +14,7 @@ import type {
   ProjectListQuery,
   ProjectUpdateInput,
   StaffInput,
+  StaffUpdateInput,
   TaskInput,
   TaskUpdateInput,
   TimeEntryCreateInput,
@@ -99,9 +100,9 @@ export class ProjectController {
     return this.view(ctx, id);
   }
 
-  async updateStaff(req: Request, id: string, staffId: string, ratePerHour: string | null): Promise<EndpointResult> {
+  async updateStaff(req: Request, id: string, staffId: string, body: StaffUpdateInput): Promise<EndpointResult> {
     const ctx = contextOf(req);
-    await this.projects.updateStaff(ctx, id, staffId, ratePerHour);
+    await this.projects.updateStaff(ctx, id, staffId, body);
     return this.view(ctx, id);
   }
 

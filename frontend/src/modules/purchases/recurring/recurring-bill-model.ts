@@ -85,7 +85,11 @@ export const recurringBillFormSchema = z
 
 export type RecurringBillFormValues = z.infer<typeof recurringBillFormSchema>;
 
-export function emptyRecurringBillForm(partyId = '', today = todayIso()): RecurringBillFormValues {
+/**
+ * A new profile. Like Zoho Books, bills are created as Open (approved) by
+ * default — for people who may approve bills; everyone else gets drafts.
+ */
+export function emptyRecurringBillForm(partyId = '', today = todayIso(), opts: { mayApprove?: boolean } = {}): RecurringBillFormValues {
   return {
     profileName: '',
     partyId,
@@ -96,7 +100,7 @@ export function emptyRecurringBillForm(partyId = '', today = todayIso()): Recurr
     endDate: '',
     neverExpires: true,
     paymentTermDays: '',
-    createAs: 'draft',
+    createAs: opts.mayApprove ? 'approved' : 'draft',
     orderNumber: '',
     state: '',
     reverseCharge: false,
@@ -138,9 +142,14 @@ export function toRecurringBillBody(v: RecurringBillFormValues) {
 /**
  * A saved profile as form values. As a clone ("Clone" action) it gets the
  * name "<name> (copy)", starts today, and drops an end date that has passed
- * (the form then asks for a new one, or "Never expires").
+ * (the form then asks for a new one, or "Never expires"); someone who may not
+ * approve bills (`mayApprove: false`) clones it as creating drafts.
  */
-export function profileToForm(p: RecurringBill, labels: { items: Map<string, string>; accounts: Map<string, string> }, opts: { clone?: boolean; today?: string } = {}): RecurringBillFormValues {
+export function profileToForm(
+  p: RecurringBill,
+  labels: { items: Map<string, string>; accounts: Map<string, string> },
+  opts: { clone?: boolean; today?: string; mayApprove?: boolean } = {},
+): RecurringBillFormValues {
   const today = opts.today ?? todayIso();
   const endPassed = !!p.endDate && p.endDate < today;
   return {
@@ -154,7 +163,7 @@ export function profileToForm(p: RecurringBill, labels: { items: Map<string, str
     endDate: opts.clone && endPassed ? '' : (p.endDate ?? ''),
     neverExpires: p.endDate === null,
     paymentTermDays: p.paymentTermDays === null ? '' : String(p.paymentTermDays),
-    createAs: p.autoApprove ? 'approved' : 'draft',
+    createAs: p.autoApprove && !(opts.clone && opts.mayApprove === false) ? 'approved' : 'draft',
     orderNumber: p.orderNumber ?? '',
     state: p.sourceOfSupply,
     reverseCharge: p.reverseCharge,

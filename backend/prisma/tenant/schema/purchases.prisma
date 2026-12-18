@@ -51,6 +51,8 @@ model Bill {
   approvedAt      DateTime?    @map("approved_at") @db.Timestamptz(6)
   voidedAt        DateTime?    @map("voided_at") @db.Timestamptz(6)
   voidReason      String?      @map("void_reason")
+  /// Warehouse the stock of tracked items moves in or out of (null until approval: the primary warehouse).
+  warehouseId     String?       @map("warehouse_id") @db.Uuid
   version         Int          @default(1)
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -59,6 +61,7 @@ model Bill {
   vendor        Vendor                    @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   purchaseOrder PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
   lines         BillLine[]
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   allocations   VendorPaymentAllocation[]
   vendorCredits VendorCredit[]
   credits       VendorCreditApplication[]
@@ -205,6 +208,8 @@ model VendorCredit {
   approvedAt         DateTime?          @map("approved_at") @db.Timestamptz(6)
   voidedAt           DateTime?          @map("voided_at") @db.Timestamptz(6)
   voidReason         String?            @map("void_reason")
+  /// Warehouse the stock of tracked items moves in or out of (null until approval: the primary warehouse).
+  warehouseId     String?       @map("warehouse_id") @db.Uuid
   version            Int                @default(1)
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -213,6 +218,7 @@ model VendorCredit {
   vendor       Vendor                    @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   bill         Bill?                     @relation(fields: [billId], references: [id], onDelete: Restrict)
   lines        VendorCreditLine[]
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   applications VendorCreditApplication[]
   refunds      VendorCreditRefund[]
   purchaseReturns PurchaseReturn[]

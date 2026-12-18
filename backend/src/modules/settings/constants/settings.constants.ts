@@ -15,6 +15,8 @@ export const DOCUMENT_TYPES = [
   'manual_journal',
   'employee',
   'payroll_run',
+  'inventory_adjustment',
+  'transfer_order',
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -35,6 +37,8 @@ export const DEFAULT_NUMBER_SERIES: Record<DocumentType, { prefix: string; paddi
   manual_journal: { prefix: 'MJ-', padding: 6 },
   employee: { prefix: 'EMP-', padding: 4 },
   payroll_run: { prefix: 'PAY-', padding: 5 },
+  inventory_adjustment: { prefix: 'ADJ-', padding: 6 },
+  transfer_order: { prefix: 'TO-', padding: 6 },
 };
 
 export const DEFAULT_PAYMENT_TERMS: readonly { name: string; days: number }[] = [

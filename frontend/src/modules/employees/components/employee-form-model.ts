@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Employee, EmployeeCreateBody, EmployeeUpdateBody } from '../api';
-import { componentsToBody, componentsToForm, payComponentSchema } from './pay-model';
+import { AMOUNT, cleanAmount, componentsToBody, componentsToForm, payComponentSchema } from './pay-model';
 
 /** The backend's employee rules (employees validators), checked before saving. */
 const PAN = /^$|^[A-Z]{3}[ABCFGHJLPT][A-Z][0-9]{4}[A-Z]$/;
@@ -10,6 +10,8 @@ const PHONE = /^$|^[+0-9 ()-]{6,20}$/;
 const EMAIL = /^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMPLOYEE_NUMBER = /^$|^[A-Za-z0-9][A-Za-z0-9/_-]*$/;
 const DATE = /^$|^\d{4}-\d{2}-\d{2}$/;
+const UAN = /^$|^[0-9]{12}$/;
+const ESI_NUMBER = /^$|^[0-9]{10,17}$/;
 
 const upper = (v: string) => v.trim().toUpperCase();
 
@@ -35,6 +37,12 @@ export const employeeFormSchema = z
     bankRemoved: z.boolean(),
     notes: z.string().trim().max(2000, 'At most 2000 characters'),
     salaryComponents: z.array(payComponentSchema).max(50, 'At most 50 components'),
+    pfApplicable: z.boolean(),
+    uan: z.string().trim().regex(UAN, 'UAN is 12 digits'),
+    esiApplicable: z.boolean(),
+    esiNumber: z.string().trim().regex(ESI_NUMBER, 'ESI number is 10 to 17 digits'),
+    ptApplicable: z.boolean(),
+    monthlyTds: z.string().refine((v) => v.trim() === '' || AMOUNT.test(cleanAmount(v)), 'Enter an amount of 0 or more with up to 2 decimals, or leave it empty'),
   })
   .superRefine((v, ctx) => {
     if (v.dateOfJoining && v.dateOfExit && v.dateOfExit < v.dateOfJoining) ctx.addIssue({ code: 'custom', path: ['dateOfExit'], message: 'The date of exit cannot be before the date of joining' });
@@ -61,7 +69,8 @@ export function emptyEmployeeForm(): EmployeeFormValues {
     employeeNumber: '', firstName: '', lastName: '', email: '', phone: '', department: '', designation: '', dateOfJoining: '', dateOfExit: '', pan: '', workState: '',
     bank: { accountHolderName: '', bankName: '', ifsc: '', accountNumber: '' }, bankStoredLast4: null, bankReplace: false, bankRemoved: false,
     notes: '',
-    salaryComponents: [{ kind: 'earning', name: 'Basic', amount: '' }],
+    salaryComponents: [{ kind: 'earning', name: 'Basic', amount: '', pfWage: false }],
+    pfApplicable: false, uan: '', esiApplicable: false, esiNumber: '', ptApplicable: false, monthlyTds: '',
   };
 }
 
@@ -77,6 +86,12 @@ export function employeeToForm(e: Employee): EmployeeFormValues {
     bankRemoved: false,
     notes: s(e.notes),
     salaryComponents: componentsToForm(e.salaryComponents),
+    pfApplicable: e.statutory.pfApplicable,
+    uan: s(e.statutory.uan),
+    esiApplicable: e.statutory.esiApplicable,
+    esiNumber: s(e.statutory.esiNumber),
+    ptApplicable: e.statutory.ptApplicable,
+    monthlyTds: s(e.statutory.monthlyTds),
   };
 }
 
@@ -111,6 +126,12 @@ export function employeeFormToCreateBody(v: EmployeeFormValues): EmployeeCreateB
     ...(bankAccount !== undefined ? { bankAccount } : {}),
     notes: nul(v.notes),
     salaryComponents: componentsToBody(v.salaryComponents),
+    pfApplicable: v.pfApplicable,
+    uan: nul(v.uan),
+    esiApplicable: v.esiApplicable,
+    esiNumber: nul(v.esiNumber),
+    ptApplicable: v.ptApplicable,
+    monthlyTds: nul(cleanAmount(v.monthlyTds)),
   };
 }
 

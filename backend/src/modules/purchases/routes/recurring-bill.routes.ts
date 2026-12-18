@@ -31,7 +31,8 @@ export function registerRecurringBillRoutes(api: ApiRouter, c: RecurringBillCont
     method: 'post', path: '/recurring-bills', summary: 'Create a recurring bill profile', tags, auth: 'session',
     description:
       'The first bill is dated the start date (today or later). A bill due today is created right after the profile is saved; if that fails the profile is still saved and records why (lastError). ' +
-      'Bills are numbered "<profile number>/<YYYYMMDD>": replace that with the vendor’s invoice number when reviewing the bill. autoApprove needs the approve permission.',
+      'Bills are numbered "<profile number>/<YYYYMMDD>": replace that with the vendor’s invoice number when reviewing the bill. ' +
+      'Bills are created as Open (approved and posted), as Zoho Books does, when autoApprove is true, or as drafts when false. When autoApprove is left out it defaults to true for users with purchases:approve and to false (drafts) for everyone else; sending true without purchases:approve is refused with 403.',
     body: RecurringBillCreateBody, middleware: can('create'),
     success: { status: 201, description: 'Recurring bill profile', schema: RecurringBillDto },
     errors: [400, 401, 403, 409, 422], handler: (req, { body }) => c.create(req, body),
@@ -57,7 +58,7 @@ export function registerRecurringBillRoutes(api: ApiRouter, c: RecurringBillCont
   });
   api.endpoint({
     method: 'post', path: '/recurring-bills/:id/resume', summary: 'Resume a stopped profile from the first occurrence on or after today', tags, auth: 'session',
-    description: 'Occurrences missed while stopped are not made up. A bill due today is created right away; with none left the profile expires.',
+    description: 'Occurrences missed while stopped are not made up. A bill due today is created right away; with none left the profile expires. 403 when the profile approves its bills automatically and the user may not approve bills.',
     params: IdParam, body: RecurringBillVersionBody, middleware: can('edit'),
     success: { status: 200, description: 'Resumed (or expired) profile', schema: RecurringBillDto },
     errors: [400, 401, 403, 404, 409, 422], handler: (req, { params, body }) => c.resume(req, params.id, body.version),

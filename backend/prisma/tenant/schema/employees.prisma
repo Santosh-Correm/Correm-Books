@@ -44,6 +44,16 @@ model Employee {
   accountNumberLast4     String?        @map("account_number_last4")
   status                 EmployeeStatus @default(active)
   notes                  String?
+  /// Statutory deductions apply only when switched on in the payroll settings,
+  /// at the rates the organisation entered there (none are built in).
+  pfApplicable           Boolean        @default(false) @map("pf_applicable")
+  /// Universal Account Number (PF).
+  uan                    String?
+  esiApplicable          Boolean        @default(false) @map("esi_applicable")
+  esiNumber              String?        @map("esi_number")
+  ptApplicable           Boolean        @default(false) @map("pt_applicable")
+  /// Income tax (TDS on salary) to withhold each month, as worked out by the organisation.
+  monthlyTds             Decimal?       @map("monthly_tds") @db.Decimal(20, 4)
   version                Int            @default(1)
   createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -67,6 +77,8 @@ model EmployeeSalaryComponent {
   kind           PayComponentKind
   name           String
   amount         Decimal          @db.Decimal(20, 4)
+  /// Earning counted in PF wages.
+  pfWage         Boolean          @default(false) @map("pf_wage")
   position       Int
 
   organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
@@ -108,6 +120,9 @@ model PayrollRun {
   grossTotal           Decimal          @map("gross_total") @db.Decimal(20, 4)
   deductionsTotal      Decimal          @map("deductions_total") @db.Decimal(20, 4)
   netTotal             Decimal          @map("net_total") @db.Decimal(20, 4)
+  employerContributionsTotal Decimal @default(0) @map("employer_contributions_total") @db.Decimal(20, 4)
+  /// The statutory settings (rates, ceilings, slabs, accounts) the run was calculated with.
+  statutorySnapshot    Json?            @map("statutory_snapshot")
   notes                String?
   approvedAt           DateTime?        @map("approved_at") @db.Timestamptz(6)
   paidAt               DateTime?        @map("paid_at") @db.Timestamptz(6)
@@ -140,6 +155,9 @@ model PayrollRunLine {
   grossAmount    Decimal @map("gross_amount") @db.Decimal(20, 4)
   deductions     Decimal @db.Decimal(20, 4)
   netAmount      Decimal @map("net_amount") @db.Decimal(20, 4)
+  /// Employer's PF and ESI contributions (a cost on top of gross pay).
+  employerPf     Decimal @default(0) @map("employer_pf") @db.Decimal(20, 4)
+  employerEsi    Decimal @default(0) @map("employer_esi") @db.Decimal(20, 4)
 
   organisation OrgIdentity           @relation(fields: [organisationId], references: [organisationId])
   payrollRun   PayrollRun            @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
@@ -159,6 +177,10 @@ model PayrollRunComponent {
   kind             PayComponentKind
   name             String
   amount           Decimal          @db.Decimal(20, 4)
+  /// Set on deductions calculated from the statutory settings.
+  statutoryCode    PayrollStatutoryCode? @map("statutory_code")
+  /// Earning counted in PF wages (copied from the employee's salary component).
+  pfWage           Boolean          @default(false) @map("pf_wage")
   position         Int
 
   organisation   OrgIdentity    @relation(fields: [organisationId], references: [organisationId])
@@ -166,4 +188,78 @@ model PayrollRunComponent {
 
   @@unique([payrollRunLineId, position], map: "payroll_run_components_position_key")
   @@map("payroll_run_components")
+}
+
+enum PayrollStatutoryCode {
+  pf_employee
+  esi_employee
+  professional_tax
+  tds
+
+  @@map("payroll_statutory_code")
+}
+
+/// Statutory deduction settings of the organisation. Every rate, ceiling and
+/// slab is entered by the organisation; nothing is built in, and payslips say
+/// the figures come from these settings and are not verified as compliant.
+model PayrollStatutorySettings {
+  organisationId                Int       @id @map("organisation_id")
+  pfEnabled                     Boolean   @default(false) @map("pf_enabled")
+  /// Percent of PF wages.
+  pfEmployeeRate                Decimal?  @map("pf_employee_rate") @db.Decimal(7, 4)
+  pfEmployerRate                Decimal?  @map("pf_employer_rate") @db.Decimal(7, 4)
+  /// PF wages above this monthly amount are not counted (null: no ceiling).
+  pfWageCeiling                 Decimal?  @map("pf_wage_ceiling") @db.Decimal(20, 4)
+  esiEnabled                    Boolean   @default(false) @map("esi_enabled")
+  /// Percent of gross pay.
+  esiEmployeeRate               Decimal?  @map("esi_employee_rate") @db.Decimal(7, 4)
+  esiEmployerRate               Decimal?  @map("esi_employer_rate") @db.Decimal(7, 4)
+  /// Employees whose monthly gross is above this are not covered (null: all covered).
+  esiWageLimit                  Decimal?  @map("esi_wage_limit") @db.Decimal(20, 4)
+  ptEnabled                     Boolean   @default(false) @map("pt_enabled")
+  tdsEnabled                    Boolean   @default(false) @map("tds_enabled")
+  pfPayableAccountId            String?   @map("pf_payable_account_id") @db.Uuid
+  esiPayableAccountId           String?   @map("esi_payable_account_id") @db.Uuid
+  ptPayableAccountId            String?   @map("pt_payable_account_id") @db.Uuid
+  tdsPayableAccountId           String?   @map("tds_payable_account_id") @db.Uuid
+  /// Expense account debited with the employer's PF and ESI contributions.
+  employerContributionAccountId String?   @map("employer_contribution_account_id") @db.Uuid
+  /// Who confirmed that the rates are the organisation's own responsibility, and when.
+  confirmedBy                   String?   @map("confirmed_by")
+  confirmedAt                   DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  version                       Int       @default(1)
+  createdAt                     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation               OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  pfPayableAccount           Account?    @relation("PayrollPfPayable", fields: [pfPayableAccountId], references: [id], onDelete: Restrict)
+  esiPayableAccount          Account?    @relation("PayrollEsiPayable", fields: [esiPayableAccountId], references: [id], onDelete: Restrict)
+  ptPayableAccount           Account?    @relation("PayrollPtPayable", fields: [ptPayableAccountId], references: [id], onDelete: Restrict)
+  tdsPayableAccount          Account?    @relation("PayrollTdsPayable", fields: [tdsPayableAccountId], references: [id], onDelete: Restrict)
+  employerContributionAccount Account?   @relation("PayrollEmployerCost", fields: [employerContributionAccountId], references: [id], onDelete: Restrict)
+
+  @@map("payroll_statutory_settings")
+}
+
+/// One professional tax slab of a state, as entered by the organisation:
+/// employees working in the state whose monthly gross falls in the range pay
+/// the amount (or the special amount in the special month).
+model ProfessionalTaxSlab {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  organisationId  Int      @map("organisation_id")
+  stateCode       String   @map("state_code") @db.Char(2)
+  minMonthlyGross Decimal  @map("min_monthly_gross") @db.Decimal(20, 4)
+  /// Inclusive upper bound (null: no upper bound).
+  maxMonthlyGross Decimal? @map("max_monthly_gross") @db.Decimal(20, 4)
+  monthlyAmount   Decimal  @map("monthly_amount") @db.Decimal(20, 4)
+  /// Month (1-12) in which specialAmount is deducted instead.
+  specialMonth    Int?     @map("special_month")
+  specialAmount   Decimal? @map("special_amount") @db.Decimal(20, 4)
+  position        Int
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+
+  @@unique([organisationId, stateCode, position], map: "professional_tax_slabs_position_key")
+  @@map("professional_tax_slabs")
 }

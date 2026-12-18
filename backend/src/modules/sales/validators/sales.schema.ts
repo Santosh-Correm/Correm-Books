@@ -21,6 +21,7 @@ const invoiceFields = {
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
   terms: OptionalText(5000),
+  warehouseId: z.uuid().optional().nullable().openapi({ description: 'Warehouse the goods of tracked items leave from; empty = the primary warehouse at approval' }),
   lines: z.array(InvoiceLineBody).min(1).max(200),
 };
 

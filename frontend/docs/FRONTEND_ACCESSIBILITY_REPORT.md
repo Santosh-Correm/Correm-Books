@@ -1,6 +1,6 @@
 # Frontend accessibility report
 
-Date: 2026-12-17. Target: **WCAG 2.2 level AA**. This report says what was built, what was tested, what
+Date: 2026-12-18. Target: **WCAG 2.2 level AA**. This report says what was built, what was tested, what
 was found and fixed, and what has **not** been tested. Automated checks find only part of what WCAG
 covers, so passing them is not a claim of full conformance.
 
@@ -17,8 +17,25 @@ Routes in the axe run: dashboard; customers (list, new); vendors; sales invoices
 orders, credit notes, payments (list, new); purchase bills (list, new), orders, vendor credits, payments;
 items (list, new); expenses (list, new); chart of accounts; journals (list, new); trial balance; GST
 summary, tax rates; banking, new transfer; reports centre, profit and loss, receivables ageing; settings,
-organisation, preferences, payment terms, numbering; security, audit log; automation; integrations; and the "not available" pages
-for employees, projects, GST filing and stock.
+organisation, preferences, payment terms, numbering; security, audit log; automation; integrations; the employee
+and project lists (built 2026-12-18); and the "not available" pages for GST filing and stock.
+
+The feature specs of 2026-12-18 run the same axe check (`expectAccessible` in `e2e/support.ts`) on the pages
+they open, in the test user's saved theme (light; these specs do not switch theme). Their results are in
+`FRONTEND_TEST_REPORT.md`.
+
+| Spec | Pages checked with axe |
+|---|---|
+| `e2e/recurring-bills.spec.ts` | New recurring bill form, recurring bill detail |
+| `e2e/purchase-returns.spec.ts` | New purchase return form, purchase return detail |
+| `e2e/budgets.spec.ts` | Budget form, Budget vs Actuals, budgets list |
+| `e2e/employees-payroll.spec.ts` | Employee detail, payroll run detail (draft), pay statement, payroll summary |
+| `e2e/projects-timesheets.spec.ts` | Projects list, new project form, log time dialog, project detail, timesheets list, weekly timesheet |
+
+Before every scan, `expectAccessible` waits (up to 5 seconds) for finite animations and transitions to
+finish, such as a toast fading in or out or a dialog opening, so that axe measures the page as the user
+sees it at rest and not text that is still half transparent. Endless animations (loading spinners) are
+not waited for.
 
 ## Built in
 
@@ -38,6 +55,21 @@ for employees, projects, GST filing and stock.
   themes are each contrast-checked.
 - **Names.** Icon-only buttons have accessible names; visible text is part of each control's name (fixes
   for WCAG 2.5.3 "Label in name").
+- **Sign-in pages** (development sign-in, sign-in error, no access, deleted organisation; restyled on
+  2026-12-18). The page is a `main` landmark with one `h1`; the dark brand panel beside it is an `aside`
+  labelled "About CORREM BOOKS", shown only on screens 1024 px and wider, with its decorative shapes and
+  icons hidden from assistive technology. The theme switch is a button named "Switch to dark theme" or
+  "Switch to light theme". The development sign-in fields have visible labels and are marked required.
+  There is no password field.
+- **A page that cannot open** (`src/app/router/route-error.tsx`) shows an alert (`role="alert"`) with one
+  heading and plain words ("This page could not be opened", or "Something went wrong on this page") and
+  two real controls, Reload page and Go to dashboard. It replaces only the page, so the header, sidebar
+  and skip link keep working, and it never shows the router's developer screen.
+- **Pages added on 2026-12-18.** The timesheet timer is a `role="timer"` element with a polite
+  announcement once a minute. The budget grid moves between rows with Arrow Up, Arrow Down and Enter, like
+  a spreadsheet. The Budget vs Actuals chart is hidden from assistive technology and repeated as a
+  visually hidden table, like the dashboard charts. The new statuses (delivered, credited, returned,
+  stopped, unbilled) use the same icon-and-word badges.
 
 ## Issues found by the tests and fixed
 
@@ -62,6 +94,15 @@ for employees, projects, GST filing and stock.
 - Dialogs and menus were checked by the keyboard tests and by Radix's own behaviour, but axe was run on
   pages, not on every open dialog.
 - Printed documents (print view) were not checked for accessibility.
+- **Pages added on 2026-12-18 are axe-checked in both themes** (`e2e/accessibility.spec.ts`): the lists
+  and new-record forms of recurring invoices, delivery challans, recurring bills, budgets, employees,
+  payroll runs and projects, the purchase returns list and the weekly timesheet, plus the first record
+  of delivery challans, recurring invoices and projects. Not axe-checked: the edit forms of these
+  records and the payroll run summary (they reuse the same form and table components).
+- **Signed-out pages and the route error page are axe-checked**: `/dev/sign-in`, `/no-access`,
+  `/auth/error` and `/organisation-deleted` in both themes, and the "This page could not be opened" page
+  in `e2e/route-errors.spec.ts`. The sign-in panel colours (`--auth-panel*`) are in the contrast unit
+  test (15.6:1 and 10.2:1); the amber icons on their tiles (7.5:1) are calculated, not tested.
 
 Recommended before going live: one manual screen-reader pass of the invoice and payment workflows, and a
 400 % zoom check of the list, form and detail page patterns.

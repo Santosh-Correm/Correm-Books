@@ -14,6 +14,7 @@ const creditNoteFields = {
   placeOfSupply: PlaceOfSupplySchema.optional(),
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
+  warehouseId: z.uuid().optional().nullable().openapi({ description: 'Warehouse returned goods of tracked items go back into; empty = the primary warehouse at approval' }),
   lines: z.array(DocumentLineBody).min(1).max(200),
 };
 

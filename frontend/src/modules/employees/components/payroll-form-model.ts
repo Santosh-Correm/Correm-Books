@@ -105,7 +105,7 @@ export function lineFor(e: DefaultEmployee): PayrollLineValue {
     employeeId: e.id,
     employeeName: e.displayName,
     employeeNumber: e.employeeNumber,
-    components: e.components.length > 0 ? componentsToForm(e.components) : [{ kind: 'earning', name: 'Basic', amount: '' }],
+    components: e.components.length > 0 ? componentsToForm(e.components) : [{ kind: 'earning', name: 'Basic', amount: '', pfWage: false }],
   };
 }
 

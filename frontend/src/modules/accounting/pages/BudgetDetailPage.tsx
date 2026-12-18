@@ -16,12 +16,18 @@ import { Label } from '@/components/ui/label';
 import { DeleteIcon, EditIcon, SuccessIcon, WarningIcon } from '@/constants/icons';
 import { cn } from '@/utils/cn';
 import { budgetApi, budgetKeys, type BudgetComparisonRow, type BudgetVarianceCell, type BudgetVsActuals } from '../budget-api';
-import { TONE_TEXT, percentText, periodLabel, varianceTone, type VarianceTone } from '../budget-grid';
+import { BUDGET_SECTIONS, TONE_TEXT, percentText, periodLabel, varianceTone, type BudgetSection, type VarianceTone } from '../budget-grid';
 import { BudgetChart } from '../components/BudgetChart';
 
-type Kind = 'income' | 'expense' | 'net' | 'other';
+type Kind = BudgetSection | 'net';
 
-const TONE_CLASS: Readonly<Record<VarianceTone, string>> = { favourable: 'text-success', unfavourable: 'text-danger', on_budget: 'text-foreground-secondary' };
+const TONE_CLASS: Readonly<Record<VarianceTone, string>> = {
+  favourable: 'text-success',
+  unfavourable: 'text-danger',
+  on_budget: 'text-foreground-secondary',
+  above_budget: 'text-foreground-secondary',
+  below_budget: 'text-foreground-secondary',
+};
 
 /** A variance with its meaning in words and an icon, never colour alone. */
 function Variance({ kind, value, className }: { kind: Kind; value: string; className?: string }) {
@@ -36,11 +42,30 @@ function Variance({ kind, value, className }: { kind: Kind; value: string; class
   );
 }
 
-const SECTIONS: readonly { key: 'income' | 'expense' | 'net'; label: string }[] = [
-  { key: 'income', label: 'Income' },
-  { key: 'expense', label: 'Expenses' },
-  { key: 'net', label: 'Net profit/loss' },
-];
+const SECTION_TOTAL_LABEL: Readonly<Record<BudgetSection, string>> = {
+  income: 'Total income',
+  expense: 'Total expenses',
+  asset: 'Total assets',
+  liability: 'Total liabilities',
+  equity: 'Total equity',
+};
+
+/**
+ * Sections shown for a budget: income, expenses and net profit when it holds
+ * profit-and-loss accounts (or nothing else), then each balance-sheet section
+ * that has accounts.
+ */
+function sectionsOf(r: BudgetVsActuals): { pnl: boolean; balanceSheet: BudgetSection[]; cards: { key: Kind; label: string }[] } {
+  const has = (s: BudgetSection) => r.accounts.some((a) => a.section === s);
+  const balanceSheet = BUDGET_SECTIONS.filter((s) => s.group === 'balance_sheet' && has(s.key)).map((s) => s.key);
+  const pnl = has('income') || has('expense') || balanceSheet.length === 0;
+  const label = (k: BudgetSection) => BUDGET_SECTIONS.find((s) => s.key === k)?.label ?? k;
+  const cards: { key: Kind; label: string }[] = [
+    ...(pnl ? [{ key: 'income' as const, label: 'Income' }, { key: 'expense' as const, label: 'Expenses' }, { key: 'net' as const, label: 'Net profit/loss' }] : []),
+    ...balanceSheet.map((k) => ({ key: k, label: label(k) })),
+  ];
+  return { pnl, balanceSheet, cards };
+}
 
 /** One budget: Budget vs Actuals per account and period (actuals from the ledger), a chart, and the edit / delete actions. */
 export default function BudgetDetailPage() {
@@ -49,7 +74,7 @@ export default function BudgetDetailPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [through, setThrough] = useState<number | undefined>(undefined);
-  const [chartSection, setChartSection] = useState<'income' | 'expense' | 'net'>('expense');
+  const [chartChoice, setChartChoice] = useState<Kind | null>(null);
   const [deleting, setDeleting] = useState(false);
   const q = useQuery({ queryKey: budgetKeys.vsActuals(id, through), queryFn: ({ signal }) => budgetApi.vsActuals(id, through, signal), placeholderData: keepPreviousData });
   const budget = useQuery({ queryKey: budgetKeys.budget(id), queryFn: ({ signal }) => budgetApi.get(id, signal) });
@@ -85,6 +110,8 @@ export default function BudgetDetailPage() {
     : r.through === 0
       ? (r.periods[0]?.title ?? '')
       : `${r.periods[0]?.title ?? ''} to ${included[included.length - 1]?.title ?? ''}`;
+  const sections = sectionsOf(r);
+  const chartSection: Kind = chartChoice && sections.cards.some((c) => c.key === chartChoice) ? chartChoice : sections.pnl ? 'expense' : (sections.balanceSheet[0] ?? 'expense');
   const chartRow = r.totals[chartSection];
   const notes = budget.data?.notes;
 
@@ -136,7 +163,7 @@ export default function BudgetDetailPage() {
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {SECTIONS.map((s) => (
+          {sections.cards.map((s) => (
             <SummaryCard key={s.key} title={s.label} kind={s.key} cell={r.totals[s.key].total} />
           ))}
         </div>
@@ -148,7 +175,7 @@ export default function BudgetDetailPage() {
             action={
               <fieldset className="flex flex-wrap gap-1 rounded-md border border-border p-0.5">
                 <legend className="sr-only">Section shown in the chart</legend>
-                {SECTIONS.map((s) => (
+                {sections.cards.map((s) => (
                   <label
                     key={s.key}
                     className={cn(
@@ -156,7 +183,7 @@ export default function BudgetDetailPage() {
                       chartSection === s.key ? 'bg-accent-soft text-accent' : 'text-foreground-secondary hover:bg-surface-hover',
                     )}
                   >
-                    <input type="radio" name="budget-chart-section" value={s.key} checked={chartSection === s.key} onChange={() => { setChartSection(s.key); }} className="sr-only" />
+                    <input type="radio" name="budget-chart-section" value={s.key} checked={chartSection === s.key} onChange={() => { setChartChoice(s.key); }} className="sr-only" />
                     {s.label}
                   </label>
                 ))}
@@ -165,7 +192,7 @@ export default function BudgetDetailPage() {
           />
           <CardBody>
             <BudgetChart
-              caption={`${SECTIONS.find((s) => s.key === chartSection)?.label ?? ''}: budget and actual per period`}
+              caption={`${sections.cards.find((s) => s.key === chartSection)?.label ?? ''}: budget and actual per period`}
               points={included.map((p, i) => ({
                 label: p.label,
                 title: p.title,
@@ -180,14 +207,21 @@ export default function BudgetDetailPage() {
         <Card>
           <CardHeader title="Budget vs Actuals" description="Variance = actual − budget. Variance % is of the budget (none when the budget is zero)." />
           <CardBody className="pb-2">
-            <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-foreground-secondary">
-              <span className="inline-flex items-center gap-1.5 text-success"><SuccessIcon className="size-3.5" aria-hidden="true" /> Favourable</span>
-              <span>more income, or less expense, than budgeted</span>
-              <span className="inline-flex items-center gap-1.5 text-danger"><WarningIcon className="size-3.5" aria-hidden="true" /> Unfavourable</span>
-              <span>less income, or more expense, than budgeted</span>
-            </p>
+            {sections.pnl && (
+              <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] text-foreground-secondary">
+                <span className="inline-flex items-center gap-1.5 text-success"><SuccessIcon className="size-3.5" aria-hidden="true" /> Favourable</span>
+                <span>more income, or less expense, than budgeted</span>
+                <span className="inline-flex items-center gap-1.5 text-danger"><WarningIcon className="size-3.5" aria-hidden="true" /> Unfavourable</span>
+                <span>less income, or more expense, than budgeted</span>
+              </p>
+            )}
+            {sections.balanceSheet.length > 0 && (
+              <p className="mt-1 text-[13px] text-foreground-secondary">
+                Assets, liabilities and equity: actual is the net movement in the period from the ledger (assets: debits − credits; liabilities and equity: credits − debits), not the closing balance. A positive variance means the account moved more than budgeted; it is not marked favourable or unfavourable, and it never enters net profit.
+              </p>
+            )}
           </CardBody>
-          <ComparisonTable r={r} included={included} />
+          <ComparisonTable r={r} included={included} pnl={sections.pnl} balanceSheet={sections.balanceSheet} />
         </Card>
 
         {notes && (
@@ -213,13 +247,13 @@ export default function BudgetDetailPage() {
   );
 }
 
-function SummaryCard({ title, kind, cell }: { title: string; kind: 'income' | 'expense' | 'net'; cell: BudgetVarianceCell }) {
+function SummaryCard({ title, kind, cell }: { title: string; kind: Kind; cell: BudgetVarianceCell }) {
   const tone = varianceTone(kind, cell.variance);
   return (
     <Card>
       <CardBody className="space-y-2 pt-5">
         <h2 className="text-sm font-medium text-foreground-secondary">{title}</h2>
-        <p className="text-2xl font-semibold text-foreground"><Money value={cell.actual} signed={kind === 'net'} /></p>
+        <p className="text-2xl font-semibold text-foreground"><Money value={cell.actual} signed={kind !== 'income' && kind !== 'expense'} /></p>
         <p className="text-[13px] text-muted-foreground">
           Actual, against a budget of <Money value={cell.budget} />
         </p>
@@ -248,10 +282,10 @@ function Cells({ kind, row, strong = false }: { kind: Kind; row: BudgetCompariso
   );
 }
 
-function ComparisonTable({ r, included }: { r: BudgetVsActuals; included: BudgetVsActuals['periods'] }) {
+function ComparisonTable({ r, included, pnl, balanceSheet }: { r: BudgetVsActuals; included: BudgetVsActuals['periods']; pnl: boolean; balanceSheet: readonly BudgetSection[] }) {
   const groups = [...included.map((p) => ({ key: String(p.index), label: p.label, title: p.title })), { key: 'total', label: 'Total', title: 'Total of the periods shown' }];
   const width = 1 + groups.length * 4;
-  const rows = (section: 'income' | 'expense' | 'other') =>
+  const rows = (section: BudgetSection) =>
     r.accounts
       .filter((a) => a.section === section)
       .map((a) => (
@@ -269,13 +303,13 @@ function ComparisonTable({ r, included }: { r: BudgetVsActuals; included: Budget
       <th scope="rowgroup" colSpan={width} className="sticky left-0 bg-surface px-3 pt-4 pb-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</th>
     </tr>
   );
-  const total = (label: string, kind: 'income' | 'expense' | 'net', row: BudgetComparisonRow, strong = false) => (
+  const total = (label: string, kind: Kind, row: BudgetComparisonRow, strong = false) => (
     <tr className={cn('border-b border-border bg-surface-muted', strong ? 'font-semibold' : 'font-medium')}>
       <th scope="row" className="sticky left-0 z-[1] bg-surface-muted px-3 py-2 text-left">{label}</th>
       <Cells kind={kind} row={row} strong={strong} />
     </tr>
   );
-  const others = r.accounts.some((a) => a.section === 'other');
+  const shown = BUDGET_SECTIONS.filter((s) => (s.group === 'pnl' ? pnl : balanceSheet.includes(s.key)));
   return (
     <div className="relative overflow-x-auto border-t border-border scrollbar-thin">
       <table className="w-full border-collapse text-sm">
@@ -296,16 +330,15 @@ function ComparisonTable({ r, included }: { r: BudgetVsActuals; included: Budget
           </tr>
         </thead>
         <tbody>
-          {header('Income')}
-          {rows('income')}
-          {total('Total income', 'income', r.totals.income)}
-          {header('Expenses')}
-          {rows('expense')}
-          {total('Total expenses', 'expense', r.totals.expense)}
-          {others && header('No longer income or expense accounts (not in the totals)')}
-          {others && rows('other')}
+          {shown.map((s) => (
+            <Fragment key={s.key}>
+              {header(s.label)}
+              {rows(s.key)}
+              {total(SECTION_TOTAL_LABEL[s.key], s.key, r.totals[s.key])}
+            </Fragment>
+          ))}
         </tbody>
-        <tfoot>{total('Net profit/loss', 'net', r.totals.net, true)}</tfoot>
+        {pnl && <tfoot>{total('Net profit/loss', 'net', r.totals.net, true)}</tfoot>}
       </table>
     </div>
   );

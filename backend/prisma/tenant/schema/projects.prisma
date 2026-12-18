@@ -26,6 +26,10 @@ enum ProjectBudgetType {
   none
   hours
   amount
+  /// Budget hours on each task (ProjectTask.budgetMinutes).
+  hours_per_task
+  /// Budget hours for each staff member (ProjectStaff.budgetMinutes).
+  hours_per_staff
 
   @@map("project_budget_type")
 }
@@ -80,6 +84,8 @@ model ProjectTask {
   description    String?
   /// Hourly rate of a task-hours project.
   ratePerHour    Decimal?     @map("rate_per_hour") @db.Decimal(20, 4)
+  /// Budget of an hours-per-task project, in minutes.
+  budgetMinutes  Int?         @map("budget_minutes")
   billable       Boolean      @default(true)
   status         RecordStatus @default(active)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -101,6 +107,8 @@ model ProjectStaff {
   employeeId     String   @map("employee_id") @db.Uuid
   /// Hourly rate of a staff-hours project.
   ratePerHour    Decimal? @map("rate_per_hour") @db.Decimal(20, 4)
+  /// Budget of an hours-per-staff project, in minutes.
+  budgetMinutes  Int?     @map("budget_minutes")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])

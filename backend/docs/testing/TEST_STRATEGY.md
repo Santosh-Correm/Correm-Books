@@ -16,9 +16,9 @@
 
 | Layer | Folder | What it covers | Database |
 |---|---|---|---|
-| Unit | `tests/unit` | Pure rules: money and rounding, GST maths and identifiers, posting construction, statement parsing, file-type detection, permissions matrix, signing, config validation, migration loader | none |
+| Unit | `tests/unit` | Pure rules: money and rounding, GST maths and identifiers, posting construction, statement parsing, file-type detection, permissions matrix, signing, config validation, migration loader; recurrence schedules (month-end anchoring), challan and recurring-invoice rules, recurring-bill numbering, purchase-return quantities, budget periods, payroll sums, project time billing (hours rounding, line layouts, daily cap, budget usage) | none |
 | Integration | `tests/integration` | One area through HTTP: SSO and sessions, CSRF/CORS/headers, rate limits, access control, tenant isolation, idempotency, outbox, accounting engine, master data, organisation lifecycle, database guards, OpenAPI drift | real |
-| Cross-module | `tests/cross-module` | Business workflows across modules: order to cash, procure to pay, credits, expenses, banking, orders (estimate → order → invoices, PO → bills), attachments | real |
+| Cross-module | `tests/cross-module` | Business workflows across modules: order to cash, procure to pay, credits, expenses, banking, orders (estimate → order → invoices, PO → bills), attachments; delivery challans → invoice, recurring invoices and bills, the recurring sweep job, purchase returns → vendor credit, budgets vs ledger actuals, employees and manual payroll postings, projects and timesheets → invoice, the 2026-12-18 modules together (`operations-cross-module`), customer / vendor deletion while referred to (`party-in-use`) | real |
 
 ## What every workflow test checks
 
@@ -29,6 +29,23 @@
    (an order reopens when its invoice is voided).
 5. Permissions: staff and viewer refusals (403). Isolation: the other organisation gets 404.
 6. Events: the outbox records the expected events in order, where a consumer depends on them.
+7. Concurrency where something is consumed or made once: simultaneous requests (recurring generation, project
+   invoicing, purchase returns of one bill line, payroll approval, time on one employee's day) produce one
+   result, never two.
+
+## Scheduled work
+
+The recurring sweep is tested through its entry points rather than by waiting for the worker:
+`recurringInvoiceService.generateAllDue` / `recurringBillService.generateAllDue` with `SYSTEM_ACTOR`
+(`recurring-invoices`, `recurring-bills`), and `runRecurringSweep(deps, now)` with a clock moved forward
+(`recurring-sweep`), which also checks that an organisation whose database cannot be reached is skipped and
+the others still run.
+
+## Payroll
+
+The payroll tests assert that the server only adds up the figures typed in and posts them. No test, and no
+code, calculates PF, ESI, professional tax or TDS; payroll must not be described as statutorily compliant
+(B-03).
 
 ## Running
 

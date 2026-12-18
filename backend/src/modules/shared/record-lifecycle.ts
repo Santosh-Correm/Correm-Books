@@ -15,7 +15,11 @@ export type RecordKind =
   | 'vendor_credit'
   | 'vendor_payment'
   | 'expense'
-  | 'manual_journal';
+  | 'manual_journal'
+  | 'inventory_adjustment'
+  | 'transfer_order'
+  | 'delivery_challan'
+  | 'purchase_return';
 
 export type RecordDeletedHook = (ctx: TxContext, kind: RecordKind, id: string) => Promise<void>;
 

@@ -9,6 +9,7 @@ import { emitEvent } from '../../../events/outbox/outbox.repository.js';
 import type { BillLine, BillStatus } from '../../../generated/tenant/client.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 import { storedLineAsInput } from '../../shared/stored-lines.js';
 import { vendorService } from '../../vendors/index.js';
 import { NOTHING_RETURNED, returnableOf, returnLineInput, type ReturnedOnLine } from '../domain/purchase-returns.js';
@@ -116,6 +117,7 @@ export class PurchaseReturnService {
         throw invalidTransition('Purchase return', displayStatusOf(pr), 'deleted (only drafts can be deleted; void it instead)');
       }
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'purchase_return.deleted', entityType: 'purchase_return', entityId: id, metadata: { purchaseReturnNumber: pr.purchaseReturnNumber } });
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'purchase_return', id);
     });
   }
 

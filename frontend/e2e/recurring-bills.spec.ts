@@ -25,7 +25,7 @@ async function startProfile(page: Page, profile: string, vendor: string) {
 
 const billsTable = (page: Page) => page.getByRole('table', { name: 'Bills created by this profile' });
 
-test('recurring bill: Zoho’s "Repeat every" presets, today’s draft bill, stop and resume, clone and delete (bills are kept)', async ({ page }) => {
+test('recurring bill: Zoho’s "Repeat every" presets, today’s Open bill, stop and resume, clone and delete (bills are kept)', async ({ page }) => {
   test.setTimeout(150_000);
   const errors = trackErrors(page);
   const s = stamp();
@@ -49,26 +49,27 @@ test('recurring bill: Zoho’s "Repeat every" presets, today’s draft bill, sto
   await repeat.selectOption({ label: 'Month' });
   await expect(field(page, 'Every')).toHaveCount(0);
 
-  // Defaults: starts today, never expires, bills created as drafts, the vendor's payment terms
+  // Defaults: starts today, never expires, bills created as Open (approved) as in Zoho for someone who may approve, the vendor's payment terms
   const today = await field(page, 'Start date').inputValue();
   expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByLabel('Never expires')).toBeChecked();
   await expect(field(page, 'End date')).toBeDisabled();
-  await expect(page.getByRole('radio', { name: /^Draft/ })).toBeChecked();
-  await expect(page.getByRole('radio', { name: /^Approved/ })).toBeEnabled();
+  await expect(page.getByRole('radio', { name: /^Open \(approved\)/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /^Draft/ })).toBeEnabled();
   await expect(field(page, 'Payment terms').locator('option:checked')).toHaveText('Vendor’s default terms');
   await fillLine(page, 1, { description: 'Office rent', quantity: '1', rate: '25000' });
   await expectAccessible(page, 'new recurring bill');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-  // Saved: the bill for today is made right away, as a draft numbered <profile number>/<date>
+  // Saved: the bill for today is made right away, approved (Open) and numbered <profile number>/<date>
   const saved = await savedDoc(page, BASE);
   expect(saved.number).toBe(profile);
-  await expect(toast(page, /was created for today \(draft\)/)).toBeVisible();
+  await expect(toast(page, /was created for today \(open, approved\)/)).toBeVisible();
   await expect(statusBadge(page)).toHaveText('Active');
   await expect(page.getByRole('main').getByText(/^Every month · next bill \d{1,2} \w{3} \d{4}$/)).toBeVisible();
   await expect(summaryFact(page, 'Repeats')).toHaveText('Every month');
-  await expect(summaryFact(page, 'Create bills as')).toHaveText('Draft (review before approving)');
+  await expect(summaryFact(page, 'Create bills as')).toHaveText('Open (approved and posted)');
+  await expect(page.getByText('Bills are created as Open (approved): each is posted to the books when it is created.')).toBeVisible();
   await expect(summaryFact(page, 'End date')).toHaveText('Never expires');
   await expect(summaryFact(page, 'Amount per bill')).toHaveText('₹25,000.00');
   const profileNumber = ((await summaryFact(page, 'Profile number').textContent()) ?? '').trim();
@@ -78,12 +79,12 @@ test('recurring bill: Zoho’s "Repeat every" presets, today’s draft bill, sto
 
   await page.getByRole('tab', { name: 'Bills (1)' }).click();
   const billNumber = new RegExp(`^${esc(profileNumber)}/${today.replaceAll('-', '')}$`);
-  await expect(billsTable(page).getByRole('row').nth(1).getByRole('cell')).toHaveText([/\d{4}$/, billNumber, 'By a person', 'Draft', '₹25,000.00']);
+  await expect(billsTable(page).getByRole('row').nth(1).getByRole('cell')).toHaveText([/\d{4}$/, billNumber, 'By a person', 'Open', '₹25,000.00']);
   await expectAccessible(page, 'recurring bill detail');
   await billsTable(page).getByRole('link', { name: billNumber }).click();
   const bill = await savedDoc(page, '/purchases/bills');
   expect(bill.number).toMatch(billNumber);
-  await expect(statusBadge(page)).toHaveText('Draft');
+  await expect(statusBadge(page)).toHaveText('Open');
   await expect(docAmount(page, 'Total')).toContainText('25,000.00');
   await page.goBack();
   await expect(heading(page)).toHaveText(profile);
@@ -142,7 +143,7 @@ test('recurring bill: Zoho’s "Repeat every" presets, today’s draft bill, sto
   expect(errors).toEqual([]);
 });
 
-test('recurring bill: a custom schedule starting later makes nothing yet; end date rules; editing maps presets and auto-approval', async ({ page, browser }) => {
+test('recurring bill: a custom schedule starting later makes nothing yet; end date rules; editing maps presets and switches to drafts', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const errors = trackErrors(page);
   const s = stamp();
@@ -174,30 +175,34 @@ test('recurring bill: a custom schedule starting later makes nothing yet; end da
   await expect(summaryFact(page, 'Last bill')).toHaveText('Not yet');
   await expect(summaryFact(page, 'End date')).not.toHaveText('Never expires');
   await expect(summaryFact(page, 'Amount per bill')).toHaveText('₹3,000.00');
+  await expect(summaryFact(page, 'Create bills as')).toHaveText('Open (approved and posted)');
   await expect(page.getByRole('main').getByText(/^Every 10 weeks · next bill \d{1,2} \w{3} \d{4}$/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create due bills now' })).toHaveCount(0);
   await page.getByRole('tab', { name: 'Bills (0)' }).click();
   await expect(page.getByText(/^No bills yet\. The first one is due on /)).toBeVisible();
 
-  // Edit: the custom schedule comes back as Custom; a preset and auto-approval are saved
+  // Edit: the custom schedule comes back as Custom; a preset and "create as drafts" are saved
   await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click();
   await expect(heading(page)).toHaveText(`Edit ${profile}`);
   await expect(field(page, 'Repeat every')).toHaveValue('custom');
   await expect(field(page, 'Every')).toHaveValue('10');
   await expect(field(page, 'Unit')).toHaveValue('week');
+  await expect(page.getByRole('radio', { name: /^Open \(approved\)/ })).toBeChecked();
   await field(page, 'Repeat every').selectOption({ label: '6 Months' });
-  await page.getByRole('radio', { name: /^Approved/ }).check();
+  await page.getByRole('radio', { name: /^Draft/ }).check();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await savedDoc(page, BASE);
   await expect(toast(page, 'Recurring bill updated')).toBeVisible();
   await expect(summaryFact(page, 'Repeats')).toHaveText('Every 6 months');
-  await expect(summaryFact(page, 'Create bills as')).toHaveText('Approved (posted automatically)');
+  await expect(summaryFact(page, 'Create bills as')).toHaveText('Drafts (review before approving)');
+  await expect(page.getByText('Bills are created as Drafts: review and approve each one to post it.')).toBeVisible();
   const url = page.url();
 
   // Filtered list: active profiles
   await page.goto(`${BASE}?status=active&search=${encodeURIComponent(profile)}`);
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: profile, exact: true }) });
   await expect(row).toContainText('Every 6 months');
+  await expect(row).toContainText('Drafts');
   await page.goto(`${BASE}?status=stopped&search=${encodeURIComponent(profile)}`);
   await expect(page.getByText('No recurring bills match')).toBeVisible();
 
@@ -212,5 +217,21 @@ test('recurring bill: a custom schedule starting later makes nothing yet; end da
   await vp.goto(BASE);
   await expect(vp.getByRole('link', { name: 'New recurring bill' })).toHaveCount(0);
   await viewer.close();
+  expect(errors).toEqual([]);
+});
+
+test('recurring bill: without permission to approve bills, new profiles create drafts and Open is not offered', async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: authFile('staff', '9001') });
+  const page = await ctx.newPage();
+  const errors = trackErrors(page);
+  await page.goto(`${BASE}/new`);
+  await settle(page);
+  const open = page.getByRole('radio', { name: /^Open \(approved\)/ });
+  await expect(page.getByRole('radio', { name: /^Draft/ })).toBeChecked();
+  await expect(open).toBeDisabled();
+  await expect(open).not.toBeChecked();
+  await expect(page.getByText('Not available to you: approving bills needs permission to approve purchases')).toBeVisible();
+  await expectAccessible(page, 'new recurring bill without approve permission');
+  await ctx.close();
   expect(errors).toEqual([]);
 });

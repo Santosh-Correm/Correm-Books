@@ -1,0 +1,93 @@
+// Module 8 — GST returns and e-invoicing records (owned by modules/gst).
+//
+// CORREM BOOKS prepares GSTR-1 and GSTR-3B figures from approved documents;
+// it is NOT connected to the GST portal or the Invoice Registration Portal
+// (IRP). A filing record is what the user tells us after filing on the portal
+// themselves (ARN and date); an e-invoice record holds the IRN, acknowledgement
+// and signed QR code the user received from the IRP. Neither is ever created
+// by the system on its own, and the UI labels both as recorded by the user.
+
+enum GstFilingFrequency {
+  monthly
+  /// Quarterly return, monthly payment (QRMP scheme).
+  quarterly
+
+  @@map("gst_filing_frequency")
+}
+
+enum GstReturnType {
+  gstr1
+  gstr3b
+
+  @@map("gst_return_type")
+}
+
+/// The user's record that a return for a period was filed on the GST portal.
+model GstReturnFiling {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organisationId Int           @map("organisation_id")
+  returnType     GstReturnType @map("return_type")
+  periodStart    DateTime      @map("period_start") @db.Date
+  periodEnd      DateTime      @map("period_end") @db.Date
+  /// Acknowledgement reference number shown by the portal (as entered).
+  arn            String?
+  filedOn        DateTime      @map("filed_on") @db.Date
+  /// The figures CORREM BOOKS had prepared when the filing was recorded, kept
+  /// so later changes to the books for the period can be pointed out.
+  summary        Json
+  notes          String?
+  recordedBy     String        @map("recorded_by")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+
+  @@unique([organisationId, returnType, periodStart], map: "gst_return_filings_period_key")
+  @@map("gst_return_filings")
+}
+
+enum EInvoiceDocumentType {
+  invoice
+  credit_note
+
+  @@map("einvoice_document_type")
+}
+
+enum EInvoiceStatus {
+  active
+  cancelled
+
+  @@map("einvoice_status")
+}
+
+/// IRN details the user obtained from the IRP for an invoice or credit note.
+model EInvoiceRecord {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organisationId Int                  @map("organisation_id")
+  documentType   EInvoiceDocumentType @map("document_type")
+  invoiceId      String?              @map("invoice_id") @db.Uuid
+  creditNoteId   String?              @map("credit_note_id") @db.Uuid
+  /// Invoice Reference Number: 64 hexadecimal characters.
+  irn            String               @db.Char(64)
+  ackNumber      String               @map("ack_number")
+  ackDate        DateTime             @map("ack_date") @db.Timestamptz(6)
+  signedQrCode   String?              @map("signed_qr_code")
+  status         EInvoiceStatus       @default(active)
+  /// IRP cancellation reason code, as entered.
+  cancelReason   String?              @map("cancel_reason")
+  cancelRemarks  String?              @map("cancel_remarks")
+  cancelledAt    DateTime?            @map("cancelled_at") @db.Timestamptz(6)
+  recordedBy     String               @map("recorded_by")
+  cancelledBy    String?              @map("cancelled_by")
+  version        Int                  @default(1)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation OrgIdentity @relation(fields: [organisationId], references: [organisationId])
+  invoice      Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+
+  @@unique([organisationId, irn], map: "e_invoice_records_irn_key")
+  @@index([invoiceId], map: "e_invoice_records_invoice_idx")
+  @@index([creditNoteId], map: "e_invoice_records_credit_note_idx")
+  @@map("e_invoice_records")
+}

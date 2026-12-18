@@ -47,6 +47,6 @@ export class RecurringInvoiceController {
   }
 
   async generate(req: Request, id: string): Promise<EndpointResult> {
-    return { data: toRecurringGenerationDto(await this.profiles.generate(contextOf(req), id)) };
+    return { data: toRecurringGenerationDto(await this.profiles.generate(contextOf(req), id, permissionsOf(req))) };
   }
 }

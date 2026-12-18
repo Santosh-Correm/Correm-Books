@@ -14,7 +14,8 @@ export class PayrollController {
   constructor(private readonly payroll: PayrollService) {}
 
   private async full(ctx: ServiceContext, r: PayrollRunFull): Promise<EndpointResult> {
-    return { data: toPayrollDto(r, await this.payroll.journalsOf(ctx, r.id)) };
+    const [journals, statutory] = await Promise.all([this.payroll.journalsOf(ctx, r.id), this.payroll.statutoryView(ctx, r)]);
+    return { data: toPayrollDto(r, journals, statutory) };
   }
 
   async list(req: Request, q: z.output<typeof PayrollListQuery>): Promise<EndpointResult> {
@@ -48,6 +49,11 @@ export class PayrollController {
   async update(req: Request, id: string, body: PayrollUpdateInput): Promise<EndpointResult> {
     const ctx = contextOf(req);
     return this.full(ctx, await this.payroll.update(ctx, id, body));
+  }
+
+  async recalculate(req: Request, id: string, version: number): Promise<EndpointResult> {
+    const ctx = contextOf(req);
+    return this.full(ctx, await this.payroll.recalculate(ctx, id, version));
   }
 
   async delete(req: Request, id: string): Promise<EndpointResult> {

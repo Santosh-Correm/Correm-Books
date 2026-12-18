@@ -12,7 +12,7 @@
   /* Sign-in brand panel: dark in both themes, like the HRMS sign-in page [HRMS] */
   --auth-panel: #1c1d21;
   --auth-panel-foreground: #f5f6fa;
-  --auth-panel-muted: #c5cad4;      /* 10.5:1 on the panel */
+  --auth-panel-muted: #c5cad4;      /* 10.2:1 on the panel */
   --auth-panel-tile: #252b47;       /* navy-tinted icon tiles */
 
   /* Surfaces */
@@ -62,6 +62,8 @@
   --chart-4: #b2313e;
   --chart-5: #6b5bb5;
   --chart-grid: #e3e8ef;
+  --chart-budget: #257de0;          /* Budget vs Actuals: planned */
+  --chart-actual: #ef590d;          /* Budget vs Actuals: what happened (3:1 or more on surface and background) */
 
   /* Shape and depth */
   --radius-sm: 6px;

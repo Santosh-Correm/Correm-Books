@@ -21,6 +21,7 @@ const billFields = {
   reverseCharge: z.boolean().optional().openapi({ description: 'Tax is payable by your organisation (reverse charge), not charged by the vendor' }),
   taxInclusive: z.boolean().optional(),
   notes: OptionalText(2000),
+  warehouseId: z.uuid().optional().nullable().openapi({ description: 'Warehouse the goods of tracked items are received into; empty = the primary warehouse at approval' }),
   lines: z.array(BillLineBody).min(1).max(200),
 };
 

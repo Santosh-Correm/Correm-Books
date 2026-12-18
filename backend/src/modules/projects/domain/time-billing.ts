@@ -54,13 +54,35 @@ export interface UnbilledEntry {
 
 /** Rates and names a project's time is billed with. */
 export interface RateBook {
+  /** Shown on the invoice line when all time is billed as one line. */
+  projectName?: string;
   projectRate: string | null;
   tasks: ReadonlyMap<string, { name: string; rate: string | null }>;
   staff: ReadonlyMap<string, { name: string; rate: string | null }>;
 }
 
+/**
+ * How billed time is shown on the invoice (as Zoho's "display line items as"):
+ * one line for the whole project, one per task, one per staff member, or one
+ * per time entry.
+ */
+export type LineLayout = 'project' | 'task' | 'staff' | 'entry';
+
+/**
+ * Layouts a billing method allows: a line has one rate, so time billed at
+ * different rates (per task, per staff member) is never merged into one line.
+ */
+export const LINE_LAYOUTS: Readonly<Record<TimeBillingMethod, readonly LineLayout[]>> = {
+  project_hours: ['project', 'task', 'staff', 'entry'],
+  task_hours: ['task', 'entry'],
+  staff_hours: ['staff', 'entry'],
+};
+
+/** The layout used when none is chosen: per task, or per staff member for staff hours. */
+export const defaultLineLayout = (method: TimeBillingMethod): LineLayout => (method === 'staff_hours' ? 'staff' : 'task');
+
 export interface TimeLineGroup {
-  /** taskId (project / task hours) or employeeId (staff hours). */
+  /** What the line groups: 'project', a taskId, an employeeId or a time entry id. */
   key: string;
   name: string;
   rate: string;
@@ -69,6 +91,8 @@ export interface TimeLineGroup {
   hours: string;
   entryIds: string[];
   description: string;
+  /** Earliest work day in the line (YYYY-MM-DD). */
+  first: string;
 }
 
 /** Some groups with unbilled time have no hourly rate (task or staff member). */
@@ -85,6 +109,20 @@ export class MissingRateError extends Error {
 /** What a method groups time by: one invoice line per task, or per staff member. */
 export const groupKeyOf = (method: TimeBillingMethod, e: Pick<UnbilledEntry, 'taskId' | 'employeeId'>): string => (method === 'staff_hours' ? e.employeeId : e.taskId);
 
+const layoutKeyOf = (layout: LineLayout, e: UnbilledEntry): string =>
+  layout === 'project' ? 'project' : layout === 'task' ? e.taskId : layout === 'staff' ? e.employeeId : e.id;
+
+/** The hourly rate one entry is billed at under a billing method. */
+function rateOf(method: TimeBillingMethod, e: Pick<UnbilledEntry, 'taskId' | 'employeeId'>, book: RateBook): string | null {
+  if (method === 'project_hours') return book.projectRate;
+  if (method === 'task_hours') return book.tasks.get(e.taskId)?.rate ?? null;
+  return book.staff.get(e.employeeId)?.rate ?? null;
+}
+
+/** Whose rate is missing, named as the method sets rates (the project, a task or a staff member). */
+const rateOwnerName = (method: TimeBillingMethod, e: Pick<UnbilledEntry, 'taskId' | 'employeeId'>, book: RateBook): string =>
+  method === 'project_hours' ? (book.projectName ?? 'Project') : method === 'task_hours' ? (book.tasks.get(e.taskId)?.name ?? 'Task') : (book.staff.get(e.employeeId)?.name ?? 'Staff member');
+
 function groupInfo(method: TimeBillingMethod, key: string, book: RateBook): { name: string; rate: string | null } {
   if (method === 'staff_hours') {
     const s = book.staff.get(key);
@@ -95,20 +133,29 @@ function groupInfo(method: TimeBillingMethod, key: string, book: RateBook): { na
 }
 
 /**
- * Groups unbilled, billable time into invoice lines:
+ * Groups unbilled, billable time into invoice lines. The layout decides what
+ * one line holds (see LineLayout); by default:
  *   project hours — one line per task at the project's rate;
  *   task hours    — one line per task at the task's rate;
  *   staff hours   — one line per staff member at the staff member's rate.
  * Quantity is the group's minutes ÷ 60 (half-up, 2 decimals). The period in
- * the description is the requested range, or the group's first and last day.
- * Lines are ordered by name. Throws MissingRateError naming every group
- * without a rate.
+ * the description is the requested range, or the group's first and last day
+ * (an entry line shows its own day). Lines are ordered by name (entries by
+ * day, then name). Throws MissingRateError naming everything without a rate,
+ * and RangeError for a layout the method does not allow.
  */
-export function groupTimeForInvoice(method: TimeBillingMethod, entries: readonly UnbilledEntry[], book: RateBook, range: { from?: string | undefined; to?: string | undefined } = {}): TimeLineGroup[] {
-  const groups = new Map<string, { minutes: number; ids: string[]; first: string; last: string }>();
+export function groupTimeForInvoice(
+  method: TimeBillingMethod,
+  entries: readonly UnbilledEntry[],
+  book: RateBook,
+  range: { from?: string | undefined; to?: string | undefined } = {},
+  layout: LineLayout = defaultLineLayout(method),
+): TimeLineGroup[] {
+  if (!LINE_LAYOUTS[method].includes(layout)) throw new RangeError(`layout ${layout} is not allowed for ${method}`);
+  const groups = new Map<string, { minutes: number; ids: string[]; first: string; last: string; sample: UnbilledEntry }>();
   for (const e of entries) {
     if (!Number.isSafeInteger(e.minutes) || e.minutes < 1) throw new RangeError('entry minutes must be a positive whole number');
-    const key = groupKeyOf(method, e);
+    const key = layoutKeyOf(layout, e);
     const g = groups.get(key);
     if (g) {
       g.minutes += e.minutes;
@@ -116,23 +163,28 @@ export function groupTimeForInvoice(method: TimeBillingMethod, entries: readonly
       if (e.workDate < g.first) g.first = e.workDate;
       if (e.workDate > g.last) g.last = e.workDate;
     } else {
-      groups.set(key, { minutes: e.minutes, ids: [e.id], first: e.workDate, last: e.workDate });
+      groups.set(key, { minutes: e.minutes, ids: [e.id], first: e.workDate, last: e.workDate, sample: e });
     }
   }
   const missing: string[] = [];
   const lines: TimeLineGroup[] = [];
   for (const [key, g] of groups) {
-    const info = groupInfo(method, key, book);
-    if (info.rate === null) {
-      missing.push(info.name);
+    // Allowed layouts never mix rates in one line, so any entry of the group gives its rate.
+    const rate = rateOf(method, g.sample, book);
+    if (rate === null) {
+      missing.push(rateOwnerName(method, g.sample, book));
       continue;
     }
+    const taskName = book.tasks.get(g.sample.taskId)?.name ?? 'Task';
+    const staffName = book.staff.get(g.sample.employeeId)?.name ?? 'Staff member';
+    const name = layout === 'project' ? (book.projectName ?? 'Project') : layout === 'task' ? taskName : layout === 'staff' ? staffName : `${taskName} · ${staffName}`;
     const hours = hoursText(g.minutes);
-    const period = periodLabel(range.from ?? g.first, range.to ?? g.last);
-    lines.push({ key, name: info.name, rate: info.rate, minutes: g.minutes, hours, entryIds: g.ids, description: `${info.name} — ${hours} hrs (${period})` });
+    const period = layout === 'entry' ? formatDay(g.first) : periodLabel(range.from ?? g.first, range.to ?? g.last);
+    lines.push({ key, name, rate, minutes: g.minutes, hours, entryIds: g.ids, description: `${name} — ${hours} hrs (${period})`, first: g.first });
   }
   if (missing.length > 0) throw new MissingRateError(method === 'staff_hours' ? 'staff' : method === 'task_hours' ? 'task' : 'project', [...new Set(missing)].sort((a, b) => a.localeCompare(b)));
-  return lines.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  const byName = (a: TimeLineGroup, b: TimeLineGroup) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
+  return lines.sort(layout === 'entry' ? (a, b) => a.first.localeCompare(b.first) || byName(a, b) : byName);
 }
 
 /** Value of hours at a rate, as an invoice line computes it (2 decimals, half-up). */
@@ -170,29 +222,107 @@ export function percentOf(used: Decimal, budget: Decimal): string {
   return toAmountString(used.times(100).dividedBy(budget));
 }
 
+export type ProjectBudgetType = 'none' | 'hours' | 'amount' | 'hours_per_task' | 'hours_per_staff';
+
+/** Budget of one task (hours per task) or one staff member (hours per staff) against the time logged on it. */
+export interface BudgetLineUsage {
+  /** Task id, or the staff member's employee id. */
+  id: string;
+  name: string;
+  /** Null when this task / person has no budget. */
+  budgetMinutes: number | null;
+  usedMinutes: number;
+  /** budget − used (negative when over budget); null without a budget. */
+  remainingMinutes: number | null;
+  /** Null without a budget. */
+  percent: string | null;
+  overBudget: boolean;
+}
+
 export interface BudgetUsage {
-  type: 'hours' | 'amount';
+  type: Exclude<ProjectBudgetType, 'none'>;
+  /** Hours budgets: the budgeted time (per task / per staff: the sum of their budgets). */
   budgetMinutes: number | null;
   budgetAmount: string | null;
   usedMinutes: number | null;
   usedAmount: string | null;
+  /** budget − used (negative when over budget). */
+  remainingMinutes: number | null;
+  remainingAmount: string | null;
   percent: string;
+  overBudget: boolean;
+  /** One line per task (hours_per_task) or staff member (hours_per_staff); empty for the other types. */
+  lines: BudgetLineUsage[];
+}
+
+/** One task or staff member: its budget (if any) and the minutes logged on it. */
+export interface BudgetLineInput {
+  id: string;
+  name: string;
+  budgetMinutes: number | null;
+  usedMinutes: number;
+}
+
+function minutesUsage(budgetMinutes: number, usedMinutes: number) {
+  return {
+    budgetMinutes,
+    usedMinutes,
+    remainingMinutes: budgetMinutes - usedMinutes,
+    percent: percentOf(new Decimal(usedMinutes), new Decimal(budgetMinutes)),
+    overBudget: usedMinutes > budgetMinutes,
+  };
 }
 
 /**
- * Budget usage: an hours budget is used by all logged time; an amount budget
- * by what was invoiced (before tax) plus unbilled time at current rates.
+ * Budget usage:
+ *   hours           — all logged time against the project's budgeted hours;
+ *   amount          — what was invoiced (before tax) plus unbilled time at current
+ *                     rates, against the budgeted amount (total project cost);
+ *   hours_per_task  — time logged on each task against that task's budget; the
+ *                     total budget is the sum of the task budgets and the total
+ *                     used is all logged time;
+ *   hours_per_staff — the same per staff member.
+ * Null when there is no budget (or no task / staff member has one).
  */
 export function budgetUsage(
-  budget: { type: 'none' | 'hours' | 'amount'; minutes: number | null; amount: string | null },
+  budget: { type: ProjectBudgetType; minutes: number | null; amount: string | null },
   used: { loggedMinutes: number; invoicedAmount: string; unbilledValue: string },
+  lines: readonly BudgetLineInput[] = [],
 ): BudgetUsage | null {
+  const none = { budgetAmount: null, usedAmount: null, remainingAmount: null };
   if (budget.type === 'hours' && budget.minutes !== null) {
-    return { type: 'hours', budgetMinutes: budget.minutes, budgetAmount: null, usedMinutes: used.loggedMinutes, usedAmount: null, percent: percentOf(new Decimal(used.loggedMinutes), new Decimal(budget.minutes)) };
+    return { type: 'hours', ...none, ...minutesUsage(budget.minutes, used.loggedMinutes), lines: [] };
   }
   if (budget.type === 'amount' && budget.amount !== null) {
+    const total = dec(budget.amount);
     const spent = dec(used.invoicedAmount).plus(dec(used.unbilledValue));
-    return { type: 'amount', budgetMinutes: null, budgetAmount: toAmountString(dec(budget.amount)), usedMinutes: null, usedAmount: toAmountString(spent), percent: percentOf(spent, dec(budget.amount)) };
+    return {
+      type: 'amount',
+      budgetMinutes: null,
+      budgetAmount: toAmountString(total),
+      usedMinutes: null,
+      usedAmount: toAmountString(spent),
+      remainingMinutes: null,
+      remainingAmount: toAmountString(total.minus(spent)),
+      percent: percentOf(spent, total),
+      overBudget: spent.gt(total),
+      lines: [],
+    };
+  }
+  if (budget.type === 'hours_per_task' || budget.type === 'hours_per_staff') {
+    const budgeted = lines.filter((l) => l.budgetMinutes !== null && l.budgetMinutes > 0);
+    if (budgeted.length === 0) return null;
+    const total = budgeted.reduce((n, l) => n + (l.budgetMinutes ?? 0), 0);
+    return {
+      type: budget.type,
+      ...none,
+      ...minutesUsage(total, used.loggedMinutes),
+      lines: lines.map((l) =>
+        l.budgetMinutes !== null && l.budgetMinutes > 0
+          ? { id: l.id, name: l.name, ...minutesUsage(l.budgetMinutes, l.usedMinutes) }
+          : { id: l.id, name: l.name, budgetMinutes: null, usedMinutes: l.usedMinutes, remainingMinutes: null, percent: null, overBudget: false },
+      ),
+    };
   }
   return null;
 }

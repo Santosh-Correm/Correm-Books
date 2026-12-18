@@ -22,12 +22,12 @@ const project: Project = {
   taxRateId: 't1',
   sacCode: '998314',
   tasks: [
-    { id: 't-1', name: 'Design', description: null, ratePerHour: '1500', billable: true, status: 'active', loggedMinutes: 600 },
-    { id: 't-2', name: 'Old work', description: 'kept', ratePerHour: null, billable: false, status: 'inactive', loggedMinutes: 300 },
+    { id: 't-1', name: 'Design', description: null, ratePerHour: '1500', billable: true, status: 'active', budgetMinutes: null, loggedMinutes: 600 },
+    { id: 't-2', name: 'Old work', description: 'kept', ratePerHour: null, billable: false, status: 'inactive', budgetMinutes: null, loggedMinutes: 300 },
   ],
   staff: [
-    { id: 's-1', employeeId: 'e1', employeeNumber: 'EMP-1', name: 'Asha Rao', employeeActive: true, ratePerHour: '1200.50', loggedMinutes: 900 },
-    { id: 's-2', employeeId: 'e2', employeeNumber: 'EMP-2', name: 'Left Already', employeeActive: false, ratePerHour: null, loggedMinutes: 0 },
+    { id: 's-1', employeeId: 'e1', employeeNumber: 'EMP-1', name: 'Asha Rao', employeeActive: true, ratePerHour: '1200.50', budgetMinutes: null, loggedMinutes: 900 },
+    { id: 's-2', employeeId: 'e2', employeeNumber: 'EMP-2', name: 'Left Already', employeeActive: false, ratePerHour: null, budgetMinutes: null, loggedMinutes: 0 },
   ],
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
@@ -63,6 +63,27 @@ describe('project form rules (as the backend checks them)', () => {
     expect(issues(valid({ tasks: [{ ...emptyTask(), name: 'Design' }, { ...emptyTask(), name: ' design ' }] }))).toEqual(['tasks.1.name: Another task already has this name']);
     expect(issues(valid({ tasks: [{ ...emptyTask(), name: 'Design', ratePerHour: '1.23456' }] }))).toEqual(['tasks.0.ratePerHour: Up to 4 decimals']);
   });
+
+  it('hours per task needs budget hours on at least one task, each readable', () => {
+    expect(issues(valid({ budgetType: 'hours_per_task', tasks: [{ ...emptyTask(), name: 'Design' }] }))).toEqual(['tasks: Enter budget hours for at least one task, or choose another budget.']);
+    expect(issues(valid({ budgetType: 'hours_per_task', tasks: [{ ...emptyTask(), name: 'Design', budgetHours: 'soon' }] }))).toEqual([
+      'tasks.0.budgetHours: Hours (12) or hours and minutes (12:30)',
+      'tasks: Enter budget hours for at least one task, or choose another budget.',
+    ]);
+    expect(issues(valid({ budgetType: 'hours_per_task', tasks: [{ ...emptyTask(), name: 'Design', budgetHours: '12:30' }, { ...emptyTask(), name: 'Review' }] }))).toEqual([]);
+    // Budget hours typed for another budget type are ignored (they are not sent).
+    expect(issues(valid({ budgetType: 'none', tasks: [{ ...emptyTask(), name: 'Design', budgetHours: 'soon' }] }))).toEqual([]);
+  });
+
+  it('hours per staff needs budget hours for at least one staff member', () => {
+    const member = { employeeId: 'e1', name: 'Asha', employeeNumber: 'EMP-1', employeeActive: true, ratePerHour: '', budgetHours: '', loggedMinutes: 0 };
+    expect(issues(valid({ budgetType: 'hours_per_staff', staff: [member] }))).toEqual(['staff: Enter budget hours for at least one staff member, or choose another budget.']);
+    expect(issues(valid({ budgetType: 'hours_per_staff', staff: [{ ...member, budgetHours: '40' }] }))).toEqual([]);
+    expect(issues(valid({ budgetType: 'hours_per_staff', staff: [{ ...member, budgetHours: '2000000' }] }))).toEqual([
+      'staff.0.budgetHours: At most 1,000,000 hours',
+      'staff: Enter budget hours for at least one staff member, or choose another budget.',
+    ]);
+  });
 });
 
 describe('request bodies', () => {
@@ -80,8 +101,34 @@ describe('request bodies', () => {
       }),
     );
     expect(body).toMatchObject({ projectName: 'Audit', projectCode: null, customerId: 'c1', billingMethod: 'project_hours', hourlyRate: '1500', fixedCostAmount: null, budgetType: 'hours', budgetMinutes: 630, budgetAmount: null, sacCode: null });
-    expect(body.tasks).toEqual([{ name: 'Field work', description: null, ratePerHour: null, billable: true }]);
+    expect(body.tasks).toEqual([{ name: 'Field work', description: null, ratePerHour: null, billable: true, budgetMinutes: null }]);
     expect(body.staff).toEqual([]);
+  });
+
+  it('sends task or staff budget minutes only with their budget type', () => {
+    const tasks = [{ ...emptyTask(), name: 'Design', budgetHours: '12:30' }, { ...emptyTask(), name: 'Review', budgetHours: '1.5' }];
+    const staff = [{ employeeId: 'e1', name: 'Asha', employeeNumber: 'EMP-1', employeeActive: true, ratePerHour: '', budgetHours: '40', loggedMinutes: 0 }];
+    const perTask = toCreateBody(valid({ budgetType: 'hours_per_task', tasks, staff }));
+    expect(perTask).toMatchObject({ budgetType: 'hours_per_task', budgetMinutes: null, budgetAmount: null });
+    expect(perTask.tasks?.map((t) => t.budgetMinutes)).toEqual([750, 90]);
+    expect(perTask.staff?.map((s) => s.budgetMinutes)).toEqual([null]);
+    const perStaff = toCreateBody(valid({ budgetType: 'hours_per_staff', tasks, staff }));
+    expect(perStaff.tasks?.map((t) => t.budgetMinutes)).toEqual([null, null]);
+    expect(perStaff.staff?.map((s) => s.budgetMinutes)).toEqual([2400]);
+    // Switching to another budget type sends no task or staff budgets (the backend clears the stored ones).
+    expect(toCreateBody(valid({ budgetType: 'hours', budgetHours: '10', tasks, staff })).tasks?.map((t) => t.budgetMinutes)).toEqual([null, null]);
+  });
+
+  it('shows saved task and staff budgets as h:mm', () => {
+    const p: Project = {
+      ...project,
+      budgetType: 'hours_per_task',
+      budgetMinutes: null,
+      tasks: project.tasks.map((t, i) => ({ ...t, budgetMinutes: i === 0 ? 750 : null })),
+    };
+    const form = projectToForm(p);
+    expect(form.tasks.map((t) => t.budgetHours)).toEqual(['12:30', '']);
+    expect(toUpdateBody(form, p.version).tasks.map((t) => t.budgetMinutes)).toEqual([750, null]);
   });
 
   it('round-trips a project into an edit with ids, statuses and the version', () => {
@@ -92,10 +139,10 @@ describe('request bodies', () => {
     expect(body.version).toBe(4);
     expect(body.budgetMinutes).toBe(7230);
     expect(body.tasks).toEqual([
-      { id: 't-1', name: 'Design', description: null, ratePerHour: '1500', billable: true, status: 'active' },
-      { id: 't-2', name: 'Old work', description: 'kept', ratePerHour: null, billable: false, status: 'inactive' },
+      { id: 't-1', name: 'Design', description: null, ratePerHour: '1500', billable: true, budgetMinutes: null, status: 'active' },
+      { id: 't-2', name: 'Old work', description: 'kept', ratePerHour: null, billable: false, budgetMinutes: null, status: 'inactive' },
     ]);
-    expect(body.staff).toEqual([{ employeeId: 'e1', ratePerHour: '1200.50' }, { employeeId: 'e2', ratePerHour: null }]);
+    expect(body.staff).toEqual([{ employeeId: 'e1', ratePerHour: '1200.50', budgetMinutes: null }, { employeeId: 'e2', ratePerHour: null, budgetMinutes: null }]);
   });
 });
 
@@ -109,11 +156,11 @@ describe('clone project', () => {
     expect(c.billingMethod).toBe('task_hours');
     expect(c.budgetHours).toBe('120:30');
     expect(c.sacCode).toBe('998314');
-    expect(c.tasks).toEqual([{ name: 'Design', description: '', ratePerHour: '1500', billable: true, status: 'active', loggedMinutes: 0 }]);
+    expect(c.tasks).toEqual([{ name: 'Design', description: '', ratePerHour: '1500', billable: true, status: 'active', budgetHours: '', loggedMinutes: 0 }]);
     expect(c.staff.map((s) => s.employeeId)).toEqual(['e1']);
     expect(c.staff[0]?.loggedMinutes).toBe(0);
     const body = toCreateBody(c);
-    expect(body.tasks).toEqual([{ name: 'Design', description: null, ratePerHour: '1500', billable: true }]);
+    expect(body.tasks).toEqual([{ name: 'Design', description: null, ratePerHour: '1500', billable: true, budgetMinutes: null }]);
     expect(issues(c)).toEqual([]);
   });
 

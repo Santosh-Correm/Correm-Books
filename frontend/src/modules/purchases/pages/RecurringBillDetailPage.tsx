@@ -73,7 +73,7 @@ export default function RecurringBillDetailPage() {
           const drafts = bills.filter((b) => b.status === 'draft').length;
           notify.success(
             `${String(bills.length)} bill${bills.length === 1 ? '' : 's'} created`,
-            `${bills.map((b) => b.billNumber).join(', ')}${drafts === 0 ? ' (approved)' : drafts === bills.length ? ' (drafts)' : ' (some stayed drafts)'}`,
+            `${bills.map((b) => b.billNumber).join(', ')}${drafts === 0 ? ' (open, approved)' : drafts === bills.length ? ' (drafts)' : ' (some stayed drafts)'}`,
           );
         }
         if (error) notify.error(new Error(error), bills.length > 0 ? 'Not every bill went through' : 'No bills were created');
@@ -122,7 +122,7 @@ export default function RecurringBillDetailPage() {
             )}
             {due && can('purchases', 'create') && <Button variant="primary" loading={busy('generate')} onClick={() => { setPending('generate'); }}>Create due bills now</Button>}
             {p.status === 'active' && can('purchases', 'edit') && <Button variant="outline" loading={busy('stop')} onClick={() => { setPending('stop'); }}>Stop</Button>}
-            {p.status === 'stopped' && can('purchases', 'edit') && <Button variant="primary" loading={busy('resume')} onClick={() => { setPending('resume'); }}>Resume</Button>}
+            {p.status === 'stopped' && can('purchases', 'edit') && (!p.autoApprove || can('purchases', 'approve')) && <Button variant="primary" loading={busy('resume')} onClick={() => { setPending('resume'); }}>Resume</Button>}
             {more.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -179,8 +179,14 @@ export default function RecurringBillDetailPage() {
                   </p>
                 </CardBody>
               </Card>
-              <InlineAlert tone="info" title="Bill numbers">
-                The vendor’s own bill number is not known in advance, so each bill is numbered <span className="font-mono">{placeholderBillNumber(p.profileNumber, p.nextRunDate ?? today)}</span> (profile number and bill date). Replace it with the vendor’s number while the bill is a draft.
+              <InlineAlert tone="info" title="Bills this profile creates">
+                <span className="mb-1 block font-medium">
+                  {p.autoApprove ? 'Bills are created as Open (approved): each is posted to the books when it is created.' : 'Bills are created as Drafts: review and approve each one to post it.'}
+                </span>
+                The vendor’s own bill number is not known in advance, so each bill is numbered <span className="font-mono">{placeholderBillNumber(p.profileNumber, p.nextRunDate ?? today)}</span> (profile number and bill date).{' '}
+                {p.autoApprove
+                  ? 'Open bills keep this number (an approved bill cannot be edited); create drafts instead if you want to enter the vendor’s number before approving.'
+                  : 'Replace it with the vendor’s number while the bill is a draft.'}
               </InlineAlert>
               {p.notes && (
                 <Card>
@@ -204,7 +210,7 @@ export default function RecurringBillDetailPage() {
                       { label: 'Last bill', value: p.lastRunDate ? formatDate(p.lastRunDate) : 'Not yet' },
                       { label: 'Start date', value: formatDate(p.startDate) },
                       { label: 'End date', value: p.endDate ? formatDate(p.endDate) : 'Never expires' },
-                      { label: 'Create bills as', value: p.autoApprove ? 'Approved (posted automatically)' : 'Draft (review before approving)' },
+                      { label: 'Create bills as', value: p.autoApprove ? 'Open (approved and posted)' : 'Drafts (review before approving)' },
                       { label: 'Payment terms', value: p.paymentTermDays === null ? 'Vendor’s default terms' : `Net ${String(p.paymentTermDays)} days` },
                       { label: 'Source of supply', value: `${p.sourceOfSupply}${stateName ? ` · ${stateName}` : ''}` },
                       { label: 'Order number', value: p.orderNumber },
@@ -279,7 +285,7 @@ export default function RecurringBillDetailPage() {
         open={pending === 'generate'}
         onOpenChange={(o) => { if (!o) setPending(null); }}
         title="Create the bills that are due?"
-        description={`Every bill dated today or earlier that has not been created yet is created now${p.autoApprove ? ' and approved (posted to the books)' : ' as a draft'}. Each date gets one bill only.`}
+        description={`Every bill dated today or earlier that has not been created yet is created now${p.autoApprove ? ' as an Open bill (approved and posted to the books)' : ' as a draft'}. Each date gets one bill only.`}
         confirmLabel="Create bills"
         tone="primary"
         pending={busy('generate')}

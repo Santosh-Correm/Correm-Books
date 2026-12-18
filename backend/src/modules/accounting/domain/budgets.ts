@@ -5,11 +5,16 @@
  * (the organisation's financial-year start month when the budget was made).
  * Periods are 0-based: monthly = 12 periods (0 = first month of the year),
  * quarterly = 4, half-yearly = 2 (H1 = first six months), yearly = 1.
- * Actual figures come from the ledger in the account's normal direction
- * (income: credits − debits, expenses: debits − credits); variance = actual −
- * budget. Accounts are listed like Zoho Books: the income section (income,
- * other income) before the expense section (cost of goods sold, expenses,
- * other expenses), each by account code, then name.
+ * A budget may hold income and expense accounts and, like Zoho Books'
+ * "Asset, Liability and Equity accounts" option, balance-sheet accounts.
+ * Actual figures come from the ledger as the net movement of the period in the
+ * account's normal direction (income, liabilities, equity: credits − debits;
+ * expenses, assets: debits − credits) — for balance-sheet accounts too, the
+ * movement in the period, not the closing balance; variance = actual − budget.
+ * Accounts are listed like Zoho Books: the income section (income, other
+ * income), the expense section (cost of goods sold, expenses, other expenses),
+ * then assets, liabilities and equity, each by account code, then name. Net
+ * profit (income − expenses) uses the profit-and-loss sections only.
  */
 import { ZERO, roundTo, toAmountString, type Decimal } from '../../../common/money/money.js';
 import { financialYearOf } from '../../../common/utils/dates.js';
@@ -194,7 +199,10 @@ export function varianceOf(budget: Decimal, actual: Decimal): VarianceCell {
   };
 }
 
-export type BudgetSection = 'income' | 'expense' | 'other';
+export type BudgetSection = 'income' | 'expense' | 'asset' | 'liability' | 'equity';
+
+/** Sections in report order: profit and loss first, then the balance sheet. */
+export const BUDGET_SECTIONS = ['income', 'expense', 'asset', 'liability', 'equity'] as const satisfies readonly BudgetSection[];
 
 export interface ComparisonAccountInput {
   accountId: string;
@@ -213,7 +221,8 @@ export interface ComparisonRow {
 
 export interface BudgetComparison {
   accounts: (ComparisonRow & { accountId: string; section: BudgetSection })[];
-  totals: { income: ComparisonRow; expense: ComparisonRow; net: ComparisonRow };
+  /** Per section, plus net profit (income − expenses; profit-and-loss sections only). */
+  totals: Record<BudgetSection, ComparisonRow> & { net: ComparisonRow };
 }
 
 const at = (xs: readonly Decimal[], i: number) => xs[i] ?? ZERO;
@@ -227,14 +236,15 @@ function row(budget: readonly Decimal[], actual: readonly Decimal[], n: number):
 
 /**
  * Budget versus actuals for periods 0..through: per account, per period and
- * for the included periods together; section totals for income and expense
- * and net (income − expense). Accounts that are no longer income or expense
- * accounts ('other') are listed but left out of the totals.
+ * for the included periods together; totals of every section (income,
+ * expenses, assets, liabilities, equity) and net profit (income − expenses —
+ * balance-sheet accounts never enter it).
  */
 export function compareBudget(accounts: readonly ComparisonAccountInput[], through: number): BudgetComparison {
   const n = through + 1;
   const sectionSum = (section: BudgetSection, pick: (a: ComparisonAccountInput) => readonly Decimal[]) =>
     Array.from({ length: n }, (_, i) => sumOf(accounts.filter((a) => a.section === section).map((a) => roundTo(at(pick(a), i), 2))));
+  const sectionRow = (section: BudgetSection) => row(sectionSum(section, (a) => a.budget), sectionSum(section, (a) => a.actual), n);
   const incomeBudget = sectionSum('income', (a) => a.budget);
   const incomeActual = sectionSum('income', (a) => a.actual);
   const expenseBudget = sectionSum('expense', (a) => a.budget);
@@ -246,27 +256,31 @@ export function compareBudget(accounts: readonly ComparisonAccountInput[], throu
     totals: {
       income: row(incomeBudget, incomeActual, n),
       expense: row(expenseBudget, expenseActual, n),
+      asset: sectionRow('asset'),
+      liability: sectionRow('liability'),
+      equity: sectionRow('equity'),
       net: row(netBudget, netActual, n),
     },
   };
 }
 
-/** Which section an account of this type belongs to. */
-export function sectionOf(type: string): BudgetSection {
-  return type === 'income' ? 'income' : type === 'expense' ? 'expense' : 'other';
+/** Which section an account of this type belongs to (the section is the account type). */
+export function sectionOf(type: 'income' | 'expense' | 'asset' | 'liability' | 'equity'): BudgetSection {
+  return type;
 }
 
-const SECTION_ORDER: Readonly<Record<BudgetSection, number>> = { income: 0, expense: 1, other: 2 };
+const SECTION_ORDER: Readonly<Record<string, number>> = { income: 0, expense: 1, asset: 2, liability: 3, equity: 4 };
+const orderOf = (type: string) => SECTION_ORDER[type] ?? BUDGET_SECTIONS.length;
 
 /**
  * Order of accounts on a budget (as Zoho Books lists them): the income section
- * (income, other income) first, then the expense section (cost of goods sold,
- * expenses, other expenses), then anything else; within a section by account
- * code (accounts without a code last), then by name.
+ * (income, other income), the expense section (cost of goods sold, expenses,
+ * other expenses), then assets, liabilities and equity; within a section by
+ * account code (accounts without a code last), then by name.
  */
 export function compareBudgetAccounts(a: { code: string | null; name: string; type: string }, b: { code: string | null; name: string; type: string }): number {
   return (
-    SECTION_ORDER[sectionOf(a.type)] - SECTION_ORDER[sectionOf(b.type)] ||
+    orderOf(a.type) - orderOf(b.type) ||
     (a.code === null ? 1 : 0) - (b.code === null ? 1 : 0) ||
     (a.code ?? '').localeCompare(b.code ?? '', 'en', { numeric: true }) ||
     a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })

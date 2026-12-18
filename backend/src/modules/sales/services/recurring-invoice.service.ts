@@ -132,7 +132,7 @@ export class RecurringInvoiceService {
       return p;
     });
 
-    if (next === today) await this.generateDue(ctx, profile.id, today, 'user');
+    if (next === today) await this.generateDue(ctx, profile.id, today, 'user', perms.canApprove);
     return this.get(ctx, profile.id);
   }
 
@@ -286,7 +286,7 @@ export class RecurringInvoiceService {
       if (!nextRun) await this.emit(txc, SalesEvents.recurringInvoiceExpired.eventType, after, `expired:v${String(after.version)}`);
       return nextRun;
     });
-    if (next === today) await this.generateDue(ctx, id, today, 'user');
+    if (next === today) await this.generateDue(ctx, id, today, 'user', perms.canApprove);
     return this.get(ctx, id);
   }
 
@@ -295,14 +295,14 @@ export class RecurringInvoiceService {
    * that has no invoice yet. Refused (422) when nothing is due. When the very
    * first occurrence fails, its error is returned (and recorded on the profile).
    */
-  async generate(ctx: ServiceContext, id: string): Promise<{ created: GeneratedInvoice[]; profile: RecurringInvoiceFull }> {
+  async generate(ctx: ServiceContext, id: string, perms: ProfilePermissions): Promise<{ created: GeneratedInvoice[]; profile: RecurringInvoiceFull }> {
     const today = todayIst();
     const p = await this.get(ctx, id);
     if (p.status === 'stopped') throw businessRule('recurring_stopped', `Recurring invoice "${p.profileName}" is stopped. Resume it to create invoices.`);
     if (p.status !== 'active' || !p.nextRunDate || fromDbDate(p.nextRunDate) > today) {
       throw businessRule('nothing_due', p.nextRunDate ? `No invoice is due yet. The next one is due on ${fromDbDate(p.nextRunDate)}.` : `Recurring invoice "${p.profileName}" has no invoices left to create.`);
     }
-    const outcome = await this.generateDue(ctx, id, today, 'user');
+    const outcome = await this.generateDue(ctx, id, today, 'user', perms.canApprove);
     if (outcome.created.length === 0) {
       if (outcome.failure instanceof Error) throw outcome.failure;
       if (outcome.failure) throw new Error('Recurring invoice generation failed');
@@ -334,9 +334,15 @@ export class RecurringInvoiceService {
    * transaction per occurrence, then approves each when the profile asks for
    * it (in its own transaction: a failed approval leaves the draft and records
    * why). Stops at the first occurrence that cannot be invoiced. Never throws.
+   * `mayApprove`: whether the one asking may approve invoices (the scheduler
+   * may). Otherwise an auto-approving profile's invoices stay drafts, with the
+   * reason on the profile, for someone who may approve them.
    */
-  async generateDue(ctx: ServiceContext, id: string, today: string, by: CreatedBy): Promise<GenerationOutcome> {
+  async generateDue(ctx: ServiceContext, id: string, today: string, by: CreatedBy, mayApprove: boolean = by === 'system'): Promise<GenerationOutcome> {
     const created: GeneratedInvoice[] = [];
+    // Each occurrence clears the profile's last error, so a draft left by an
+    // earlier occurrence is recorded once the pass is over.
+    let leftDraft: string | null = null;
     for (let i = 0; i < MAX_OCCURRENCES_PER_PASS; i++) {
       let step: Awaited<ReturnType<RecurringInvoiceService['makeNext']>>;
       try {
@@ -348,15 +354,18 @@ export class RecurringInvoiceService {
       if (!step) break;
       if (!step.invoice) continue; // the occurrence had been invoiced already: the profile was only moved on
       let invoice = step.invoice;
-      if (step.autoApprove) {
+      if (step.autoApprove && !mayApprove) {
+        leftDraft = `Invoice ${invoice.invoiceNumber} was created as a draft: approving invoices needs the approve permission, so someone who has it must approve this one.`;
+      } else if (step.autoApprove) {
         try {
           invoice = await invoiceService.approve(ctx, invoice.id, invoice.version);
         } catch (err) {
-          await this.recordFailure(ctx, id, `Invoice ${invoice.invoiceNumber} was created as a draft: ${failureMessage(err)}`);
+          leftDraft = `Invoice ${invoice.invoiceNumber} was created as a draft: ${failureMessage(err)}`;
         }
       }
       created.push({ occurrenceDate: step.occurrenceDate, invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, status: invoice.status, total: money(invoice.total) });
     }
+    if (leftDraft !== null) await this.recordFailure(ctx, id, leftDraft);
     return { created, failure: null };
   }
 

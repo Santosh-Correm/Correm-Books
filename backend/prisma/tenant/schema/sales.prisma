@@ -61,6 +61,8 @@ model Invoice {
   sentAt          DateTime?     @map("sent_at") @db.Timestamptz(6)
   voidedAt        DateTime?     @map("voided_at") @db.Timestamptz(6)
   voidReason      String?       @map("void_reason")
+  /// Warehouse the stock of tracked items moves in or out of (null until approval: the primary warehouse).
+  warehouseId     String?       @map("warehouse_id") @db.Uuid
   version         Int           @default(1)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -70,6 +72,8 @@ model Invoice {
   estimate     Estimate?                   @relation(fields: [estimateId], references: [id], onDelete: Restrict)
   salesOrder   SalesOrder?                 @relation(fields: [salesOrderId], references: [id], onDelete: Restrict)
   lines        InvoiceLine[]
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  eInvoices    EInvoiceRecord[]
   allocations  CustomerPaymentAllocation[]
   creditNotes  CreditNote[]
   credits      CreditNoteApplication[]
@@ -217,6 +221,8 @@ model CreditNote {
   approvedAt       DateTime?        @map("approved_at") @db.Timestamptz(6)
   voidedAt         DateTime?        @map("voided_at") @db.Timestamptz(6)
   voidReason       String?          @map("void_reason")
+  /// Warehouse the stock of tracked items moves in or out of (null until approval: the primary warehouse).
+  warehouseId     String?       @map("warehouse_id") @db.Uuid
   version          Int              @default(1)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -225,6 +231,8 @@ model CreditNote {
   customer     Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
   invoice      Invoice?                @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
   lines        CreditNoteLine[]
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  eInvoices    EInvoiceRecord[]
   applications CreditNoteApplication[]
   refunds      CreditNoteRefund[]
 

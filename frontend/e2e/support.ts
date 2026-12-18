@@ -81,6 +81,12 @@ export async function pickFromCombobox(page: Page, name: RegExp, search: string)
 
 /** WCAG 2.2 A/AA automated checks (axe finds a subset of issues; manual checks are in the accessibility report). */
 export async function expectAccessible(page: Page, label: string) {
+  // Check what the user sees at rest: let finite animations and transitions (a notification fading in
+  // or out, a dialog opening) finish first, or axe measures text while it is half transparent.
+  // Endless ones (loading spinners) are ignored.
+  await page
+    .waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity), undefined, { timeout: 5_000 })
+    .catch(() => undefined);
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   const summary = results.violations.map((v) => `${v.id} (${v.impact ?? 'n/a'}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
   expect(summary, `axe violations on ${label}`).toEqual([]);

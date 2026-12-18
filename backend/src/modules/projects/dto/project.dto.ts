@@ -5,11 +5,13 @@ import type { TimeEntryFull } from '../repositories/time-entry.repository.js';
 import type { ProjectInvoiceResult, ProjectSummary } from '../services/project-billing.service.js';
 import type { ProjectView } from '../services/project.service.js';
 import { isBilled } from '../services/time-entry.service.js';
+import { BUDGET_TYPES } from '../validators/project.schema.js';
 
 const Party = z.object({ id: z.string(), displayName: z.string() });
 const BillingMethod = z.enum(['fixed_cost', 'project_hours', 'task_hours', 'staff_hours']);
 const Status = z.enum(['active', 'inactive']);
 const Minutes = z.number().int().openapi({ description: 'Whole minutes' });
+const BudgetType = z.enum(BUDGET_TYPES).openapi({ description: 'none, amount (total project cost), hours (total project hours), hours_per_task, hours_per_staff' });
 
 export const ProjectSummaryDto = z
   .object({
@@ -19,7 +21,7 @@ export const ProjectSummaryDto = z
     customer: Party,
     billingMethod: BillingMethod,
     status: Status,
-    budgetType: z.enum(['none', 'hours', 'amount']),
+    budgetType: BudgetType,
     loggedMinutes: Minutes,
     unbilledMinutes: Minutes.openapi({ description: 'Billable minutes not on an invoice that is not void' }),
     version: z.number(),
@@ -34,6 +36,7 @@ export const ProjectTaskDto = z
     ratePerHour: z.string().nullable(),
     billable: z.boolean(),
     status: Status,
+    budgetMinutes: z.number().int().nullable().openapi({ description: 'Budgeted minutes (hours-per-task budgets)' }),
     loggedMinutes: Minutes,
   })
   .openapi('ProjectTask');
@@ -46,6 +49,7 @@ export const ProjectStaffDto = z
     name: z.string(),
     employeeActive: z.boolean(),
     ratePerHour: z.string().nullable(),
+    budgetMinutes: z.number().int().nullable().openapi({ description: 'Budgeted minutes (hours-per-staff budgets)' }),
     loggedMinutes: Minutes,
   })
   .openapi('ProjectStaffMember');
@@ -81,12 +85,28 @@ export const ProjectBillingSummaryDto = z
     remainingFixedAmount: z.string().nullable().openapi({ description: 'Fixed-cost projects: price not yet invoiced' }),
     budget: z
       .object({
-        type: z.enum(['hours', 'amount']),
-        budgetMinutes: z.number().int().nullable(),
-        budgetAmount: z.string().nullable(),
-        usedMinutes: z.number().int().nullable(),
-        usedAmount: z.string().nullable().openapi({ description: 'Invoiced (before tax) plus unbilled time at current rates' }),
-        percent: z.string(),
+        type: z.enum(['hours', 'amount', 'hours_per_task', 'hours_per_staff']),
+        budgetMinutes: z.number().int().nullable().openapi({ description: 'Hours budgets: budgeted minutes (per task / per staff: the sum of their budgets)' }),
+        budgetAmount: z.string().nullable().openapi({ description: 'Amount budget (total project cost)' }),
+        usedMinutes: z.number().int().nullable().openapi({ description: 'Hours budgets: all logged minutes' }),
+        usedAmount: z.string().nullable().openapi({ description: 'Amount budget: invoiced (before tax) plus unbilled time at current rates' }),
+        remainingMinutes: z.number().int().nullable().openapi({ description: 'Budget − used; negative when over budget' }),
+        remainingAmount: z.string().nullable().openapi({ description: 'Budget − used; negative when over budget' }),
+        percent: z.string().openapi({ description: 'Used ÷ budget × 100 (2 decimals); may exceed 100' }),
+        overBudget: z.boolean(),
+        lines: z
+          .array(
+            z.object({
+              id: z.string().openapi({ description: 'Task id (hours_per_task) or employee id (hours_per_staff)' }),
+              name: z.string(),
+              budgetMinutes: z.number().int().nullable().openapi({ description: 'Null: no budget for this task / person' }),
+              usedMinutes: Minutes,
+              remainingMinutes: z.number().int().nullable(),
+              percent: z.string().nullable(),
+              overBudget: z.boolean(),
+            }),
+          )
+          .openapi({ description: 'hours_per_task: one line per task; hours_per_staff: one per staff member; empty for the other budget types' }),
       })
       .nullable(),
     invoices: z.array(
@@ -181,6 +201,7 @@ export function toProjectDto(v: ProjectView): z.output<typeof ProjectDto> {
       ratePerHour: plainOrNull(t.ratePerHour),
       billable: t.billable,
       status: t.status,
+      budgetMinutes: t.budgetMinutes,
       loggedMinutes: v.taskMinutes.get(t.id) ?? 0,
     })),
     staff: p.staff.map((s) => {
@@ -192,6 +213,7 @@ export function toProjectDto(v: ProjectView): z.output<typeof ProjectDto> {
         name: e?.name ?? 'Employee',
         employeeActive: e?.active ?? false,
         ratePerHour: plainOrNull(s.ratePerHour),
+        budgetMinutes: s.budgetMinutes,
         loggedMinutes: v.staffMinutes.get(s.employeeId) ?? 0,
       };
     }),

@@ -33,7 +33,28 @@ Every response carries `X-Request-Id`. Stack traces and SQL are never returned.
 (8–128 characters of `A-Z a-z 0-9 _ -`). A retry with the same key and body returns the first response with `Idempotent-Replayed: true`;
 the same key with a different body is `422 IDEMPOTENCY_KEY_REUSED`.
 **CSV export**: list and report endpoints that support it take `?format=csv` and need the `export`
-permission; cells that could be read as spreadsheet formulas are neutralised.
+permission; cells that could be read as spreadsheet formulas are neutralised. The employee directory has its
+own route, `GET /employees/export` (`employees:export`): number, name, department, designation, e-mail,
+phone, joining date and status only — never PAN, bank details or pay.
+**Documents made from other records** (delivery challan → invoice, purchase return → vendor credit,
+project → invoice, recurring profile → invoice or bill) are created as **drafts** through the owning module's
+normal create path, in the same transaction as the link. Whether a challan counts as *invoiced*, a return
+as *credited* or project time as *billed* is derived from that document while it is not void, never stored:
+voiding it, or deleting the draft, frees the source. A recurring occurrence, by contrast, is never made
+again once made, even if its draft is deleted (D-44). One-invoice responses (not the list) carry
+`origins: { kind: 'recurring_invoice' | 'delivery_challan' | 'project', id, number }[]`, where `number` is the
+profile name, the challan number or the project name; a challan is listed on the invoice it is currently
+linked to. One-bill responses carry `origins: { kind: 'recurring_bill', id, number, name }[]` (profile number
+and name). The app uses them to link back to where a document came from.
+`POST /projects/{id}/invoice` takes an optional `lineLayout`:
+`project`, `task`, `staff` or `entry` — one line for the whole project, one per task, one per staff member,
+or one per time entry. Project hours allow all four, task hours `task` or `entry`, staff hours `staff` or
+`entry` (an invoice line has one rate). The default is `task`, or `staff` for staff hours; a fixed-cost
+project takes none.
+**Recurring invoices and bills** are also made by the worker job `recurring.sweep` (every 15 minutes, every
+active organisation, as the system actor). Each occurrence is made at most once — a run row is unique per
+(profile, occurrence date) — whether the pass is the job's, a retry or "Create due now" (D-44). A generated
+bill is numbered `<profile number>/<YYYYMMDD>` (D-45).
 
 ## 3. Error codes
 
@@ -79,6 +100,16 @@ permission; cells that could be read as spreadsheet formulas are neutralised.
 | `estimate_expired`, `estimate_has_documents`, `sales_order_line_unknown`, `sales_order_mixed`, `sales_order_other_customer`, `sales_order_not_open`, `order_quantity_exceeded`, `order_invoiced`, `order_fully_invoiced`, `order_has_draft_invoices` (plus `invalid_date`) | Estimates, sales orders, invoices that bill an order |
 | `purchase_order_line_unknown`, `purchase_order_mixed`, `purchase_order_other_vendor`, `purchase_order_not_open`, `order_quantity_exceeded`, `order_billed`, `order_fully_billed`, `order_has_draft_bills` | Purchase orders, bills that bill an order |
 | `file_empty`, `file_too_large`, `file_type_not_allowed`, `attachment_limit`, `attachment_duplicate` (an oversized body is refused earlier with 413 `PAYLOAD_TOO_LARGE`). Uploading needs `edit`, removing needs `delete`, each on documents and on the record's own module (D-38, D-40) | Attachments |
+| `challan_not_open`, `challan_invoiced` (plus the invoice line and GST rules; nothing is posted, D-46) | Delivery challans |
+| `recurring_stopped`, `nothing_due`, `start_date_past` (plus `invalid_date` and the invoice rules) | Recurring invoices |
+| `recurring_bill_stopped`, `nothing_due` (plus `invalid_date` and the bill rules) | Recurring bills |
+| `bill_not_approved`, `bill_line_unknown`, `bill_line_repeated`, `return_quantity_exceeded`, `purchase_return_not_returned`, `purchase_return_credited` (plus `bill_unknown`, `invalid_date`) | Purchase returns |
+| `budget_lines_required` (plus `account_unknown`, `account_not_allowed`, `account_inactive`; a wrong number of amounts, a repeated account or an out-of-range `through` is 400 `VALIDATION_FAILED`) | Budgets |
+| `bank_account_number_required`, `invalid_exit_date`, `employee_inactive`; deleting an employee used on a payroll run, project or timesheet is 409 `CONFLICT` with `details.rule` = `employee_in_use` | Employees |
+| `payroll_empty`, `payroll_period_overlap`, `duplicate_employee`, `employee_unknown`, `invalid_period`, `net_pay_negative`, `deductions_account_required`, `deductions_account_same_as_payable`, `already_paid`, `nothing_to_pay` (plus `employee_inactive`, `account_unknown`, `account_not_allowed`, `account_inactive`, `invalid_date`, and `period_locked` from the posting service) | Payroll runs (manual; nothing statutory is calculated, D-50) |
+| `fixed_cost_required`, `fixed_cost_not_applicable`, `fixed_cost_below_invoiced`, `hourly_rate_required`, `hourly_rate_not_applicable`, `budget_hours_required`, `budget_amount_required`, `budget_inconsistent`, `billing_method_locked`, `customer_locked`, `duplicate_in_list`, `employee_unknown`, `task_unknown`; 409 `CONFLICT` with `details.rule` = `project_in_use`, `task_in_use`, `staff_in_use`, `staff_duplicate` | Projects, tasks and staff |
+| `project_unknown`, `project_inactive`, `task_inactive`, `not_project_staff`, `future_date`, `daily_limit_exceeded` (plus `task_unknown`, `employee_unknown`, `employee_inactive`) | Time entries |
+| `nothing_to_invoice`, `fully_invoiced`, `rate_missing`, `amount_above_remaining`, `amount_not_applicable`, `period_not_applicable`, `line_layout_not_allowed`, `line_layout_not_applicable` | Invoicing a project (`POST /projects/{id}/invoice`) |
 
 The authoritative list is in the services (`businessRule('<rule>', …)`); new rules are added there.
 
@@ -88,6 +119,21 @@ Roles `admin`, `accountant`, `staff`, `viewer` (mapped from the suite role, DECI
 `/api/v1` operation declares `x-permission` (`resource:action`) in the OpenAPI document; only these are
 member-level (any signed-in member with a seat): `GET /me`, `GET /sessions`, `DELETE /sessions/{id}`,
 `GET|PUT /settings/preferences/me`, `GET /gst/states`, `POST /gst/gstin-check`. A test enforces this list.
+
+Employee records and payroll have their own resources, `employees` and `payroll`, granted to admin and
+accountant only; staff and viewer get 403 on every employees and payroll endpoint (D-49, owner approval
+required). Budgets use `accounting`, delivery challans and recurring invoices `sales`, purchase returns and
+recurring bills `purchases`, projects and time entries `projects`. Some operations check a second permission
+in the backend:
+
+- `POST /projects/{id}/invoice` needs `projects:create` **and** `sales:create`.
+- A recurring invoice profile that approves its invoices automatically (`autoApprove`) can be created,
+  changed or resumed only with `sales:approve`, a recurring bill profile with `autoApprove` only with
+  `purchases:approve` (403 `FORBIDDEN` otherwise). Invoices or bills that such a profile makes when a user
+  without the approve permission clicks "Create due now" stay drafts, and the profile records why (D-55);
+  the scheduler approves them.
+- `GET /projects/staff-options` (`projects:view`) returns active employees' id, number and name only; project
+  and time-entry responses name employees the same way, never with pay, bank, PAN or contact details.
 
 ## 5. Event catalogue
 
@@ -110,6 +156,9 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | `customers.customer.updated` | 1 | customer | A customer was changed (including status). |
 | `documents.attachment.added` | 1 | attachment | A file was attached to a record. |
 | `documents.attachment.removed` | 1 | attachment | An attached file was removed (the file is deleted from disk). |
+| `employees.payroll_run.approved` | 1 | payroll_run | A manual payroll run was approved and its salary expense posted to the ledger. |
+| `employees.payroll_run.paid` | 1 | payroll_run | The net pay of a payroll run was paid and the payment posted. |
+| `employees.payroll_run.voided` | 1 | payroll_run | A payroll run was voided; its payment and approval postings were reversed. |
 | `expenses.expense.approved` | 1 | expense | An expense was approved and posted to the ledger. |
 | `expenses.expense.reimbursed` | 1 | expense | An employee-paid expense was reimbursed and the payment posted. |
 | `expenses.expense.reimbursement_voided` | 1 | expense | The reimbursement of an expense was voided (its posting reversed); the employee is owed again. |
@@ -118,6 +167,8 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | `expenses.expense.voided` | 1 | expense | An approved expense was voided and its posting reversed. |
 | `inventory.item.created` | 1 | item | An item was created. |
 | `inventory.item.updated` | 1 | item | An item was changed (including status). |
+| `projects.project.created` | 1 | project | A project was created for a customer. |
+| `projects.project.invoiced` | 1 | project | A draft invoice was made from a project (logged hours or part of a fixed price). Nothing is posted until the invoice is approved in Sales. |
 | `purchases.bill.approved` | 1 | bill | A bill was approved (opened) and posted to the ledger. |
 | `purchases.bill.payment_applied` | 1 | bill | A vendor payment or vendor credit was applied to (or released from) a bill. |
 | `purchases.bill.voided` | 1 | bill | A bill was voided and its posting reversed. |
@@ -127,6 +178,10 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | `purchases.purchase_order.issued` | 1 | purchase_order | A purchase order was issued to the vendor and can be billed. |
 | `purchases.purchase_order.reopened` | 1 | purchase_order | A closed purchase order is open again (reopened by hand, or a bill against it was voided). |
 | `purchases.purchase_order.voided` | 1 | purchase_order | A purchase order was cancelled (voided). |
+| `purchases.purchase_return.credited` | 1 | purchase_return | A draft vendor credit was created from a purchase return. |
+| `purchases.purchase_return.returned` | 1 | purchase_return | Goods on a purchase return were sent back to the vendor (nothing is posted). |
+| `purchases.purchase_return.voided` | 1 | purchase_return | A purchase return was voided; its quantities can be returned again. |
+| `purchases.recurring_bill.bill_created` | 1 | recurring_bill | A recurring bill profile created the bill of one occurrence (a draft; approved separately when the profile says so). |
 | `purchases.vendor_credit.applied` | 1 | vendor_credit | Vendor credit balance was applied to (or released from) bills. |
 | `purchases.vendor_credit.approved` | 1 | vendor_credit | A vendor credit was approved and posted (reduces the payable and input tax). |
 | `purchases.vendor_credit.refunded` | 1 | vendor_credit | A refund was received from the vendor against a vendor credit and posted. |
@@ -135,6 +190,12 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | `sales.credit_note.approved` | 1 | credit_note | A credit note was approved and posted (reduces the customer receivable and output tax). |
 | `sales.credit_note.refunded` | 1 | credit_note | Part of a credit note was refunded to the customer and posted. |
 | `sales.credit_note.voided` | 1 | credit_note | A credit note was voided and its posting reversed. |
+| `sales.delivery_challan.delivered` | 1 | delivery_challan | The goods of a delivery challan were delivered. |
+| `sales.delivery_challan.invoiced` | 1 | delivery_challan | A delivery challan was converted into a draft invoice. |
+| `sales.delivery_challan.issued` | 1 | delivery_challan | A delivery challan was marked as open (goods dispatched to the customer; nothing is posted). |
+| `sales.delivery_challan.reopened` | 1 | delivery_challan | A delivered or returned challan was converted back to open. |
+| `sales.delivery_challan.returned` | 1 | delivery_challan | The goods of a delivery challan came back from the customer. |
+| `sales.delivery_challan.voided` | 1 | delivery_challan | A delivery challan was voided. |
 | `sales.estimate.accepted` | 1 | estimate | The customer accepted an estimate. |
 | `sales.estimate.converted` | 1 | estimate | An estimate was converted into a draft invoice or sales order. |
 | `sales.estimate.declined` | 1 | estimate | The customer declined an estimate. |
@@ -144,6 +205,10 @@ at least once to handlers, which run at most once per event (`processed_events`)
 | `sales.invoice.voided` | 1 | invoice | An invoice was voided and its posting reversed. |
 | `sales.payment.recorded` | 1 | customer_payment | A customer payment was recorded and posted. |
 | `sales.payment.voided` | 1 | customer_payment | A customer payment was voided; allocations were removed and the posting reversed. |
+| `sales.recurring_invoice.expired` | 1 | recurring_invoice | A recurring invoice profile has no occurrences left (its end date has passed). |
+| `sales.recurring_invoice.invoice_created` | 1 | recurring_invoice | A recurring invoice profile made the invoice of one occurrence (as a draft; approval, when the profile asks for it, follows separately). |
+| `sales.recurring_invoice.resumed` | 1 | recurring_invoice | A stopped recurring invoice profile was resumed. |
+| `sales.recurring_invoice.stopped` | 1 | recurring_invoice | A recurring invoice profile was stopped: no invoices are made until it is resumed. |
 | `sales.sales_order.closed` | 1 | sales_order | A sales order was closed: fully invoiced (automatic) or closed by hand. |
 | `sales.sales_order.confirmed` | 1 | sales_order | A sales order was confirmed and can be invoiced. |
 | `sales.sales_order.reopened` | 1 | sales_order | A closed sales order is open again (reopened by hand, or an invoice against it was voided). |

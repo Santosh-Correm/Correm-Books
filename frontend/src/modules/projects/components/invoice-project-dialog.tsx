@@ -8,13 +8,40 @@ import { notify } from '@/components/feedback/toast';
 import { FormField } from '@/components/forms/form-field';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { Input, NativeSelect } from '@/components/ui/input';
 import { todayIso } from '@/utils/dates';
 import { billingMethodLabel, invoicePath, projectApi, projectKeys, timeKeys, type Project, type ProjectBillingSummary, type ProjectInvoiceBody } from '../api';
 import { cleanNumber } from '../lib/project-form';
 import { decimalHours, formatMinutes } from '../lib/duration';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+type LineLayout = NonNullable<ProjectInvoiceBody['lineLayout']>;
+type TimeMethod = Exclude<Project['billingMethod'], 'fixed_cost'>;
+
+/** "Show time on the invoice as": the backend allows only layouts where each line has one rate. */
+const LAYOUT_OPTIONS: Record<TimeMethod, { value: LineLayout; label: string }[]> = {
+  project_hours: [
+    { value: 'task', label: 'One line per task' },
+    { value: 'project', label: 'One line for the project' },
+    { value: 'staff', label: 'One line per staff member' },
+    { value: 'entry', label: 'One line per time entry' },
+  ],
+  task_hours: [
+    { value: 'task', label: 'One line per task' },
+    { value: 'entry', label: 'One line per time entry' },
+  ],
+  staff_hours: [
+    { value: 'staff', label: 'One line per staff member' },
+    { value: 'entry', label: 'One line per time entry' },
+  ],
+};
+
+const RATE_NOTE: Record<TimeMethod, string> = {
+  project_hours: 'Every line is at the project’s hourly rate.',
+  task_hours: 'Each line is at its task’s rate.',
+  staff_hours: 'Each line is at its staff member’s rate.',
+};
 const AMOUNT = /^(0|[1-9]\d{0,14})(\.\d{1,2})?$/;
 
 /**
@@ -33,13 +60,16 @@ export function InvoiceProjectDialog({ open, onOpenChange, project, summary }: {
 function InvoiceForm({ project, summary, onClose }: { project: Project; summary: ProjectBillingSummary | undefined; onClose: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const fixed = project.billingMethod === 'fixed_cost';
+  const method = project.billingMethod === 'fixed_cost' ? null : project.billingMethod;
+  const fixed = method === null;
+  const layouts = method ? LAYOUT_OPTIONS[method] : [];
   const today = todayIso();
+  const [lineLayout, setLineLayout] = useState<LineLayout | ''>(layouts[0]?.value ?? '');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState(today);
   const [invoiceDate, setInvoiceDate] = useState(today);
   const [amount, setAmount] = useState(summary?.remainingFixedAmount ?? '');
-  const [errors, setErrors] = useState<{ from?: string; to?: string; invoiceDate?: string; amount?: string }>({});
+  const [errors, setErrors] = useState<{ from?: string; to?: string; invoiceDate?: string; amount?: string; lineLayout?: string }>({});
   const [failure, setFailure] = useState<string | null>(null);
 
   const create = useMutation({
@@ -58,6 +88,7 @@ function InvoiceForm({ project, summary, onClose }: { project: Project; summary:
     onError: (err) => {
       const e = asApiError(err);
       if (e.rule === 'amount_above_remaining' || e.rule === 'fully_invoiced') setErrors({ amount: e.message });
+      else if (e.rule === 'line_layout_not_allowed') setErrors({ lineLayout: e.message });
       else if (e.fieldIssues.length > 0) {
         const next: typeof errors = {};
         for (const i of e.fieldIssues) {
@@ -84,6 +115,7 @@ function InvoiceForm({ project, summary, onClose }: { project: Project; summary:
       if (from && to && from > to) next.to = 'The end of the period cannot be before its start';
       if (from) body.from = from;
       if (to) body.to = to;
+      if (lineLayout) body.lineLayout = lineLayout;
     }
     setErrors(next);
     setFailure(null);
@@ -144,12 +176,18 @@ function InvoiceForm({ project, summary, onClose }: { project: Project; summary:
         <FormField label="Invoice date" required error={errors.invoiceDate}>
           {(f) => <Input {...f} type="date" value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setErrors((x) => ({ ...x, invoiceDate: undefined })); }} />}
         </FormField>
-        {!fixed && (
-          <p className="text-xs text-muted-foreground">
-            {project.billingMethod === 'project_hours' && 'One line for all the hours at the project’s hourly rate.'}
-            {project.billingMethod === 'task_hours' && 'One line per task, at each task’s rate.'}
-            {project.billingMethod === 'staff_hours' && 'One line per staff member, at each person’s rate.'} Hours are the logged minutes ÷ 60, to 2 decimals. Voiding or deleting the invoice makes the time unbilled again.
-          </p>
+        {method && (
+          <FormField label="Show time on the invoice as" error={errors.lineLayout} hint={`${RATE_NOTE[method]} Hours are the logged minutes ÷ 60, to 2 decimals. Voiding or deleting the invoice makes the time unbilled again.`}>
+            {(f) => (
+              <NativeSelect {...f} value={lineLayout} onChange={(e) => { setLineLayout(e.target.value as LineLayout); setErrors((x) => ({ ...x, lineLayout: undefined })); }}>
+                {layouts.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
         )}
       </form>
     </DialogContent>

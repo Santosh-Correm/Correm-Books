@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import { ConfirmDialog } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -24,6 +25,7 @@ import { formatDate } from '@/utils/dates';
 import type { Account } from '../api';
 import { budgetApi, budgetKeys, type Budget, type BudgetCreateBody, type BudgetFiscalYear, type BudgetFiscalYears } from '../budget-api';
 import {
+  BUDGET_SECTIONS,
   PERIOD_COUNT,
   PERIOD_OPTIONS,
   blankAmounts,
@@ -36,6 +38,10 @@ import {
   periodColumns,
   sectionOf,
   sumInputs,
+  groupOf,
+  isBudgetSection,
+  type BudgetGroup,
+  type BudgetSection,
   type PeriodColumn,
   type PeriodKind,
 } from '../budget-grid';
@@ -49,21 +55,29 @@ const lineSchema = z.object({
   accountId: z.string(),
   name: z.string(),
   code: z.string().nullable(),
-  type: z.string(),
+  type: z.enum(['income', 'expense', 'asset', 'liability', 'equity']),
   isActive: z.boolean(),
   amounts: z.array(z.string().refine(isValidAmountInput, AMOUNT_MESSAGE)),
 });
 
-const schema = z.object({
-  name: z.string().trim().min(1, 'Enter a name for the budget.').max(100, 'At most 100 characters.'),
-  fiscalYear: z.string().regex(/^\d{4}$/, 'Choose the financial year.'),
-  period: z.enum(['monthly', 'quarterly', 'half_yearly', 'yearly']),
-  notes: z.string().max(2000, 'At most 2000 characters.'),
-  lines: z.array(lineSchema).min(1, 'Add at least one income or expense account.').max(500, 'At most 500 accounts.'),
-});
+const schema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a name for the budget.').max(100, 'At most 100 characters.'),
+    fiscalYear: z.string().regex(/^\d{4}$/, 'Choose the financial year.'),
+    period: z.enum(['monthly', 'quarterly', 'half_yearly', 'yearly']),
+    notes: z.string().max(2000, 'At most 2000 characters.'),
+    /** Zoho's two checkboxes: which kinds of account the grid offers (not sent; the lines are). */
+    includePnl: z.boolean(),
+    includeBalanceSheet: z.boolean(),
+    lines: z.array(lineSchema).min(1, 'Add at least one account.').max(500, 'At most 500 accounts.'),
+  })
+  .refine((v) => v.includePnl || v.includeBalanceSheet, { path: ['includePnl'], error: 'Choose income and expense accounts, asset, liability and equity accounts, or both.' });
 
 type Values = z.infer<typeof schema>;
 type LineValues = Values['lines'][number];
+
+const GROUP_FIELD: Readonly<Record<BudgetGroup, 'includePnl' | 'includeBalanceSheet'>> = { pnl: 'includePnl', balance_sheet: 'includeBalanceSheet' };
+const GROUP_NAME: Readonly<Record<BudgetGroup, string>> = { pnl: 'income and expense', balance_sheet: 'asset, liability and equity' };
 
 const ADJUST = /^-?(0|[1-9]\d{0,3})(\.\d{1,2})?$/;
 function adjustError(v: string): string | undefined {
@@ -105,7 +119,10 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
   const [pendingPeriod, setPendingPeriod] = useState<PeriodKind | null>(null);
   const [adjust, setAdjust] = useState('');
   const [confirmPrefill, setConfirmPrefill] = useState(false);
+  const [pendingGroup, setPendingGroup] = useState<BudgetGroup | null>(null);
 
+  const savedLines = budget?.lines.map((l): LineValues => ({ accountId: l.accountId, name: l.account.name, code: l.account.code, type: l.account.type, isActive: l.account.isActive, amounts: [...l.amounts] })) ?? [];
+  const hasBalanceSheet = savedLines.some((l) => groupOf(l.type) === 'balance_sheet');
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: budget
@@ -114,9 +131,12 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
           fiscalYear: String(budget.fiscalYear.startYear),
           period: budget.period,
           notes: budget.notes ?? '',
-          lines: budget.lines.map((l) => ({ accountId: l.accountId, name: l.account.name, code: l.account.code, type: l.account.type, isActive: l.account.isActive, amounts: [...l.amounts] })),
+          // An existing budget shows the kinds of account it holds (income and expenses when it holds nothing else).
+          includePnl: savedLines.some((l) => groupOf(l.type) === 'pnl') || !hasBalanceSheet,
+          includeBalanceSheet: hasBalanceSheet,
+          lines: savedLines,
         }
-      : { name: '', fiscalYear: String(years.current.startYear), period: 'monthly', notes: '', lines: [] },
+      : { name: '', fiscalYear: String(years.current.startYear), period: 'monthly', notes: '', includePnl: true, includeBalanceSheet: false, lines: [] },
     mode: 'onTouched',
   });
   const { register, control, handleSubmit, setValue, setError, getValues, formState } = form;
@@ -125,6 +145,7 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
   const period = useWatch({ control, name: 'period' });
   const fiscalYear = useWatch({ control, name: 'fiscalYear' });
   const lines = useWatch({ control, name: 'lines' });
+  const [includePnl, includeBalanceSheet] = useWatch({ control, name: ['includePnl', 'includeBalanceSheet'] });
   const count = PERIOD_COUNT[period];
 
   // Year options: the organisation's years, plus the budget's own year if it is older or newer.
@@ -183,7 +204,7 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
         fiscalYear: Number(v.fiscalYear),
         period: v.period,
         notes: v.notes.trim() || null,
-        lines: v.lines.map((l) => ({ accountId: l.accountId, amounts: l.amounts.map((a) => parseAmountInput(a) ?? a) })),
+        lines: v.lines.filter((l) => (groupOf(l.type) === 'pnl' ? v.includePnl : v.includeBalanceSheet)).map((l) => ({ accountId: l.accountId, amounts: l.amounts.map((a) => parseAmountInput(a) ?? a) })),
       });
     },
     () => { setFormError({ title: 'Not saved', message: 'Some details need attention. They are marked below.' }); },
@@ -223,9 +244,24 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
 
   const ids = useMemo(() => new Set(lines.map((l) => l.accountId)), [lines]);
   const addAccount = (account: Account | null) => {
-    if (!account || ids.has(account.id)) return;
+    if (!account || ids.has(account.id) || !isBudgetSection(account.type)) return;
     append({ accountId: account.id, name: account.name, code: account.code, type: account.type, isActive: account.isActive, amounts: blankAmounts(count) });
   };
+
+  /** Zoho's checkboxes: turning a kind of account off removes its accounts from the budget (after asking when there are any). */
+  const linesOf = (group: BudgetGroup) => getValues('lines').flatMap((l, i) => (groupOf(l.type) === group ? [i] : []));
+  const toggleGroup = (group: BudgetGroup, on: boolean) => {
+    if (!on && linesOf(group).length > 0) {
+      setPendingGroup(group);
+      return;
+    }
+    setValue(GROUP_FIELD[group], on, { shouldDirty: true, shouldValidate: true });
+  };
+  const dropGroup = (group: BudgetGroup) => {
+    remove(linesOf(group));
+    setValue(GROUP_FIELD[group], false, { shouldDirty: true, shouldValidate: true });
+  };
+  const pendingCount = pendingGroup ? lines.filter((l) => groupOf(l.type) === pendingGroup).length : 0;
 
   const linesError = errors.lines?.message ?? errors.lines?.root?.message;
 
@@ -233,7 +269,7 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
     <PageContainer>
       <PageHeader
         title={title}
-        description="Enter the amount you plan to earn or spend on each account in each period. Budgets never post to the ledger; Budget vs Actuals compares them with the books."
+        description="Enter the amount you plan to earn or spend on each account in each period, and optionally how much you plan asset, liability and equity accounts to move. Budgets never post to the ledger; Budget vs Actuals compares them with the books."
         breadcrumbs={crumbs}
       />
       <UnsavedChangesGuard when={isDirty && !saved} />
@@ -281,6 +317,26 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
               <FormField label="Notes" error={errors.notes?.message} hint="Optional: assumptions behind the figures." className="md:col-span-2">
                 {(f) => <Textarea {...f} {...register('notes')} maxLength={2000} rows={2} />}
               </FormField>
+              <fieldset className="md:col-span-2" aria-describedby={errors.includePnl ? 'budget-kinds-error' : 'budget-kinds-hint'}>
+                <legend className="mb-2 text-sm font-medium text-foreground">Accounts to budget</legend>
+                <div className="flex flex-wrap gap-x-8 gap-y-2">
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="budget-include-pnl" checked={includePnl} onCheckedChange={(on) => { toggleGroup('pnl', on); }} />
+                    <Label htmlFor="budget-include-pnl" className="text-sm text-foreground">Income and expense accounts</Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="budget-include-bs" checked={includeBalanceSheet} onCheckedChange={(on) => { toggleGroup('balance_sheet', on); }} />
+                    <Label htmlFor="budget-include-bs" className="text-sm text-foreground">Asset, liability and equity accounts</Label>
+                  </div>
+                </div>
+                {errors.includePnl?.message ? (
+                  <p id="budget-kinds-error" className="mt-1 text-xs font-medium text-danger">{errors.includePnl.message}</p>
+                ) : (
+                  <p id="budget-kinds-hint" className="mt-1 text-xs text-muted-foreground">
+                    For asset, liability and equity accounts, budget the net movement you plan in each period (for example the increase in a bank loan), not the closing balance.
+                  </p>
+                )}
+              </fieldset>
             </FormSection>
             {year && (
               <p className="mt-4 text-[13px] text-muted-foreground">
@@ -320,7 +376,19 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
           </CardBody>
         </Card>
 
-        <BudgetGrid control={control} register={register} setValue={setValue} errors={errors} columns={columns} fieldKeys={fields.map((f) => f.id)} onRemove={remove} onAdd={addAccount} takenIds={ids} />
+        <BudgetGrid
+          control={control}
+          register={register}
+          setValue={setValue}
+          errors={errors}
+          columns={columns}
+          fieldKeys={fields.map((f) => f.id)}
+          onRemove={remove}
+          onAdd={addAccount}
+          takenIds={ids}
+          includePnl={includePnl}
+          includeBalanceSheet={includeBalanceSheet}
+        />
         {linesError && <InlineAlert tone="danger">{linesError}</InlineAlert>}
 
         <FormActions>
@@ -344,6 +412,17 @@ function BudgetForm({ years, budget, title, crumbs }: { years: BudgetFiscalYears
         onConfirm={() => {
           if (pendingPeriod) applyPeriod(pendingPeriod);
           setPendingPeriod(null);
+        }}
+      />
+      <ConfirmDialog
+        open={pendingGroup !== null}
+        onOpenChange={(o) => { if (!o) setPendingGroup(null); }}
+        title={`Remove the ${pendingGroup ? GROUP_NAME[pendingGroup] : ''} accounts?`}
+        description={`${String(pendingCount)} ${pendingCount === 1 ? 'account is' : 'accounts are'} removed from the budget with ${pendingCount === 1 ? 'its' : 'their'} amounts. Nothing is saved until you save the budget.`}
+        confirmLabel="Remove accounts"
+        onConfirm={() => {
+          if (pendingGroup) dropGroup(pendingGroup);
+          setPendingGroup(null);
         }}
       />
       <ConfirmDialog
@@ -388,16 +467,24 @@ interface GridProps {
   onRemove: (index: number) => void;
   onAdd: (account: Account | null) => void;
   takenIds: ReadonlySet<string>;
+  includePnl: boolean;
+  includeBalanceSheet: boolean;
 }
 
-function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, onRemove, onAdd, takenIds }: GridProps) {
+const SECTION_COPY: Readonly<Record<BudgetSection, { add: string; total: string }>> = {
+  income: { add: 'Add an income account', total: 'Total income' },
+  expense: { add: 'Add an expense account', total: 'Total expenses' },
+  asset: { add: 'Add an asset account', total: 'Total assets' },
+  liability: { add: 'Add a liability account', total: 'Total liabilities' },
+  equity: { add: 'Add an equity account', total: 'Total equity' },
+};
+
+function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, onRemove, onAdd, takenIds, includePnl, includeBalanceSheet }: GridProps) {
   const lines = useWatch({ control, name: 'lines' });
   const count = columns.length;
   const order = lines.map((_, i) => i).sort((a, b) => compareAccounts(lines[a] as LineValues, lines[b] as LineValues));
-  const bySection = (s: 'income' | 'expense' | 'other') => order.filter((i) => sectionOf(lines[i]?.type ?? '') === s);
-  const income = bySection('income');
-  const expense = bySection('expense');
-  const other = bySection('other');
+  const bySection = (s: BudgetSection) => order.filter((i) => { const l = lines[i]; return !!l && sectionOf(l.type) === s; });
+  const shown = BUDGET_SECTIONS.filter((s) => (s.group === 'pnl' ? includePnl : includeBalanceSheet));
   const totals = gridTotals(lines.map((l) => ({ section: sectionOf(l.type), amounts: l.amounts })), count);
   const invalidCells = lines.some((l) => l.amounts.some((a) => !isValidAmountInput(a)));
   const width = count + 3;
@@ -455,7 +542,7 @@ function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, o
     );
   };
 
-  const totalRow = (label: string, values: string[], total: string, strong = false) => (
+  const totalRow = (label: string, values: readonly string[], total: string, strong = false) => (
     <tr className={cn('border-b border-border bg-surface-muted', strong && 'font-semibold')}>
       <th scope="row" className="sticky left-0 z-[1] bg-surface-muted px-3 py-2.5 text-left">{label}</th>
       {values.map((v, p) => (
@@ -476,7 +563,7 @@ function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, o
     </tr>
   );
 
-  const addRow = (type: 'income' | 'expense', label: string) => (
+  const addRow = (type: BudgetSection, label: string) => (
     <tr className="border-b border-border">
       <td colSpan={width} className="px-3 py-2.5">
         <AccountPicker
@@ -511,22 +598,16 @@ function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, o
             </tr>
           </thead>
           <tbody>
-            {sectionHeader('Income')}
-            {income.map(row)}
-            {addRow('income', 'Add an income account')}
-            {totalRow('Total income', totals.income, totals.incomeTotal)}
-            {sectionHeader('Expenses')}
-            {expense.map(row)}
-            {addRow('expense', 'Add an expense account')}
-            {totalRow('Total expenses', totals.expense, totals.expenseTotal)}
-            {other.length > 0 && (
-              <>
-                {sectionHeader('No longer income or expense accounts (remove before saving)')}
-                {other.map(row)}
-              </>
-            )}
+            {shown.map((s) => (
+              <Fragment key={s.key}>
+                {sectionHeader(s.label)}
+                {bySection(s.key).map(row)}
+                {addRow(s.key, SECTION_COPY[s.key].add)}
+                {totalRow(SECTION_COPY[s.key].total, totals[s.key].periods, totals[s.key].total)}
+              </Fragment>
+            ))}
           </tbody>
-          <tfoot>{totalRow('Net profit/loss', totals.net, totals.netTotal, true)}</tfoot>
+          {includePnl && <tfoot>{totalRow('Net profit/loss', totals.net.periods, totals.net.total, true)}</tfoot>}
         </table>
       </div>
       {invalidCells ? (
@@ -534,7 +615,10 @@ function BudgetGrid({ control, register, setValue, errors, columns, fieldKeys, o
           Amounts marked in red are not valid. {AMOUNT_MESSAGE}
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">Blank amounts count as zero. Income accounts include other income; expenses include cost of goods sold and other expenses.</p>
+        <p className="text-xs text-muted-foreground">
+          Blank amounts count as zero.{includePnl ? ' Income accounts include other income; expenses include cost of goods sold and other expenses.' : ''}
+          {includeBalanceSheet ? ' Asset, liability and equity amounts are the planned net movement of each period (assets: increase; liabilities and equity: increase), and never enter net profit.' : ''}
+        </p>
       )}
     </div>
   );

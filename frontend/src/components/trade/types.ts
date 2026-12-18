@@ -33,6 +33,8 @@ export interface LinkedDoc {
   status?: string;
   path: string;
   kind: string;
+  /** The area the linked page belongs to when it is not the document's own; without view access the number shows without a link. */
+  resource?: Resource;
 }
 
 /** A saved document in shared terms (each module's adapter maps its own DTO). */

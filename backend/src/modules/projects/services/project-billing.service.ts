@@ -12,10 +12,14 @@ import {
   MissingRateError,
   remainingFixedAmount,
   unbilledValue,
+  type BudgetLineInput,
   type BudgetUsage,
   type RateBook,
   type TimeBillingMethod,
   type TimeLineGroup,
+  defaultLineLayout,
+  LINE_LAYOUTS,
+  type LineLayout,
 } from '../domain/time-billing.js';
 import { ProjectEvents } from '../events/project.events.js';
 import { ProjectRepository, type ProjectFull, type ProjectInvoiceRow } from '../repositories/project.repository.js';
@@ -23,6 +27,9 @@ import { TimeEntryRepository } from '../repositories/time-entry.repository.js';
 import type { ProjectInvoiceInput } from '../validators/project.schema.js';
 import { emitProjectEvent } from './project.service.js';
 import { staffDirectory } from './staff-directory.js';
+
+const LAYOUT_LABELS: Record<LineLayout, string> = { project: 'one line for the project', task: 'one line per task', staff: 'one line per staff member', entry: 'one line per time entry' };
+const METHOD_LABELS: Record<TimeBillingMethod, string> = { project_hours: 'project hours', task_hours: 'task hours', staff_hours: 'staff hours' };
 
 type InvoiceLine = Parameters<typeof invoiceService.createIn>[1]['lines'][number];
 type CreatedInvoice = Awaited<ReturnType<typeof invoiceService.createIn>>;
@@ -120,6 +127,7 @@ export class ProjectBillingService {
       budget: budgetUsage(
         { type: project.budgetType, minutes: project.budgetMinutes, amount: moneyOrNull(project.budgetAmount) },
         { loggedMinutes: total.loggedMinutes, invoicedAmount, unbilledValue: estimate.value },
+        this.budgetLines(project, byTask, byStaff, names),
       ),
       invoices: await this.projects.invoices(ctx.db, ctx.organisationId, id),
       tasks: [...byTask].map(([taskId, b]) => ({ taskId, name: book.tasks.get(taskId)?.name ?? 'Task', ...b })).sort((a, b) => a.name.localeCompare(b.name)),
@@ -171,8 +179,31 @@ export class ProjectBillingService {
 
   // ---- internals ----------------------------------------------------------------
 
+  /**
+   * Hours per task / per staff budgets: every task (or staff member) of the
+   * project with its budget and the minutes logged on it — plus anyone with
+   * time who is no longer listed — ordered by name.
+   */
+  private budgetLines(project: ProjectFull, byTask: ReadonlyMap<string, Breakdown>, byStaff: ReadonlyMap<string, Breakdown>, names: ReadonlyMap<string, string>): BudgetLineInput[] {
+    const byName = (a: BudgetLineInput, b: BudgetLineInput) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    if (project.budgetType === 'hours_per_task') {
+      const lines = project.tasks.map((t) => ({ id: t.id, name: t.name, budgetMinutes: t.budgetMinutes, usedMinutes: byTask.get(t.id)?.loggedMinutes ?? 0 }));
+      const listed = new Set(lines.map((l) => l.id));
+      for (const [taskId, b] of byTask) if (!listed.has(taskId)) lines.push({ id: taskId, name: 'Task', budgetMinutes: null, usedMinutes: b.loggedMinutes });
+      return lines.sort(byName);
+    }
+    if (project.budgetType === 'hours_per_staff') {
+      const lines = project.staff.map((s) => ({ id: s.employeeId, name: names.get(s.employeeId) ?? 'Employee', budgetMinutes: s.budgetMinutes, usedMinutes: byStaff.get(s.employeeId)?.loggedMinutes ?? 0 }));
+      const listed = new Set(lines.map((l) => l.id));
+      for (const [employeeId, b] of byStaff) if (!listed.has(employeeId)) lines.push({ id: employeeId, name: names.get(employeeId) ?? 'Employee', budgetMinutes: null, usedMinutes: b.loggedMinutes });
+      return lines.sort(byName);
+    }
+    return [];
+  }
+
   private rateBook(project: ProjectFull, names: ReadonlyMap<string, string>): RateBook {
     return {
+      projectName: project.projectName,
       projectRate: plainOrNull(project.hourlyRate),
       tasks: new Map(project.tasks.map((t) => [t.id, { name: t.name, rate: plainOrNull(t.ratePerHour) }])),
       staff: new Map(project.staff.map((s) => [s.employeeId, { name: names.get(s.employeeId) ?? 'Employee', rate: plainOrNull(s.ratePerHour) }])),
@@ -197,6 +228,11 @@ export class ProjectBillingService {
 
   private async invoiceTime(ctx: TxContext, project: ProjectFull, method: TimeBillingMethod, input: ProjectInvoiceInput): Promise<ProjectInvoiceResult> {
     if (input.amount !== undefined) throw businessRule('amount_not_applicable', 'An amount is entered only for fixed-cost projects; this project bills its unbilled hours.');
+    const layout = input.lineLayout ?? defaultLineLayout(method);
+    if (!LINE_LAYOUTS[method].includes(layout)) {
+      const allowed = LINE_LAYOUTS[method].map((l) => LAYOUT_LABELS[l]).join(' or ');
+      throw businessRule('line_layout_not_allowed', `A project billed on ${METHOD_LABELS[method]} shows its time as ${allowed}: each invoice line has one rate.`, { field: 'lineLayout' });
+    }
     const ids = await this.entries.lockUnbilled(ctx.db, ctx.organisationId, project.id, { from: input.from, to: input.to });
     if (ids.length === 0) {
       throw businessRule('nothing_to_invoice', input.from || input.to ? 'There is no unbilled billable time in this period.' : `Project "${project.projectName}" has no unbilled billable time.`);
@@ -210,6 +246,7 @@ export class ProjectBillingService {
         rows.map((r) => ({ id: r.id, taskId: r.taskId, employeeId: r.employeeId, minutes: r.minutes, workDate: fromDbDate(r.workDate) })),
         this.rateBook(project, names),
         { from: input.from, to: input.to },
+        layout,
       );
     } catch (err) {
       if (err instanceof MissingRateError) {
@@ -238,6 +275,7 @@ export class ProjectBillingService {
 
   private async invoiceFixed(ctx: TxContext, project: ProjectFull, input: ProjectInvoiceInput): Promise<ProjectInvoiceResult> {
     if (input.from || input.to) throw businessRule('period_not_applicable', 'A fixed-cost project is invoiced by amount, not by period.');
+    if (input.lineLayout) throw businessRule('line_layout_not_applicable', 'A fixed-cost project is invoiced as one amount, not by time.', { field: 'lineLayout' });
     const price = moneyOrNull(project.fixedCostAmount) ?? '0.00';
     const invoiced = await this.projects.invoicedAmount(ctx.db, ctx.organisationId, project.id, 'fixed');
     const remaining = remainingFixedAmount(price, invoiced);

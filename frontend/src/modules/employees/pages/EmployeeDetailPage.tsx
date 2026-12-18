@@ -197,7 +197,7 @@ export default function EmployeeDetailPage() {
                 </CardBody>
               </Card>
               <Card>
-                <CardHeader title="Standing monthly pay" description="As entered on this employee. New payroll runs start from these figures; nothing is calculated." />
+                <CardHeader title="Standing monthly pay" description="As entered on this employee. New payroll runs start from these figures. PF, ESI, professional tax and TDS are added by the run only when switched on in Payroll settings." />
                 <CardBody>
                   {e.salaryComponents.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No standing pay recorded. Enter it on the employee, or directly on each payroll run.</p>
@@ -208,6 +208,7 @@ export default function EmployeeDetailPage() {
                           <TR>
                             <TH>Component</TH>
                             <TH>Type</TH>
+                            <TH>Counts toward PF wages</TH>
                             <TH numeric>Amount</TH>
                           </TR>
                         </THead>
@@ -216,18 +217,34 @@ export default function EmployeeDetailPage() {
                             <TR key={c.position}>
                               <TD>{c.name}</TD>
                               <TD>{c.kind === 'earning' ? 'Earning' : 'Deduction'}</TD>
+                              <TD>{c.kind === 'earning' ? (c.pfWage ? 'Yes' : 'No') : '—'}</TD>
                               <TD numeric><Money value={c.amount} /></TD>
                             </TR>
                           ))}
                         </TBody>
                         <TFoot>
-                          <TR><TD colSpan={2}>Gross (earnings)</TD><TD numeric><Money value={e.standingPay.gross} /></TD></TR>
-                          <TR><TD colSpan={2}>Deductions</TD><TD numeric><Money value={e.standingPay.deductions} /></TD></TR>
-                          <TR><TD colSpan={2}>Net pay</TD><TD numeric><Money value={e.standingPay.net} /></TD></TR>
+                          <TR><TD colSpan={3}>Gross (earnings)</TD><TD numeric><Money value={e.standingPay.gross} /></TD></TR>
+                          <TR><TD colSpan={3}>Other deductions</TD><TD numeric><Money value={e.standingPay.deductions} /></TD></TR>
+                          <TR><TD colSpan={3}>Net pay before statutory deductions</TD><TD numeric><Money value={e.standingPay.net} /></TD></TR>
                         </TFoot>
                       </Table>
                     </div>
                   )}
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHeader title="Statutory deductions" description="Used only when switched on in Payroll settings, with the rates your organisation entered. Not verified as statutorily compliant." />
+                <CardBody>
+                  <DescriptionList
+                    items={[
+                      { label: 'Provident fund', value: e.statutory.pfApplicable ? 'Applies' : 'Does not apply' },
+                      { label: 'UAN', value: e.statutory.uan ? <span className="font-mono">{e.statutory.uan}</span> : null },
+                      { label: "Employees' State Insurance", value: e.statutory.esiApplicable ? 'Applies' : 'Does not apply' },
+                      { label: 'ESI number', value: e.statutory.esiNumber ? <span className="font-mono">{e.statutory.esiNumber}</span> : null },
+                      { label: 'Professional tax', value: e.statutory.ptApplicable ? (e.workState ? `Applies (${stateName ?? e.workState})` : 'Applies — set the work location state') : 'Does not apply' },
+                      { label: 'Monthly TDS on salary', value: e.statutory.monthlyTds ? <Money value={e.statutory.monthlyTds} /> : null },
+                    ]}
+                  />
                 </CardBody>
               </Card>
               {e.notes && (
@@ -238,7 +255,7 @@ export default function EmployeeDetailPage() {
               )}
             </div>
             <div className="space-y-6">
-              <StatTile label="Standing net pay" value={<Money value={e.standingPay.net} />} hint={<>Gross <Money value={e.standingPay.gross} /> less deductions <Money value={e.standingPay.deductions} /></>} />
+              <StatTile label="Standing net pay" value={<Money value={e.standingPay.net} />} hint={<>Gross <Money value={e.standingPay.gross} /> less other deductions <Money value={e.standingPay.deductions} />, before statutory deductions</>} />
               <Card>
                 <CardHeader title="Where this employee is used" />
                 <CardBody>

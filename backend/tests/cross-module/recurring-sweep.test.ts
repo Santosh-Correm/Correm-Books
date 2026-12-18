@@ -67,7 +67,11 @@ describe('recurring sweep job', () => {
     expect(invAfter).toMatchObject({ runCount: 1, lastRunDate: addDays(today, 1) });
     expect(invAfter.runs[0]).toMatchObject({ occurrenceDate: addDays(today, 1), createdByType: 'system', invoice: { status: 'draft' } });
     const billAfter = await alpha.ok<Profile>(alpha.get(`/recurring-bills/${bill.id}`));
-    expect(billAfter.runs[0]).toMatchObject({ occurrenceDate: addDays(today, 1), createdByType: 'system', bill: { status: 'draft' } });
+    // Created by an approver without choosing: Open (approved) bills by default.
+    expect(billAfter.runs[0]).toMatchObject({ occurrenceDate: addDays(today, 1), createdByType: 'system', bill: { status: 'open' } });
+    // The generated bill names the profile it came from.
+    const generated = await alpha.ok<{ origins: { kind: string; id: string; name: string }[] }>(alpha.get(`/bills/${billAfter.runs[0]?.bill?.id ?? ''}`));
+    expect(generated.origins).toMatchObject([{ kind: 'recurring_bill', id: bill.id, name: 'Sweep rent' }]);
     const betaAfter = await beta.ok<Profile>(beta.get(`/recurring-invoices/${betaInv.id}`));
     expect(betaAfter.runs[0]).toMatchObject({ createdByType: 'system' });
 

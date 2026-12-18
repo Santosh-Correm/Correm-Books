@@ -23,7 +23,19 @@ import { AFTER_SAVE, UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { cn } from '@/utils/cn';
 import { BILLING_METHODS, projectApi, projectKeys, useStaffOptions, type Project } from '../api';
 import { describeMinutes, formatMinutes, parseDuration } from '../lib/duration';
-import { cloneToForm, emptyProjectForm, emptyTask, projectFormSchema, projectToForm, RULE_FIELDS, toCreateBody, toUpdateBody, type ProjectFormValues } from '../lib/project-form';
+import {
+  BUDGET_TYPES,
+  budgetMinutesOf,
+  cloneToForm,
+  emptyProjectForm,
+  emptyTask,
+  projectFormSchema,
+  projectToForm,
+  RULE_FIELDS,
+  toCreateBody,
+  toUpdateBody,
+  type ProjectFormValues,
+} from '../lib/project-form';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -85,7 +97,10 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
   // keyName: the tasks' own `id` is the saved task's id.
   const tasks = useFieldArray({ control, name: 'tasks', keyName: 'key' });
   const staff = useFieldArray({ control, name: 'staff', keyName: 'key' });
-  const [billingMethod, budgetType, budgetHours, customerLabel, incomeAccountLabel, staffValues] = useWatch({ control, name: ['billingMethod', 'budgetType', 'budgetHours', 'customerLabel', 'incomeAccountLabel', 'staff'] });
+  const [billingMethod, budgetType, budgetHours, customerLabel, incomeAccountLabel, staffValues, taskValues] = useWatch({
+    control,
+    name: ['billingMethod', 'budgetType', 'budgetHours', 'customerLabel', 'incomeAccountLabel', 'staff', 'tasks'],
+  });
   const staffOptions = useStaffOptions();
   const [staffPick, setStaffPick] = useState('');
   const budgetMinutes = budgetType === 'hours' ? parseDuration(budgetHours) : null;
@@ -121,11 +136,17 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
   const addStaff = () => {
     const o = available.find((x) => x.id === staffPick);
     if (!o) return;
-    staff.append({ employeeId: o.id, name: o.name, employeeNumber: o.employeeNumber, employeeActive: true, ratePerHour: '', loggedMinutes: 0 });
+    staff.append({ employeeId: o.id, name: o.name, employeeNumber: o.employeeNumber, employeeActive: true, ratePerHour: '', budgetHours: '', loggedMinutes: 0 });
     setStaffPick('');
   };
   const taskRates = billingMethod === 'task_hours';
   const staffRates = billingMethod === 'staff_hours';
+  const taskBudgets = budgetType === 'hours_per_task';
+  const staffBudgets = budgetType === 'hours_per_staff';
+  /** Sum of the budget hours typed so far (a preview; the project page shows the saved figures). */
+  const budgetTotal = (rows: readonly { budgetHours: string }[]) => rows.reduce((n, r) => n + (budgetMinutesOf(r.budgetHours) ?? 0), 0);
+  const tasksError = errors.tasks?.root?.message ?? errors.tasks?.message;
+  const staffError = errors.staff?.root?.message ?? errors.staff?.message;
 
   return (
     <PageContainer width="narrow">
@@ -215,12 +236,24 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
               <FormField label="Budget" error={errors.budgetType?.message} hint="To follow progress on the project page.">
                 {(f) => (
                   <NativeSelect {...f} {...register('budgetType')}>
-                    <option value="none">No budget</option>
-                    <option value="hours">Total project hours</option>
-                    <option value="amount">Total project cost</option>
+                    {BUDGET_TYPES.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
                   </NativeSelect>
                 )}
               </FormField>
+              {taskBudgets && (
+                <p className="text-[13px] text-foreground-secondary md:col-span-2">
+                  Enter the budget hours of each task in Tasks below{tasks.fields.length > 0 ? ` (total ${formatMinutes(budgetTotal(taskValues))})` : ''}. Logged time is compared with each task’s budget.
+                </p>
+              )}
+              {staffBudgets && (
+                <p className="text-[13px] text-foreground-secondary md:col-span-2">
+                  Enter the budget hours of each person in Staff below{staff.fields.length > 0 ? ` (total ${formatMinutes(budgetTotal(staffValues))})` : ''}. Logged time is compared with each person’s budget.
+                </p>
+              )}
               {budgetType === 'hours' && (
                 <FormField
                   label="Budgeted hours"
@@ -284,6 +317,7 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                       <TH>Task name</TH>
                       <TH>Description</TH>
                       {taskRates && <TH numeric>Rate per hour (₹)</TH>}
+                      {taskBudgets && <TH numeric>Budget hours</TH>}
                       <TH>Billable</TH>
                       {existing && <TH>Status</TH>}
                       <TH className="w-12"><span className="sr-only">Remove</span></TH>
@@ -307,6 +341,20 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                             <TD className="align-top">
                               <Input aria-label={`Task ${String(n)} rate per hour`} aria-invalid={e?.ratePerHour ? true : undefined} {...register(`tasks.${i}.ratePerHour`)} inputMode="decimal" className="w-32 text-right" autoComplete="off" />
                               {e?.ratePerHour?.message && <p className="mt-1 text-xs font-medium text-danger">{e.ratePerHour.message}</p>}
+                            </TD>
+                          )}
+                          {taskBudgets && (
+                            <TD className="align-top">
+                              <Input
+                                aria-label={`Task ${String(n)} budget hours`}
+                                aria-invalid={e?.budgetHours ? true : undefined}
+                                {...register(`tasks.${i}.budgetHours`)}
+                                inputMode="decimal"
+                                placeholder="0:00"
+                                className="ml-auto w-28 text-right"
+                                autoComplete="off"
+                              />
+                              {e?.budgetHours?.message && <p className="mt-1 text-xs font-medium text-danger">{e.budgetHours.message}</p>}
                             </TD>
                           )}
                           <TD className="align-top">
@@ -346,7 +394,7 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                 </Table>
               </div>
             )}
-            {errors.tasks?.root?.message && <p className="text-xs font-medium text-danger">{errors.tasks.root.message}</p>}
+            {tasksError && <p className="text-xs font-medium text-danger" role="alert">{tasksError}</p>}
             <Button variant="outline" size="sm" icon={<AddIcon />} disabled={tasks.fields.length >= 100} onClick={() => { tasks.append(emptyTask()); }}>
               Add task
             </Button>
@@ -363,6 +411,7 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                     <TR>
                       <TH>Staff member</TH>
                       {staffRates && <TH numeric>Rate per hour (₹)</TH>}
+                      {staffBudgets && <TH numeric>Budget hours</TH>}
                       <TH numeric>Logged</TH>
                       <TH className="w-12"><span className="sr-only">Remove</span></TH>
                     </TR>
@@ -384,6 +433,20 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                               {e?.ratePerHour?.message && <p className="mt-1 text-xs font-medium text-danger">{e.ratePerHour.message}</p>}
                             </TD>
                           )}
+                          {staffBudgets && (
+                            <TD className="align-top">
+                              <Input
+                                aria-label={`Budget hours of ${s.name}`}
+                                aria-invalid={e?.budgetHours ? true : undefined}
+                                {...register(`staff.${i}.budgetHours`)}
+                                inputMode="decimal"
+                                placeholder="0:00"
+                                className="ml-auto w-28 text-right"
+                                autoComplete="off"
+                              />
+                              {e?.budgetHours?.message && <p className="mt-1 text-xs font-medium text-danger">{e.budgetHours.message}</p>}
+                            </TD>
+                          )}
                           <TD numeric className="align-top tabular-nums">{s.loggedMinutes > 0 ? formatMinutes(s.loggedMinutes) : '—'}</TD>
                           <TD className="align-top">
                             <Button
@@ -403,6 +466,7 @@ function ProjectForm({ existing, cloneOf, defaults }: { existing: Project | unde
                 </Table>
               </div>
             )}
+            {staffError && <p className="text-xs font-medium text-danger" role="alert">{staffError}</p>}
             <div className="flex flex-wrap items-end gap-2">
               <FormField label="Add staff member" hint={staffOptions.data && staffOptions.data.length === 0 ? 'No active employees yet. Add employees first.' : undefined} className="min-w-64">
                 {(f) => (

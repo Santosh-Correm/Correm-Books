@@ -3,7 +3,9 @@
  * from the ledger (approved invoice, approved expense, manual journal and its
  * reversal, void) → quarterly / half-yearly / yearly periods → a January
  * financial year → prefill from last year's actuals (with an adjustment) →
- * tenant isolation and permissions.
+ * tenant isolation and permissions. Balance sheet accounts (assets,
+ * liabilities, equity) can be budgeted too: their actual is the net movement
+ * in the period, and the net profit row stays profit and loss only.
  * Uses the dedicated test organisations 9001/9002 only.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,7 +41,7 @@ interface Budget {
   fiscalYear: { startYear: number; label: string; start: string; end: string };
   periods: { index: number; label: string; title: string; start: string; end: string }[];
   lines: { accountId: string; account: { name: string; type: string; isActive: boolean }; amounts: string[]; total: string }[];
-  totals: { income: { periods: string[]; total: string }; expense: { periods: string[]; total: string }; net: { periods: string[]; total: string } };
+  totals: Record<'income' | 'expense' | 'asset' | 'liability' | 'equity' | 'net', { periods: string[]; total: string }>;
 }
 interface Summary {
   id: string;
@@ -49,6 +51,9 @@ interface Summary {
   accountCount: number;
   incomeTotal: string;
   expenseTotal: string;
+  assetTotal: string;
+  liabilityTotal: string;
+  equityTotal: string;
   netTotal: string;
 }
 interface VsActuals {
@@ -56,7 +61,7 @@ interface VsActuals {
   periods: { label: string }[];
   through: number;
   accounts: (Row & { accountId: string; section: string; account: { name: string } })[];
-  totals: { income: Row; expense: Row; net: Row };
+  totals: Record<'income' | 'expense' | 'asset' | 'liability' | 'equity' | 'net', Row>;
 }
 interface Prefill {
   fiscalYear: { label: string };
@@ -162,7 +167,8 @@ describe('creating and reading budgets', () => {
     const ids = await Promise.all(['Rounding Off', 'Interest Income', 'cost_of_goods_sold', 'Rent Expense', 'sales', 'Other Income'].map((k) => admin.accountId(k)));
     const b = await admin.ok<Budget>(admin.post('/budgets', { name: 'Ordering check', fiscalYear: 2026, period: 'yearly', lines: ids.map((accountId) => ({ accountId, amounts: ['100'] })) }), 201);
     expect(b.lines.map((l) => l.account.name)).toEqual(['Sales', 'Other Income', 'Interest Income', 'Cost of Goods Sold', 'Rent Expense', 'Rounding Off']);
-    expect(b.totals).toEqual({ income: { periods: ['300.00'], total: '300.00' }, expense: { periods: ['300.00'], total: '300.00' }, net: { periods: ['0.00'], total: '0.00' } });
+    const none = { periods: ['0.00'], total: '0.00' };
+    expect(b.totals).toEqual({ income: { periods: ['300.00'], total: '300.00' }, expense: { periods: ['300.00'], total: '300.00' }, asset: none, liability: none, equity: none, net: none });
     const r = await admin.ok<VsActuals>(admin.get(`/budgets/${b.id}/vs-actuals`));
     expect(r.accounts.map((a) => [a.account.name, a.section])).toEqual([
       ['Sales', 'income'], ['Other Income', 'income'], ['Interest Income', 'income'], ['Cost of Goods Sold', 'expense'], ['Rent Expense', 'expense'], ['Rounding Off', 'expense'],
@@ -189,9 +195,11 @@ describe('validation', () => {
     await admin.fails(admin.post('/budgets', { ...ok(), lines: [{ accountId: rent, amounts: [100, 0, 0, 0] }] }), 400);
   });
 
-  it('takes income and expense accounts only, each once', async () => {
-    await admin.fails(admin.post('/budgets', { ...ok(), lines: [{ accountId: pettyCash, amounts: times(4, '1') }] }), 422, 'account_not_allowed');
-    await admin.fails(admin.post('/budgets', { ...ok(), lines: [{ accountId: await admin.accountId('accounts_receivable'), amounts: times(4, '1') }] }), 422, 'account_not_allowed');
+  it('takes any account of the chart (income, expense, asset, liability, equity), each once', async () => {
+    // Balance sheet accounts of any subtype, system accounts included (Zoho's "Asset, liability and equity accounts").
+    const bs = await admin.ok<Budget>(admin.post('/budgets', { ...ok(), lines: [{ accountId: pettyCash, amounts: times(4, '1') }, { accountId: await admin.accountId('accounts_receivable'), amounts: times(4, '2') }] }), 201);
+    expect(bs.lines.map((l) => [l.account.name, l.account.type])).toEqual([['Petty Cash', 'asset'], ['Accounts Receivable', 'asset']]);
+    expect((await admin.delete(`/budgets/${bs.id}`)).status).toBe(204);
     await admin.fails(admin.post('/budgets', { ...ok(), lines: [{ accountId: '0190a0c4-0000-7000-8000-000000000009', amounts: times(4, '1') }] }), 422, 'account_unknown');
     const dup = await admin.fails(admin.post('/budgets', { ...ok(), lines: [{ accountId: rent, amounts: times(4, '1') }, { accountId: rent, amounts: times(4, '2') }] }), 400, 'VALIDATION_FAILED');
     expect(JSON.stringify(dup.details)).toContain('lines.1.accountId');
@@ -458,11 +466,96 @@ describe('prefill from last year\'s actuals', () => {
   });
 
   it('checks the accounts and the query', async () => {
-    await admin.fails(admin.get(`/budgets/prefill?fiscalYear=2026&period=monthly&accountIds=${pettyCash}`), 422, 'account_not_allowed');
     await admin.fails(admin.get('/budgets/prefill?fiscalYear=2026&period=monthly&accountIds=0190a0c4-0000-7000-8000-000000000009'), 422, 'account_unknown');
     await admin.fails(admin.get('/budgets/prefill?fiscalYear=2026&period=monthly'), 400);
     await admin.fails(admin.get(`/budgets/prefill?fiscalYear=2026&period=weekly&accountIds=${rent}`), 400);
     await admin.fails(admin.get('/budgets/prefill?fiscalYear=2026&period=monthly&accountIds=nope'), 400);
+  });
+});
+
+describe('balance sheet accounts (assets, liabilities and equity)', () => {
+  let furniture: string;
+  let loans: string;
+  let capital: string;
+  let plan: Budget;
+
+  beforeAll(async () => {
+    furniture = await admin.accountId('Furniture and Equipment');
+    loans = await admin.accountId('Long-term Loans');
+    capital = await admin.accountId('owners_equity');
+    // 2028-29 has no other postings on these accounts.
+    plan = await admin.ok<Budget>(
+      admin.post('/budgets', {
+        name: 'Balance sheet plan 2028-29',
+        fiscalYear: 2028,
+        period: 'monthly',
+        lines: [
+          { accountId: capital, amounts: ['200000', ...times(11, '0')] },
+          { accountId: furniture, amounts: ['50000', ...times(11, '0')] },
+          { accountId: rent, amounts: times(12, '1000') },
+          { accountId: loans, amounts: ['100000', ...times(11, '0')] },
+        ],
+      }),
+      201,
+    );
+  });
+
+  it('orders the sections income, expenses, assets, liabilities, equity and totals each one; net profit stays profit and loss only', async () => {
+    expect(plan.lines.map((l) => [l.account.name, l.account.type])).toEqual([
+      ['Rent Expense', 'expense'], ['Furniture and Equipment', 'asset'], ['Long-term Loans', 'liability'], ["Owner's Equity", 'equity'],
+    ]);
+    expect(plan.totals.asset).toMatchObject({ total: '50000.00' });
+    expect(plan.totals.asset.periods[0]).toBe('50000.00');
+    expect(plan.totals.liability.total).toBe('100000.00');
+    expect(plan.totals.equity.total).toBe('200000.00');
+    expect(plan.totals.income.total).toBe('0.00');
+    expect(plan.totals.expense.total).toBe('12000.00');
+    expect(plan.totals.net.total).toBe('-12000.00');
+    expect(plan.totals.net.periods[0]).toBe('-1000.00');
+    const list = await admin.ok<Summary[]>(admin.get('/budgets?fiscalYear=2028'));
+    expect(list.find((b) => b.id === plan.id)).toMatchObject({ accountCount: 4, incomeTotal: '0.00', expenseTotal: '12000.00', assetTotal: '50000.00', liabilityTotal: '100000.00', equityTotal: '200000.00', netTotal: '-12000.00' });
+  });
+
+  it('compares the net movement in each period in the account\'s normal direction (assets debit − credit; liabilities and equity credit − debit)', async () => {
+    await journal('2028-04-05', pettyCash, capital, '200000');
+    await journal('2028-04-10', pettyCash, loans, '80000');
+    await journal('2028-04-15', furniture, pettyCash, '60000');
+    await journal('2028-05-02', loans, pettyCash, '5000');
+    await journal('2028-05-20', pettyCash, furniture, '1000');
+    const r = await admin.ok<VsActuals>(admin.get(`/budgets/${plan.id}/vs-actuals`));
+    expect(r.accounts.map((a) => [a.account.name, a.section])).toEqual([
+      ['Rent Expense', 'expense'], ['Furniture and Equipment', 'asset'], ['Long-term Loans', 'liability'], ["Owner's Equity", 'equity'],
+    ]);
+    // Asset: bought 60,000 against a plan of 50,000 (above budget); sold 1,000 in May (a decrease).
+    expect(accountRow(r, furniture).periods[0]).toEqual({ budget: '50000.00', actual: '60000.00', variance: '10000.00', variancePercent: '20.00' });
+    expect(accountRow(r, furniture).periods[1]).toEqual({ budget: '0.00', actual: '-1000.00', variance: '-1000.00', variancePercent: null });
+    // Liability: borrowed 80,000 against 100,000 (below budget), repaid 5,000 in May.
+    expect(accountRow(r, loans).periods[0]).toEqual({ budget: '100000.00', actual: '80000.00', variance: '-20000.00', variancePercent: '-20.00' });
+    expect(accountRow(r, loans).periods[1]).toEqual({ budget: '0.00', actual: '-5000.00', variance: '-5000.00', variancePercent: null });
+    // Equity: capital introduced exactly as planned.
+    expect(accountRow(r, capital).periods[0]).toEqual({ budget: '200000.00', actual: '200000.00', variance: '0.00', variancePercent: '0.00' });
+    expect(r.totals.asset.total).toEqual({ budget: '50000.00', actual: '59000.00', variance: '9000.00', variancePercent: '18.00' });
+    expect(r.totals.liability.total).toEqual({ budget: '100000.00', actual: '75000.00', variance: '-25000.00', variancePercent: '-25.00' });
+    expect(r.totals.equity.total).toEqual({ budget: '200000.00', actual: '200000.00', variance: '0.00', variancePercent: '0.00' });
+    // Net profit/loss ignores the balance sheet: only rent (budget 12,000, no actuals).
+    expect(r.totals.net.total).toMatchObject({ budget: '-12000.00', actual: '0.00', variance: '12000.00' });
+    expect(r.totals.income.total).toMatchObject({ budget: '0.00', actual: '0.00' });
+  });
+
+  it('limits balance sheet figures to the periods up to "through" too', async () => {
+    const r = await admin.ok<VsActuals>(admin.get(`/budgets/${plan.id}/vs-actuals?through=0`));
+    expect(r.totals.asset.total).toMatchObject({ budget: '50000.00', actual: '60000.00' });
+    expect(r.totals.liability.total).toMatchObject({ budget: '100000.00', actual: '80000.00' });
+  });
+
+  it('prefills balance sheet accounts from last year\'s movement, never below zero', async () => {
+    const p = await admin.ok<Prefill>(admin.get(`/budgets/prefill?fiscalYear=2029&period=monthly&accountIds=${furniture},${loans},${capital}`));
+    expect(p.sourceYear.label).toBe('2028-29');
+    expect(p.lines.map((l) => l.amounts.slice(0, 2))).toEqual([['60000.00', '0.00'], ['80000.00', '0.00'], ['200000.00', '0.00']]);
+  });
+
+  it('keeps budget amounts non-negative for balance sheet accounts as well', async () => {
+    await admin.fails(admin.post('/budgets', { name: 'Planned repayment', fiscalYear: 2028, period: 'yearly', lines: [{ accountId: loans, amounts: ['-5000'] }] }), 400);
   });
 });
 

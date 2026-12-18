@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authFile } from './support';
+import { authFile, expectAccessible } from './support';
 
 /**
  * A page whose code cannot be loaded (a new version was deployed while the tab
@@ -35,6 +35,7 @@ test('a page whose code fails to load reloads once, then explains and offers Rel
   await expect(page.getByText('Unexpected Application Error')).toHaveCount(0);
   await expect(page.getByText(/ItemListPage|dynamically imported/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reload page' })).toBeVisible();
+  await expectAccessible(page, 'route error page');
 
   // The header and sidebar still work: go somewhere else and come back.
   const nav = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('navigation', { name: 'Main' });

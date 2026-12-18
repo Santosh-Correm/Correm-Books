@@ -10,7 +10,7 @@ import { StatusBadge } from '@/components/data-display/status-badge';
 import { EmptyState } from '@/components/feedback/states';
 import { PageContainer, PageHeader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
-import { AddIcon, EmployeesIcon, PaymentIcon } from '@/constants/icons';
+import { AddIcon, EmployeesIcon, PaymentIcon, ReportsIcon, SettingsIcon } from '@/constants/icons';
 import { useListParams } from '@/hooks/use-list-params';
 import { formatDate } from '@/utils/dates';
 import { PAYROLL_STATUSES, payrollApi, payrollKeys, type PayrollListQuery, type PayrollRunSummary } from '../api';
@@ -73,7 +73,7 @@ export default function PayrollRunListPage() {
     <PageContainer>
       <PageHeader
         title="Payroll"
-        description="Manual payroll runs: the pay you enter for each employee, posted to the ledger when approved."
+        description="Payroll runs: the pay you enter for each employee, with any PF, ESI, professional tax and TDS from your payroll settings, posted to the ledger when approved."
         actions={
           <>
             {can('employees', 'view') && (
@@ -81,6 +81,12 @@ export default function PayrollRunListPage() {
                 <Link to="/employees">Employees</Link>
               </Button>
             )}
+            <Button variant="outline" asChild icon={<ReportsIcon />}>
+              <Link to="/employees/payroll/statutory-summary">Statutory summary</Link>
+            </Button>
+            <Button variant="outline" asChild icon={<SettingsIcon />}>
+              <Link to="/employees/payroll/settings">Payroll settings</Link>
+            </Button>
             {newButton}
           </>
         }

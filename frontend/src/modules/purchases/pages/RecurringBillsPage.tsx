@@ -73,6 +73,7 @@ export default function RecurringBillsPage() {
       col.accessor('schedule', { header: 'Frequency' }),
       col.accessor('lastRunDate', { header: 'Last bill', cell: (c) => { const v = c.getValue(); return v ? formatDate(v) : dash; } }),
       col.accessor('nextRunDate', { header: 'Next bill', cell: (c) => { const v = c.getValue(); return v && c.row.original.status === 'active' ? formatDate(v) : dash; } }),
+      col.accessor('autoApprove', { header: 'Bills created as', cell: (c) => (c.getValue() ? 'Open (approved)' : 'Drafts') }),
       col.accessor('status', { header: 'Status', cell: (c) => <StatusBadge status={c.getValue()} /> }),
       col.accessor('total', { header: 'Amount', meta: { numeric: true }, cell: (c) => <Money value={c.getValue()} /> }),
     ];
@@ -83,7 +84,7 @@ export default function RecurringBillsPage() {
     <PageContainer>
       <PageHeader
         title="Recurring bills"
-        description="Profiles that create vendor bills on a schedule (rent, subscriptions, retainers) — as drafts to review, or approved and posted automatically."
+        description="Profiles that create vendor bills on a schedule (rent, subscriptions, retainers). Bills are created as Open (approved and posted), as in Zoho Books, or as drafts to review."
         actions={
           can('purchases', 'create') && (
             <Button asChild icon={<AddIcon />}>

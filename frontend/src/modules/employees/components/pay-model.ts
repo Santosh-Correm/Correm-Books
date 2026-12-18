@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { Decimal, dec, toAmount } from '@/utils/money';
 
 /**
- * Pay components as entered by the user. The only arithmetic is sums
+ * Pay components as entered by the user. The only arithmetic here is sums
  * (gross = earnings, net = gross − deductions), shown as a preview; the
- * backend computes the saved figures. Nothing statutory is ever calculated.
+ * backend computes the saved figures, including any statutory deductions
+ * (worked out on the server from the organisation's own settings, never here).
  */
 export const AMOUNT = /^(0|[1-9]\d{0,14})(\.\d{1,2})?$/;
 
@@ -15,11 +16,13 @@ export const payComponentSchema = z.object({
   kind: z.enum(['earning', 'deduction']),
   name: z.string().trim().min(1, 'Name the component').max(60, 'At most 60 characters'),
   amount: z.string().refine((v) => AMOUNT.test(cleanAmount(v)), 'Enter an amount of 0 or more with up to 2 decimals'),
+  /** Earning counted in PF wages (ignored on deductions). */
+  pfWage: z.boolean(),
 });
 
 export type PayComponentValue = z.infer<typeof payComponentSchema>;
 
-export const emptyComponent = (kind: 'earning' | 'deduction'): PayComponentValue => ({ kind, name: '', amount: '' });
+export const emptyComponent = (kind: 'earning' | 'deduction'): PayComponentValue => ({ kind, name: '', amount: '', pfWage: false });
 
 const amountOf = (v: string): Decimal => {
   const s = cleanAmount(v);
@@ -52,12 +55,16 @@ export function previewTotals(lines: readonly PayPreview[]): PayPreview {
   return { gross: toAmount(gross), deductions: toAmount(deductions), net: toAmount(net), negative: net.isNegative() && !net.isZero() };
 }
 
-/** Components → the backend's body. */
-export const componentsToBody = (list: readonly PayComponentValue[]) => list.map((c) => ({ kind: c.kind, name: c.name.trim(), amount: cleanAmount(c.amount) }));
+/** Components → the backend's body (the PF-wage flag only on earnings that have it). */
+export const componentsToBody = (list: readonly PayComponentValue[]) =>
+  list.map((c) => ({ kind: c.kind, name: c.name.trim(), amount: cleanAmount(c.amount), ...(c.kind === 'earning' && c.pfWage ? { pfWage: true } : {}) }));
 
-/** Saved components (amounts "30000.00") → editable rows. */
-export const componentsToForm = (list: readonly { kind: 'earning' | 'deduction'; name: string; amount: string }[]): PayComponentValue[] =>
-  list.map((c) => ({ kind: c.kind, name: c.name, amount: c.amount }));
+/**
+ * Saved components (amounts "30000.00") → editable rows. Statutory rows of a
+ * run are left out: the server works them out again on every save.
+ */
+export const componentsToForm = (list: readonly { kind: 'earning' | 'deduction'; name: string; amount: string; pfWage?: boolean; statutoryCode?: string | null }[]): PayComponentValue[] =>
+  list.filter((c) => !c.statutoryCode).map((c) => ({ kind: c.kind, name: c.name, amount: c.amount, pfWage: c.kind === 'earning' && c.pfWage === true }));
 
 /** Walks a react-hook-form errors object along a dotted path ("lines.0.components.1.amount"). */
 export function errorAt(errors: unknown, path: string): string | undefined {

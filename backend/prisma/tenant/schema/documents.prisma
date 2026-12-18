@@ -18,6 +18,10 @@ enum AttachmentEntity {
   vendor_payment
   expense
   manual_journal
+  delivery_challan
+  purchase_return
+  inventory_adjustment
+  transfer_order
 
   @@map("attachment_entity")
 }

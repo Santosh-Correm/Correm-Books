@@ -19,7 +19,7 @@ const BANK_AAD = 'employee_salary_account';
 registerUniqueConstraint('employees_number_key', 'An employee with this number already exists.', 'employeeNumber');
 
 /** Fields whose before/after values are written to the audit log. PAN, bank details and pay are recorded only as "changed". */
-const AUDITED = ['employeeNumber', 'firstName', 'lastName', 'email', 'phone', 'department', 'designation', 'dateOfJoining', 'dateOfExit', 'workState', 'notes'] as const;
+const AUDITED = ['employeeNumber', 'firstName', 'lastName', 'email', 'phone', 'department', 'designation', 'dateOfJoining', 'dateOfExit', 'workState', 'notes', 'pfApplicable', 'esiApplicable', 'ptApplicable'] as const;
 
 interface StoredBank {
   bankAccountHolder: string | null;
@@ -72,6 +72,12 @@ export class EmployeeService {
           pan: input.pan ?? null,
           workState: input.workState ?? null,
           notes: input.notes ?? null,
+          pfApplicable: input.pfApplicable ?? false,
+          uan: input.uan ?? null,
+          esiApplicable: input.esiApplicable ?? false,
+          esiNumber: input.esiNumber ?? null,
+          ptApplicable: input.ptApplicable ?? false,
+          monthlyTds: input.monthlyTds ?? null,
           status: 'active',
           ...bank,
         },
@@ -112,6 +118,12 @@ export class EmployeeService {
         pan: pick(input.pan, before.pan),
         workState: pick(input.workState, before.workState),
         notes: pick(input.notes, before.notes),
+        ...(input.pfApplicable !== undefined ? { pfApplicable: input.pfApplicable } : {}),
+        ...(input.esiApplicable !== undefined ? { esiApplicable: input.esiApplicable } : {}),
+        ...(input.ptApplicable !== undefined ? { ptApplicable: input.ptApplicable } : {}),
+        uan: pick(input.uan, before.uan),
+        esiNumber: pick(input.esiNumber, before.esiNumber),
+        ...(input.monthlyTds !== undefined ? { monthlyTds: input.monthlyTds } : {}),
         ...(bank ?? {}),
       });
       assertVersionedUpdate(count, true, 'Employee');
@@ -119,13 +131,17 @@ export class EmployeeService {
       const after = await this.get(txc, id);
       const changes = diffFields(this.auditView(before), this.auditView(after), AUDITED);
       const panChanged = before.pan !== after.pan;
+      const tdsChanged = (before.monthlyTds?.toString() ?? null) !== (after.monthlyTds?.toString() ?? null);
       const bankChanged = bank !== undefined && (before.bankAccountHolder !== after.bankAccountHolder || before.bankName !== after.bankName || before.bankIfsc !== after.bankIfsc || before.accountNumberEncrypted !== after.accountNumberEncrypted);
       await auditService.record(tx, ctx.organisationId, ctx.actor, {
         action: 'employee.updated',
         entityType: 'employee',
         entityId: id,
         changes,
-        metadata: { panChanged, bankAccountChanged: bankChanged, salaryComponentsReplaced: input.salaryComponents !== undefined },
+        metadata: {
+          panChanged, bankAccountChanged: bankChanged, salaryComponentsReplaced: input.salaryComponents !== undefined,
+          uanChanged: before.uan !== after.uan, esiNumberChanged: before.esiNumber !== after.esiNumber, monthlyTdsChanged: tdsChanged,
+        },
       });
       return after;
     });
@@ -223,13 +239,14 @@ export class EmployeeService {
   }
 
   private componentRows(organisationId: number, components: readonly PayComponentInput[]): SalaryComponentRow[] {
-    return components.map((c, i) => ({ organisationId, kind: c.kind, name: componentName(c.name), amount: c.amount, position: i }));
+    return components.map((c, i) => ({ organisationId, kind: c.kind, name: componentName(c.name), amount: c.amount, pfWage: c.kind === 'earning' && c.pfWage === true, position: i }));
   }
 
   private auditView(e: EmployeeFull) {
     return {
       employeeNumber: e.employeeNumber, firstName: e.firstName, lastName: e.lastName, email: e.email, phone: e.phone, department: e.department, designation: e.designation,
       dateOfJoining: fromDbDateOrNull(e.dateOfJoining), dateOfExit: fromDbDateOrNull(e.dateOfExit), workState: e.workState, notes: e.notes,
+      pfApplicable: e.pfApplicable, esiApplicable: e.esiApplicable, ptApplicable: e.ptApplicable,
     };
   }
 }

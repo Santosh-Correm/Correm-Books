@@ -20,6 +20,7 @@ export const VendorCreditDto = z
     subTotal: z.string(), discountTotal: z.string(), taxableTotal: z.string(), cgstTotal: z.string(), sgstTotal: z.string(), igstTotal: z.string(),
     taxTotal: z.string(), roundOff: z.string(), total: z.string(), amountApplied: z.string(), amountRefunded: z.string(), balance: z.string(),
     notes: z.string().nullable(), approvedAt: z.string().nullable(), voidedAt: z.string().nullable(), voidReason: z.string().nullable(), version: z.number(),
+    warehouseId: z.string().nullable().openapi({ description: 'Warehouse the returned goods of tracked items leave from (set to the primary warehouse at approval when empty)' }),
     lines: z.array(z.object({
       lineNumber: z.number(), itemId: z.string().nullable(), description: z.string(), hsnSac: z.string().nullable(), quantity: z.string(), unit: z.string().nullable(),
       rate: z.string(), discountType: z.string().nullable(), discountValue: z.string().nullable(), taxRateId: z.string().nullable(), taxRatePercent: z.string().nullable(),
@@ -41,7 +42,7 @@ export function toVendorCreditDto(n: VendorCreditFull): z.output<typeof VendorCr
     taxInclusive: n.taxInclusive, subTotal: money(n.subTotal), discountTotal: money(n.discountTotal), taxableTotal: money(n.taxableTotal),
     cgstTotal: money(n.cgstTotal), sgstTotal: money(n.sgstTotal), igstTotal: money(n.igstTotal), taxTotal: money(n.taxTotal), roundOff: money(n.roundOff),
     amountApplied: money(n.amountApplied), amountRefunded: money(n.amountRefunded), notes: n.notes,
-    approvedAt: n.approvedAt?.toISOString() ?? null, voidedAt: n.voidedAt?.toISOString() ?? null, voidReason: n.voidReason,
+    approvedAt: n.approvedAt?.toISOString() ?? null, voidedAt: n.voidedAt?.toISOString() ?? null, voidReason: n.voidReason, warehouseId: n.warehouseId,
     lines: n.lines.map((l) => ({
       lineNumber: l.lineNumber, itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: plain(l.quantity), unit: l.unit, rate: plain(l.rate),
       discountType: l.discountType, discountValue: plainOrNull(l.discountValue), taxRateId: l.taxRateId, taxRatePercent: plainOrNull(l.taxRatePercent),

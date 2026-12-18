@@ -23,6 +23,7 @@ import { checkPurchaseOrderLinks, refreshPurchaseOrderStatus } from './order-lin
 import { computePurchaseDocument } from './purchase-document.js';
 import type { BillCreateInput, BillUpdateInput } from '../validators/purchases.schema.js';
 import { recordLifecycle } from '../../shared/record-lifecycle.js';
+import { stockService } from '../../inventory/index.js';
 
 registerUniqueConstraint('bills_vendor_number_key', 'This vendor already has a bill with this number (possible duplicate entry).', 'billNumber');
 
@@ -77,6 +78,7 @@ export class BillService {
         reverseCharge: input.reverseCharge ?? before.reverseCharge,
         taxInclusive: input.taxInclusive ?? before.taxInclusive,
         notes: input.notes === undefined ? before.notes : input.notes,
+        warehouseId: input.warehouseId === undefined ? before.warehouseId : input.warehouseId,
         lines: input.lines ?? before.lines.map((l) => ({ ...storedLineAsInput(l), purchaseOrderLineId: l.purchaseOrderLineId })),
       };
       const prepared = await this.prepare(txc, merged, id);
@@ -114,6 +116,7 @@ export class BillService {
       // The order may have been closed or cancelled since the draft was saved.
       await checkPurchaseOrderLinks(txc, { vendorId: bill.vendorId, billId: id, lines: bill.lines.map((l) => ({ purchaseOrderLineId: l.purchaseOrderLineId, quantity: l.quantity.toString() })) });
       await this.post(txc, bill);
+      await stockService.documentApproved(txc, 'bill', { id, number: bill.billNumber, date: bill.billDate, warehouseId: bill.warehouseId, lines: bill.lines });
       assertVersionedUpdate(await this.repo.update(tx, ctx.organisationId, id, version, { status: 'open', approvedAt: new Date() }), true, 'Bill');
       if (bill.purchaseOrderId) await refreshPurchaseOrderStatus(txc, bill.purchaseOrderId);
       const after = await this.get(txc, id);
@@ -132,6 +135,7 @@ export class BillService {
       if (!dec(money(bill.amountPaid)).isZero()) throw conflict('Payments are applied to this bill; void those payments first.');
       const posting = await postingService.activePostingFor(txc, 'bill', id);
       if (posting) await postingService.reverse(txc, posting.id, { date: fromDbDate(bill.billDate), reason: `Bill ${bill.billNumber} voided: ${reason}`, idempotencyKey: `bill:${id}:void` });
+      await stockService.documentVoided(txc, 'bill', id);
       await this.repo.update(tx, ctx.organisationId, id, bill.version, { status: 'void', voidedAt: new Date(), voidReason: reason });
       if (bill.purchaseOrderId) await refreshPurchaseOrderStatus(txc, bill.purchaseOrderId);
       const after = await this.get(txc, id);
@@ -213,6 +217,7 @@ export class BillService {
         amountPaid: '0',
         balanceDue: doc.header.total,
         notes: input.notes ?? null,
+        warehouseId: await stockService.documentWarehouse(ctx, input.warehouseId),
       },
       lineRows: (organisationId: number) => doc.lineRows(organisationId).map((row, i) => ({ ...row, purchaseOrderLineId: input.lines[i]?.purchaseOrderLineId ?? null })),
     };

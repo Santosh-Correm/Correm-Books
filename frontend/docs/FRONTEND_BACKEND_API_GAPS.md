@@ -1,6 +1,6 @@
 # Frontend ↔ backend API gaps
 
-Date: 2026-12-17. The backend contract is `backend/docs/api/openapi.json` (197 routes); the frontend's typed
+Date: 2026-12-18. The backend contract is `backend/docs/api/openapi.json` (281 routes); the frontend's typed
 client is generated from it (`npm run api:types`), so the frontend cannot call an endpoint that does not exist.
 
 Where the frontend needs something the backend does not offer, the page shows an honest
@@ -19,7 +19,7 @@ Where the frontend needs something the backend does not offer, the page shows an
 | G-09 | Inventory | Stock quantities, warehouses, adjustments, transfers, valuation, categories, units | Items (goods and services) are fully managed; stock pages show "Not available yet" (backend refuses stock tracking explicitly) |
 | G-10 | GST | GSTR-1/3B preparation, e-invoicing (IRN), e-way bills, TDS/TCS | GST summary report and tax rates are real; filing pages say "Not available — never simulated" |
 | G-11 | Employees & payroll (M11) | ~~Whole module~~ **Resolved 2026-12-18 as manual payroll** (backend D-49, D-50). Still missing by design: PF, ESI, professional tax and TDS calculation, payslip e-mail, statutory returns (B-03) | Payroll pages say plainly that amounts are entered by hand and that no statutory deduction is calculated |
-| G-12 | Projects (M12) | ~~Whole module~~ **Resolved 2026-12-18** (backend D-51). Still missing: project expenses and project-level profitability report | Projects, tasks, staff, timesheets (list, weekly view, timer) and invoicing to a draft invoice are real |
+| G-12 | Projects (M12) | ~~Whole module~~ **Resolved 2026-12-18** (backend D-51). Still missing: project expenses and project-level profitability report | Projects, tasks, staff, timesheets (list, weekly view, timer) and invoicing to a draft invoice are real; the invoice dialog offers how time is shown (one line for the project, per task, per staff member or per time entry, only where each line has one rate: backend D-53) |
 | G-13 | Automation & approvals (M13) | Approval policies, queue, recurring schedules, reminders | Expense approval (the one existing approval flow) is reachable from Expenses; the module page says the rest is not available |
 | G-14 | Security (M14) | User directory, roles management, security-event list | "My sessions" (list, sign out remotely), audit log and the user's own permissions are real; user and role management stay in Correm Suite |
 | G-15 | Integrations (M15) | Connections, API keys, webhooks, connector logs | API documentation (served OpenAPI) and CSV import/export are real; the rest is "Not available yet" |
@@ -28,7 +28,7 @@ Where the frontend needs something the backend does not offer, the page shows an
 | G-18 | Customers / vendors | Per-contact activity feed | Audit log filtered by the record (real audit entries) |
 | G-19 | Invoices, bills | Voiding an invoice or bill is refused when payments are applied, but **not** when credits (credit notes / vendor credits) are applied. A void would leave the credit application pointing at a void document. **Backend issue for the owner to decide.** | The Void action is hidden while any payment or credit is applied; the user removes the credit application first |
 | G-20 | Lists of invoices, bills, credit notes, vendor credits | List responses have no reference / order number | The reference column is shown only for estimates, sales orders and purchase orders, whose lists return it |
-| G-21 | Invoice / bill detail | `estimateId`, `salesOrderId`, `purchaseOrderId` come without the source document's number | The link reads "From estimate · Open" instead of the number |
+| G-21 | Invoice / bill detail | `estimateId`, `salesOrderId`, `purchaseOrderId` come without the source document's number. (Documents made from a recurring profile, a delivery challan or a project now come with their name or number in `origins`, backend D-54.) | The estimate / order link reads "From estimate · Open" instead of the number; recurring, challan and project links show the name or number |
 | G-22 | Staff role | `GET /accounts` needs `accounting:view` and `GET /tax-rates` needs `gst:view`, but staff may create expenses, items and documents that need both | Staff cannot pick an expense category or paid-through account (the expense form warns). In sales/purchase forms the GST column shows "Rate from item" for rates staff cannot list, with a note that the preview leaves that GST out. Owner decision: grant read access or add role-neutral lookup endpoints |
 | G-23 | Payments, journals | `POST /journals` does not accept an `Idempotency-Key` (payments, refunds, transfers and categorisation do) | After a network failure the journal form says "check the Journals list before posting again"; it never retries on its own |
 | G-24 | Journals | `JournalEntry` has no "reversed by" field or status | The journal page looks up the reversal by source; the backend still refuses a second reversal |

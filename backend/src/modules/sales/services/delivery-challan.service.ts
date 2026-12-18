@@ -8,6 +8,7 @@ import { emitEvent } from '../../../events/outbox/outbox.repository.js';
 import { customerService } from '../../customers/index.js';
 import { auditService } from '../../security/index.js';
 import { settingsService } from '../../settings/index.js';
+import { recordLifecycle } from '../../shared/record-lifecycle.js';
 import { storedLineAsInput } from '../../shared/stored-lines.js';
 import { isEditable, isInvoiced, isReleasable } from '../domain/delivery-challan.js';
 import { SalesEvents } from '../events/sales.events.js';
@@ -100,6 +101,7 @@ export class DeliveryChallanService {
       const dc = await this.locked({ ...ctx, db: tx }, id);
       if (!(await this.repo.delete(tx, ctx.organisationId, id))) throw invalidTransition(ENTITY, dc.status, 'deleted (only drafts can be deleted; void it instead)');
       await auditService.record(tx, ctx.organisationId, ctx.actor, { action: 'delivery_challan.deleted', entityType: 'delivery_challan', entityId: id, metadata: { challanNumber: dc.challanNumber } });
+      await recordLifecycle.deleted({ ...ctx, db: tx }, 'delivery_challan', id);
     });
   }
 

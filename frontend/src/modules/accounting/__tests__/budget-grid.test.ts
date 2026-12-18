@@ -54,38 +54,42 @@ describe('amount inputs', () => {
 });
 
 describe('grid totals', () => {
-  it('per period for income, expenses and net', () => {
+  it('per period for every section, and net from income and expenses only', () => {
     const t = gridTotals(
       [
         { section: 'income', amounts: ['1000', '1000.50'] },
         { section: 'income', amounts: ['', '200'] },
         { section: 'expense', amounts: ['400', 'bad'] },
-        { section: 'other', amounts: ['9', '9'] },
+        { section: 'asset', amounts: ['9', '9'] },
+        { section: 'liability', amounts: ['5000', ''] },
       ],
       2,
     );
     expect(t).toEqual({
-      income: ['1000.00', '1200.50'],
-      expense: ['400.00', '0.00'],
-      net: ['600.00', '1200.50'],
-      incomeTotal: '2200.50',
-      expenseTotal: '400.00',
-      netTotal: '1800.50',
+      income: { periods: ['1000.00', '1200.50'], total: '2200.50' },
+      expense: { periods: ['400.00', '0.00'], total: '400.00' },
+      asset: { periods: ['9.00', '9.00'], total: '18.00' },
+      liability: { periods: ['5000.00', '0.00'], total: '5000.00' },
+      equity: { periods: ['0.00', '0.00'], total: '0.00' },
+      net: { periods: ['600.00', '1200.50'], total: '1800.50' },
     });
   });
 });
 
 describe('ordering (Zoho)', () => {
-  it('income section first, then expenses; by code (none last), then name', () => {
+  it('income, expenses, assets, liabilities, equity; by code (none last), then name', () => {
     const rows = [
+      { code: '3000', name: 'Capital', type: 'equity' },
       { code: '6030', name: 'Rent Expense', type: 'expense' },
+      { code: '2100', name: 'Loan', type: 'liability' },
       { code: null, name: 'beta', type: 'income' },
       { code: '5000', name: 'Cost of Goods Sold', type: 'expense' },
+      { code: '1500', name: 'Furniture', type: 'asset' },
       { code: '4900', name: 'Other Income', type: 'income' },
       { code: null, name: 'Alpha', type: 'income' },
       { code: '4000', name: 'Sales', type: 'income' },
     ];
-    expect([...rows].sort(compareAccounts).map((r) => r.name)).toEqual(['Sales', 'Other Income', 'Alpha', 'beta', 'Cost of Goods Sold', 'Rent Expense']);
+    expect([...rows].sort(compareAccounts).map((r) => r.name)).toEqual(['Sales', 'Other Income', 'Alpha', 'beta', 'Cost of Goods Sold', 'Rent Expense', 'Furniture', 'Loan', 'Capital']);
   });
 });
 
@@ -100,6 +104,12 @@ describe('variance tone', () => {
   it('more expense than budgeted is unfavourable', () => {
     expect(varianceTone('expense', '300.00')).toBe('unfavourable');
     expect(varianceTone('expense', '-300.00')).toBe('favourable');
+  });
+
+  it('balance-sheet movements are above or below budget, never good or bad by themselves', () => {
+    expect(varianceTone('asset', '1000.00')).toBe('above_budget');
+    expect(varianceTone('liability', '-600.00')).toBe('below_budget');
+    expect(varianceTone('equity', '0.00')).toBe('on_budget');
   });
 
   it('zero is on budget', () => {

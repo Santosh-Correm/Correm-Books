@@ -15,6 +15,10 @@ type Totals = Pick<S['Invoice'], 'subTotal' | 'discountTotal' | 'taxableTotal' |
 
 const totalsOf = (x: Totals) => ({ subTotal: x.subTotal, discountTotal: x.discountTotal, taxableTotal: x.taxableTotal, cgstTotal: x.cgstTotal, sgstTotal: x.sgstTotal, igstTotal: x.igstTotal, roundOff: x.roundOff, total: x.total });
 const neg = (v: string) => `-${v}`;
+type OriginKind = S['Invoice']['origins'][number]['kind'];
+const ORIGIN_KIND: Record<OriginKind, string> = { recurring_invoice: 'From recurring invoice', delivery_challan: 'From delivery challan', project: 'From project' };
+const ORIGIN_PATH: Record<OriginKind, string> = { recurring_invoice: '/sales/recurring-invoices', delivery_challan: '/sales/delivery-challans', project: '/projects' };
+const ORIGIN_RESOURCE: Record<OriginKind, 'sales' | 'projects'> = { recurring_invoice: 'sales', delivery_challan: 'sales', project: 'projects' };
 const salesLines = (v: DocFormValues) => v.lines.map((l) => ({ ...toLineBody(l), salesOrderLineId: l.orderLineId ?? null }));
 const listQuery = (q: DocListQuery) => ({
   page: q.page,
@@ -60,6 +64,7 @@ const invoiceFull = (i: S['Invoice']): DocFull => ({
   linked: [
     ...(i.estimateId ? [{ id: i.estimateId, number: 'Open', kind: 'From estimate', path: `/sales/estimates/${i.estimateId}` }] : []),
     ...(i.salesOrderId ? [{ id: i.salesOrderId, number: 'Open', kind: 'From sales order', path: `/sales/orders/${i.salesOrderId}` }] : []),
+    ...i.origins.map((o) => ({ id: o.id, number: o.number, kind: ORIGIN_KIND[o.kind], path: `${ORIGIN_PATH[o.kind]}/${o.id}`, resource: ORIGIN_RESOURCE[o.kind] })),
   ],
   facts: [
     { label: 'Approved', value: i.approvedAt },

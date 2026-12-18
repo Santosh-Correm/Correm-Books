@@ -20,17 +20,35 @@ export const InvoiceSummaryDto = z
   })
   .openapi('InvoiceSummary');
 
+const InvoiceOriginDto = z.object({
+  kind: z.enum(['recurring_invoice', 'delivery_challan', 'project']),
+  id: z.string(),
+  number: z.string().openapi({ description: 'Profile name, challan number or project name' }),
+});
+
+/** Where an invoice came from, each document once. */
+function invoiceOrigins(i: InvoiceFull): z.output<typeof InvoiceOriginDto>[] {
+  const all = [
+    ...(i.recurringRuns ?? []).map((r) => ({ kind: 'recurring_invoice' as const, id: r.recurringInvoice.id, number: r.recurringInvoice.profileName })),
+    ...(i.deliveryChallans ?? []).map((c) => ({ kind: 'delivery_challan' as const, id: c.id, number: c.challanNumber })),
+    ...(i.projectInvoices ?? []).map((p) => ({ kind: 'project' as const, id: p.project.id, number: p.project.projectName })),
+  ];
+  return all.filter((o, n) => all.findIndex((x) => x.kind === o.kind && x.id === o.id) === n);
+}
+
 export const InvoiceDto = z
   .object({
     id: z.string(), invoiceNumber: z.string(), customer: z.object({ id: z.string(), displayName: z.string() }),
     invoiceDate: z.string(), dueDate: z.string(), paymentTermDays: z.number(), orderNumber: z.string().nullable(),
     estimateId: z.string().nullable().openapi({ description: 'The estimate this invoice was converted from' }),
     salesOrderId: z.string().nullable().openapi({ description: 'The sales order this invoice bills' }),
+    origins: z.array(InvoiceOriginDto).openapi({ description: 'Documents this invoice was made from: a recurring invoice profile, a delivery challan or a project' }),
     placeOfSupply: z.string(), supplyType: z.string(), gstTreatment: z.string(), customerGstin: z.string().nullable(),
     billingAddress: z.unknown().nullable(), shippingAddress: z.unknown().nullable(), taxInclusive: z.boolean(),
     ...amounts,
     status: z.string(), overdue: z.boolean(), notes: z.string().nullable(), terms: z.string().nullable(),
     approvedAt: z.string().nullable(), sentAt: z.string().nullable(), voidedAt: z.string().nullable(), voidReason: z.string().nullable(),
+    warehouseId: z.string().nullable().openapi({ description: 'Warehouse the goods of tracked items leave from (set to the primary warehouse at approval when empty)' }),
     version: z.number(),
     lines: z.array(z.object({
       lineNumber: z.number(), itemId: z.string().nullable(), description: z.string(), hsnSac: z.string().nullable(), quantity: z.string(), unit: z.string().nullable(),
@@ -53,12 +71,12 @@ export function toInvoiceSummaryDto(i: Invoice & { customer: { id: string; displ
 export function toInvoiceDto(i: InvoiceFull, today: string): z.output<typeof InvoiceDto> {
   return {
     ...toInvoiceSummaryDto(i, today),
-    paymentTermDays: i.paymentTermDays, orderNumber: i.orderNumber, estimateId: i.estimateId, salesOrderId: i.salesOrderId, placeOfSupply: i.placeOfSupply, supplyType: i.supplyType,
+    paymentTermDays: i.paymentTermDays, orderNumber: i.orderNumber, estimateId: i.estimateId, salesOrderId: i.salesOrderId, origins: invoiceOrigins(i), placeOfSupply: i.placeOfSupply, supplyType: i.supplyType,
     gstTreatment: i.gstTreatment, customerGstin: i.customerGstin, billingAddress: i.billingAddress ?? null, shippingAddress: i.shippingAddress ?? null,
     taxInclusive: i.taxInclusive, subTotal: money(i.subTotal), discountTotal: money(i.discountTotal), taxableTotal: money(i.taxableTotal),
     cgstTotal: money(i.cgstTotal), sgstTotal: money(i.sgstTotal), igstTotal: money(i.igstTotal), taxTotal: money(i.taxTotal), roundOff: money(i.roundOff),
     amountPaid: toAmountString(dec(money(i.amountPaid)).minus(dec(money(i.creditsApplied)))), creditsApplied: money(i.creditsApplied), notes: i.notes, terms: i.terms, approvedAt: i.approvedAt?.toISOString() ?? null, sentAt: i.sentAt?.toISOString() ?? null,
-    voidedAt: i.voidedAt?.toISOString() ?? null, voidReason: i.voidReason,
+    voidedAt: i.voidedAt?.toISOString() ?? null, voidReason: i.voidReason, warehouseId: i.warehouseId,
     lines: i.lines.map((l) => ({
       lineNumber: l.lineNumber, itemId: l.itemId, description: l.description, hsnSac: l.hsnSac, quantity: plain(l.quantity), unit: l.unit, rate: plain(l.rate),
       discountType: l.discountType, discountValue: plainOrNull(l.discountValue), taxRateId: l.taxRateId, taxRatePercent: plainOrNull(l.taxRatePercent),

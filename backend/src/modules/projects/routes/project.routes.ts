@@ -52,7 +52,9 @@ export function registerProjectRoutes(api: ApiRouter, c: ProjectController, even
   });
   api.endpoint({
     method: 'get', path: '/projects/:id/summary', summary: 'Logged, billed and unbilled time, invoices, budget usage, per task and staff', tags, auth: 'session',
-    description: 'Time is billed while its invoice is not void. The unbilled value is an estimate at current rates; the invoiced amount is before tax.',
+    description:
+      'Time is billed while its invoice is not void. The unbilled value is an estimate at current rates; the invoiced amount is before tax. ' +
+      'Budget: total project hours = all logged time against the budget; total project cost = invoiced (before tax) plus unbilled time at current rates; hours per task / per staff = logged time of each task / staff member against its budget, with totals.',
     params: IdParam, middleware: can('view'),
     success: { status: 200, description: 'Project billing summary', schema: ProjectBillingSummaryDto },
     errors: [401, 403, 404], handler: (req, { params }) => c.summary(req, params.id),
@@ -65,7 +67,9 @@ export function registerProjectRoutes(api: ApiRouter, c: ProjectController, even
   });
   api.endpoint({
     method: 'put', path: '/projects/:id', summary: 'Edit a project (and, when given, replace its task and staff lists)', tags, auth: 'session',
-    description: 'Guarded by version. Customer and billing method are fixed once the project has invoices that are not void.',
+    description:
+      'Guarded by version. Customer and billing method are fixed once the project has invoices that are not void. ' +
+      'Changing the budget type clears budgets that no longer apply (the project hours or amount, task budget hours, staff budget hours); hours per task / per staff need at least one task / staff member with budget hours.',
     params: IdParam, body: ProjectUpdateBody, middleware: can('edit'),
     success: { status: 200, description: 'Updated project', schema: ProjectDto },
     errors: [400, 401, 403, 404, 409, 422], handler: (req, { params, body }) => c.update(req, params.id, body),
@@ -126,10 +130,11 @@ export function registerProjectRoutes(api: ApiRouter, c: ProjectController, even
     errors: [400, 401, 403, 404, 409, 422], handler: (req, { params, body }) => c.addStaff(req, params.id, body),
   });
   api.endpoint({
-    method: 'put', path: '/projects/:id/staff/:staffId', summary: "Change a staff member's hourly rate", tags, auth: 'session',
+    method: 'put', path: '/projects/:id/staff/:staffId', summary: "Change a staff member's hourly rate or budget hours", tags, auth: 'session',
+    description: 'A field left out keeps its value; null clears it. Budget minutes apply only to an hours-per-staff budget, which needs at least one staff member with a budget.',
     params: ProjectStaffParams, body: StaffUpdateBody, middleware: can('edit'),
     success: { status: 200, description: 'Project', schema: ProjectDto },
-    errors: [400, 401, 403, 404, 409], handler: (req, { params, body }) => c.updateStaff(req, params.id, params.staffId, body.ratePerHour),
+    errors: [400, 401, 403, 404, 409, 422], handler: (req, { params, body }) => c.updateStaff(req, params.id, params.staffId, body),
   });
   api.endpoint({
     method: 'delete', path: '/projects/:id/staff/:staffId', summary: 'Remove a staff member who has not logged time on the project', tags, auth: 'session',

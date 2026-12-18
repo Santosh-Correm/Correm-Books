@@ -120,7 +120,7 @@ describe('vendors (M02)', () => {
 });
 
 describe('items (M07)', () => {
-  it('creates goods and services with defaults, validates HSN/SAC, refuses stock tracking until the stock ledger exists', async () => {
+  it('creates goods and services with defaults, validates HSN/SAC, tracks stock for goods only', async () => {
     const gst18 = await admin.taxRateId('GST 18%');
     const service = await admin.ok<Versioned & { salesAccountId: string | null; purchasable: boolean }>(
       admin.post('/items', { itemType: 'service', name: 'Annual maintenance', hsnSac: '998713', sellable: true, sellingPrice: '12000', taxRateId: gst18 }),
@@ -128,7 +128,10 @@ describe('items (M07)', () => {
     );
     expect(service.salesAccountId).not.toBeNull();
     await admin.fails(admin.post('/items', { itemType: 'service', name: 'Bad SAC', hsnSac: '8471' }), 422);
-    await admin.fails(admin.post('/items', { itemType: 'goods', name: 'Tracked', trackInventory: true }), 422, 'inventory_tracking_unavailable');
+    await admin.fails(admin.post('/items', { itemType: 'service', name: 'Tracked service', trackInventory: true }), 422, 'inventory_tracking_goods_only');
+    const tracked = await admin.ok<{ trackInventory: boolean; inventoryAccountId: string | null; stockOnHand: string | null }>(admin.post('/items', { itemType: 'goods', name: 'Tracked', trackInventory: true }), 201);
+    expect(tracked).toMatchObject({ trackInventory: true, stockOnHand: '0' });
+    expect(tracked.inventoryAccountId).toBe(await admin.accountId('inventory_asset'));
     await admin.fails(admin.post('/items', { itemType: 'goods', name: 'Annual maintenance' }), 409);
 
     const got = await admin.ok<Versioned & { name: string }>(admin.get(`/items/${service.id}`));

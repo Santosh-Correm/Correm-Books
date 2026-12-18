@@ -27,6 +27,8 @@ export const SettingsDto = z
     pricesIncludeTax: z.boolean(),
     roundOffTotals: z.boolean(),
     inventoryEnabled: z.boolean(),
+    eInvoicingEnabled: z.boolean(),
+    gstFilingFrequency: z.enum(['monthly', 'quarterly']),
     defaultPaymentTermId: z.string().nullable(),
     invoiceNotes: z.string().nullable(),
     invoiceTerms: z.string().nullable(),
