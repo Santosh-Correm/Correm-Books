@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useSession } from '@/app/providers/session';
 import { AttachmentsPanel } from '@/components/common/attachments-panel';
 import { AuditTrail } from '@/components/common/audit-trail';
 import { DocumentTotals, LinesTable } from '@/components/common/document-lines';
 import { JournalEntries } from '@/components/common/journal-entries';
+import { isStockProblem, StockProblemAlert, stockProblemFromState } from '@/components/common/stock-problem';
+import { StockJournalEntries, WarehouseFact } from '@/components/common/warehouses';
 import { Money } from '@/components/data-display/money';
 import { DocumentStatus, StatusBadge } from '@/components/data-display/status-badge';
 import { ErrorState } from '@/components/feedback/states';
@@ -32,7 +34,7 @@ function addressLines(a: unknown): string[] {
   return [s('attention'), s('line1'), s('line2'), [s('city'), s('postalCode')].filter(Boolean).join(' ') || null].filter((x): x is string => !!x);
 }
 
-function ActionDialog({ action, doc, onClose, onDone }: { action: DocAction; doc: DocFull; onClose: () => void; onDone: (r: ActionResult) => void }) {
+function ActionDialog({ action, doc, onClose, onDone, onFailed }: { action: DocAction; doc: DocFull; onClose: () => void; onDone: (r: ActionResult) => void; onFailed?: (e: unknown) => boolean }) {
   const c = action.confirm;
   const [reason, setReason] = useState('');
   const [date, setDate] = useState(c?.date ? todayIso() : '');
@@ -40,7 +42,7 @@ function ActionDialog({ action, doc, onClose, onDone }: { action: DocAction; doc
   const run = useMutation({
     mutationFn: (input: ActionInput) => action.run(doc, input),
     onSuccess: onDone,
-    onError: (e) => { notify.error(e, `Could not ${action.label.toLowerCase()}`); },
+    onError: (e) => { if (!onFailed?.(e)) notify.error(e, `Could not ${action.label.toLowerCase()}`); },
   });
   if (!c) return null;
   const missing = (c.reason && !reason.trim()) || (c.date && !date) || (c.number && !number.trim());
@@ -96,6 +98,15 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState('document');
   const [pending, setPending] = useState<DocAction | null>(null);
+  const location = useLocation();
+  // Stock refusals (not enough stock, a locked period would be re-costed) stay on the page until dismissed.
+  const [stockProblem, setStockProblem] = useState<unknown>(() => stockProblemFromState(location.state));
+  const stockFailed = (e: unknown) => {
+    if (!isStockProblem(e)) return false;
+    setPending(null);
+    setStockProblem(e);
+    return true;
+  };
   const q = useQuery({ queryKey: [config.kind, id], queryFn: ({ signal }) => config.api.get(id, signal) });
   const org = useOrganisationSettings();
   const states = useGstStates();
@@ -103,11 +114,14 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
   const direct = useMutation({
     mutationFn: ({ action, doc }: { action: DocAction; doc: DocFull }) => action.run(doc, {}),
     onSuccess: (r) => { after(r); },
-    onError: (e, v) => { notify.error(e, `Could not ${v.action.label.toLowerCase()}`); },
+    onError: (e, v) => { if (!stockFailed(e)) notify.error(e, `Could not ${v.action.label.toLowerCase()}`); },
   });
 
   const after = (r: ActionResult) => {
     setPending(null);
+    setStockProblem(null);
+    void qc.invalidateQueries({ queryKey: ['stock'] });
+    void qc.invalidateQueries({ queryKey: ['items'] });
     void qc.invalidateQueries({ queryKey: [config.kind] });
     void qc.invalidateQueries({ queryKey: ['party-transactions'] });
     void qc.invalidateQueries({ queryKey: ['journals', 'source'] });
@@ -175,7 +189,8 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
         }
       />
 
-      {config.notice && <div className="mb-6 print-hidden">{config.notice(d)}</div>}
+      {config.notice && <div className="mb-6 print-hidden empty:hidden">{config.notice(d)}</div>}
+      {stockProblem !== null && <StockProblemAlert error={stockProblem} onDismiss={() => { setStockProblem(null); }} className="mb-6 print-hidden" />}
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList label={`${config.singular} sections`} className="print-hidden">
@@ -271,6 +286,7 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
                   <dl className="space-y-2 text-sm">
                     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Status</dt><dd><DocumentStatus status={d.displayStatus ?? d.status} overdue={d.overdue} /></dd></div>
                     {d.gstTreatment && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">GST treatment</dt><dd className="text-right text-foreground">{gstTreatmentLabel(d.gstTreatment)}</dd></div>}
+                    {d.warehouseId && <WarehouseFact warehouseId={d.warehouseId} />}
                     {d.facts.filter((f) => f.value).map((f) => (
                       <div key={f.label} className="flex justify-between gap-3">
                         <dt className="text-muted-foreground">{f.label}</dt>
@@ -302,12 +318,21 @@ export function DocDetailPage({ config }: { config: DocConfig }) {
           </div>
         </TabsContent>
         {config.Panel && <TabsContent value="related">{tab === 'related' && <config.Panel doc={d} />}</TabsContent>}
-        {posted && config.journalSource && <TabsContent value="journal">{tab === 'journal' && <JournalEntries sourceType={config.journalSource} sourceId={d.id} />}</TabsContent>}
+        {posted && config.journalSource && (
+          <TabsContent value="journal">
+            {tab === 'journal' && (
+              <>
+                <JournalEntries sourceType={config.journalSource} sourceId={d.id} />
+                {config.fields.warehouse && <StockJournalEntries sourceType={`stock_${config.journalSource}`} sourceId={d.id} />}
+              </>
+            )}
+          </TabsContent>
+        )}
         {attachmentEntity && <TabsContent value="files">{tab === 'files' && <AttachmentsPanel entityType={attachmentEntity} entityId={d.id} resource={config.resource} />}</TabsContent>}
         <TabsContent value="history">{tab === 'history' && <AuditTrail entityType={config.auditEntity} entityId={d.id} />}</TabsContent>
       </Tabs>
 
-      {pending && <ActionDialog action={pending} doc={d} onClose={() => { setPending(null); }} onDone={after} />}
+      {pending && <ActionDialog action={pending} doc={d} onClose={() => { setPending(null); }} onDone={after} onFailed={stockFailed} />}
     </PageContainer>
   );
 }

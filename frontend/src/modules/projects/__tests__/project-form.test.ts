@@ -79,8 +79,10 @@ describe('project form rules (as the backend checks them)', () => {
     const member = { employeeId: 'e1', name: 'Asha', employeeNumber: 'EMP-1', employeeActive: true, ratePerHour: '', budgetHours: '', loggedMinutes: 0 };
     expect(issues(valid({ budgetType: 'hours_per_staff', staff: [member] }))).toEqual(['staff: Enter budget hours for at least one staff member, or choose another budget.']);
     expect(issues(valid({ budgetType: 'hours_per_staff', staff: [{ ...member, budgetHours: '40' }] }))).toEqual([]);
+    expect(issues(valid({ budgetType: 'hours_per_staff', staff: [{ ...member, budgetHours: '999999:59' }] }))).toEqual([]);
+    // More than six digits of hours is not a duration the form reads.
     expect(issues(valid({ budgetType: 'hours_per_staff', staff: [{ ...member, budgetHours: '2000000' }] }))).toEqual([
-      'staff.0.budgetHours: At most 1,000,000 hours',
+      'staff.0.budgetHours: Hours (12) or hours and minutes (12:30)',
       'staff: Enter budget hours for at least one staff member, or choose another budget.',
     ]);
   });
@@ -128,7 +130,7 @@ describe('request bodies', () => {
     };
     const form = projectToForm(p);
     expect(form.tasks.map((t) => t.budgetHours)).toEqual(['12:30', '']);
-    expect(toUpdateBody(form, p.version).tasks.map((t) => t.budgetMinutes)).toEqual([750, null]);
+    expect(toUpdateBody(form, p.version).tasks?.map((t) => t.budgetMinutes)).toEqual([750, null]);
   });
 
   it('round-trips a project into an edit with ids, statuses and the version', () => {

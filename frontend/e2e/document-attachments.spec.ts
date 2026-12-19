@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { authFile, field, pickFromCombobox, settle, trackErrors } from './support';
+import { authFile, expectAccessible, field, pickFromCombobox, settle, trackErrors } from './support';
 import { createCustomer, createVendor, fillLine, savedDoc, stamp, statusBadge, toast } from './trade-support';
 
 test.use({ storageState: authFile('admin', '9001') });
@@ -112,6 +112,46 @@ test('a bill takes a PDF and lets it go again', async ({ page }) => {
   await row.getByRole('button', { name: `Remove ${fileName}` }).click();
   await page.getByRole('alertdialog', { name: 'Remove this file?' }).getByRole('button', { name: 'Remove file' }).click();
   await expect(page.getByText('No files attached')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+/** A POST through the API with the header the app sends on every mutation (CSRF guard). */
+async function apiPost<T>(page: Page, path: string, data: unknown): Promise<T> {
+  const res = await page.request.post(`/api/v1${path}`, { data, headers: { 'X-App-Request': '1' } });
+  expect(res.ok(), `POST ${path} → ${String(res.status())}: ${await res.text()}`).toBe(true);
+  return ((await res.json()) as { data: T }).data;
+}
+
+test('a delivery challan and a purchase return take files on their Attachments tab', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  const s = stamp();
+  const customerId = await createCustomer(page, `E2E Challan Attach ${s}`);
+  const challan = await apiPost<{ id: string }>(page, '/delivery-challans', { customerId, challanType: 'job_work', lines: [{ description: 'Sample cartons', quantity: '2', rate: '100' }] });
+  const vendorId = await createVendor(page, `E2E Return Attach ${s}`);
+  const bill = await apiPost<{ id: string; version: number }>(page, '/bills', { vendorId, billNumber: `E2E-PRA-${s}`, lines: [{ description: 'Cartons', quantity: '5', rate: '100' }] });
+  await apiPost(page, `/bills/${bill.id}/approve`, { version: bill.version });
+  const returnable = ((await (await page.request.get(`/api/v1/bills/${bill.id}/returnable-quantities`)).json()) as { data: { lines: { billLineId: string }[] } }).data;
+  const purchaseReturn = await apiPost<{ id: string }>(page, '/purchase-returns', { billId: bill.id, lines: [{ billLineId: returnable.lines[0]?.billLineId, quantity: '1' }] });
+
+  for (const [url, label] of [[`/sales/delivery-challans/${challan.id}`, 'challan'], [`/purchases/returns/${purchaseReturn.id}`, 'purchase return']] as const) {
+    await page.goto(url);
+    await settle(page);
+    await page.getByRole('tab', { name: 'Attachments' }).click();
+    await expect(page.getByText('No files attached')).toBeVisible();
+    const fileName = `E2E signed ${label} ${s}.pdf`;
+    await attachInput(page).setInputFiles({ name: fileName, mimeType: 'application/pdf', buffer: PDF });
+    await expect(toast(page, 'File attached')).toContainText(fileName);
+    const row = fileRow(page, fileName);
+    await expect(row).toBeVisible();
+    const [download] = await Promise.all([page.waitForEvent('download'), row.getByRole('link', { name: `Download ${fileName}` }).click()]);
+    expect(readFileSync(await download.path())).toEqual(PDF);
+    await expectAccessible(page, `${label} attachments`);
+    await row.getByRole('button', { name: `Remove ${fileName}` }).click();
+    await page.getByRole('alertdialog', { name: 'Remove this file?' }).getByRole('button', { name: 'Remove file' }).click();
+    await expect(toast(page, 'File removed')).toBeVisible();
+    await expect(page.getByText('No files attached')).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });
 

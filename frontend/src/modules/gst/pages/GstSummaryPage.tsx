@@ -94,9 +94,11 @@ export default function GstSummaryPage() {
         <div className="text-foreground-secondary">
           <p id="gst-filing-note" className="font-semibold text-foreground">GST returns are not filed from CORREM BOOKS</p>
           <p className="mt-1">
-            These figures are computed from your books only. GSTR-1 and GSTR-3B preparation and filing, e-invoicing (IRN) and e-way bills are not available,
-            and nothing here is sent to or verified by the GST Network. File your returns on the GST portal or through your tax practitioner.{' '}
-            <Link to="/gst/filing" className="font-medium text-accent underline">What is not available</Link>
+            These figures are computed from your books only, and nothing here is sent to or verified by the GST Network. GSTR-1 and GSTR-3B are prepared under{' '}
+            <Link to="/gst/returns" className="font-medium text-accent underline underline-offset-2 hover:decoration-2">GST returns</Link> for you to file on the GST portal
+            (or through your tax practitioner); e-invoice JSON is prepared under{' '}
+            <Link to="/gst/e-invoices" className="font-medium text-accent underline underline-offset-2 hover:decoration-2">e-Invoices</Link> for you to upload on the IRP. e-Way
+            bills are not available.
           </p>
         </div>
       </div>

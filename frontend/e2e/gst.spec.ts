@@ -41,10 +41,11 @@ test('the GST summary loads its period, figures by component, filing note, GSTIN
   await page.getByRole('link', { name: 'Manage tax rates' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tax rates' })).toBeVisible();
 
-  // Returns and e-invoicing are honestly marked as not available
+  // The former "not available" address now leads to the GST returns (prepared here, filed by the user on the portal)
   await page.goto('/gst/filing');
-  await expect(page.getByRole('heading', { level: 1, name: 'Returns & e-invoicing' })).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('GSTR-1');
+  await expect(page).toHaveURL(/\/gst\/returns$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'GST returns' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('not filed from CORREM BOOKS');
   expect(errors).toEqual([]);
 });
 

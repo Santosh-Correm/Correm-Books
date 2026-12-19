@@ -77,6 +77,8 @@ export interface DocFull {
   flags?: Record<string, boolean>;
   /** Billing / shipping address snapshots as stored on the document (free-form objects). */
   addresses?: { billing?: unknown; shipping?: unknown };
+  /** Warehouse the goods of tracked items move from or into (invoices, credit notes, bills, vendor credits); null = primary at approval. */
+  warehouseId?: string | null;
   version: number;
 }
 
@@ -140,6 +142,8 @@ export interface DocFields {
   terms?: boolean;
   /** A required sub-type chosen from a list (e.g. the challan type): form select, list column and filter, printed on the document. */
   docType?: { label: string; options: { value: string; label: string }[] };
+  /** The document moves stock of tracked items: a warehouse select when there is more than one active warehouse. */
+  warehouse?: { label: string; hint: string };
 }
 
 export interface DocConfig {

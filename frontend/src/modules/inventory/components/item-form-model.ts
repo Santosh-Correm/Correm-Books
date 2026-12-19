@@ -28,11 +28,15 @@ export const itemFormSchema = z
     purchaseAccountId: z.string().nullable(),
     purchaseAccountLabel: z.string().optional(),
     reorderLevel: z.string().trim().regex(new RegExp(`^$|${QUANTITY.source}`), 'Use a quantity with up to 6 decimals'),
+    trackInventory: z.boolean(),
+    inventoryAccountId: z.string().nullable(),
+    inventoryAccountLabel: z.string().optional(),
   })
   .superRefine((v, ctx) => {
     // The backend's own rules (item.service validate), shown before saving.
     if (!v.sellable && !v.purchasable) ctx.addIssue({ code: 'custom', path: ['sellable'], message: 'An item must be sellable, purchasable or both' });
     if (v.itemType === 'service' && v.hsnSac && !v.hsnSac.startsWith('99')) ctx.addIssue({ code: 'custom', path: ['hsnSac'], message: 'A SAC code starts with 99' });
+    if (v.itemType === 'service' && v.trackInventory) ctx.addIssue({ code: 'custom', path: ['trackInventory'], message: 'Only goods can track inventory' });
   });
 
 export type ItemFormValues = z.infer<typeof itemFormSchema>;
@@ -41,13 +45,14 @@ export function emptyItemForm(): ItemFormValues {
   return {
     itemType: 'goods', name: '', sku: '', unit: '', hsnSac: '', taxRateId: null, description: '',
     sellable: true, sellingPrice: '', salesAccountId: null, purchasable: true, purchasePrice: '', purchaseAccountId: null, reorderLevel: '',
+    trackInventory: false, inventoryAccountId: null,
   };
 }
 
 /** A stored price ("1250.5000") as typed text without needless zeros ("1250.5"). */
 const priceText = (v: string | null) => (v === null ? '' : dec(v).toDecimalPlaces(4).toString());
 
-export function itemToForm(i: Item, labels: { sales?: string | undefined; purchase?: string | undefined }): ItemFormValues {
+export function itemToForm(i: Item, labels: { sales?: string | undefined; purchase?: string | undefined; inventory?: string | undefined }): ItemFormValues {
   return {
     itemType: i.itemType === 'service' ? 'service' : 'goods',
     name: i.name,
@@ -65,15 +70,18 @@ export function itemToForm(i: Item, labels: { sales?: string | undefined; purcha
     purchaseAccountId: i.purchaseAccountId,
     purchaseAccountLabel: labels.purchase,
     reorderLevel: i.reorderLevel === null ? '' : dec(i.reorderLevel).toDecimalPlaces(6).toString(),
+    trackInventory: i.trackInventory,
+    inventoryAccountId: i.inventoryAccountId,
+    inventoryAccountLabel: labels.inventory,
   };
 }
 
 const nul = (v: string) => (v.trim() === '' ? null : v.trim());
 
 /**
- * Form → create/update body. Stock tracking is never sent: the backend refuses
- * it until the stock ledger exists. Prices and accounts of a side the item does
- * not use are sent as null (the backend clears them anyway).
+ * Form → create/update body. Prices and accounts of a side the item does not
+ * use are sent as null (the backend clears them anyway). Only goods track
+ * inventory; an empty inventory account means Inventory Asset.
  */
 export function formToBody(v: ItemFormValues): ItemCreateBody {
   return {
@@ -91,6 +99,8 @@ export function formToBody(v: ItemFormValues): ItemCreateBody {
     purchasePrice: v.purchasable ? nul(v.purchasePrice) : null,
     purchaseAccountId: v.purchasable ? v.purchaseAccountId : null,
     reorderLevel: nul(v.reorderLevel),
+    trackInventory: v.itemType === 'goods' && v.trackInventory,
+    inventoryAccountId: v.itemType === 'goods' && v.trackInventory ? v.inventoryAccountId : null,
   };
 }
 
@@ -99,5 +109,10 @@ export const RULE_FIELDS: Record<string, keyof ItemFormValues> = {
   sac_invalid: 'hsnSac',
   item_unusable: 'sellable',
   item_type_locked: 'itemType',
-  inventory_tracking_unavailable: 'reorderLevel',
+  inventory_tracking_goods_only: 'trackInventory',
+  inventory_tracking_after_transactions: 'trackInventory',
+  inventory_tracking_in_use: 'trackInventory',
+  inventory_purchase_account: 'purchaseAccountId',
+  inventory_account_not_allowed: 'inventoryAccountId',
+  inventory_account_locked: 'inventoryAccountId',
 };

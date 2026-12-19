@@ -99,7 +99,8 @@ export const NAVIGATION: NavGroup[] = [
         children: [
           { label: 'GST Summary', to: '/gst' },
           { label: 'Tax Rates', to: '/gst/tax-rates' },
-          { label: 'Returns & e-Invoicing', to: '/gst/filing', unavailable: true },
+          { label: 'GST Returns', to: '/gst/returns' },
+          { label: 'e-Invoices', to: '/gst/e-invoices' },
         ],
       },
     ],

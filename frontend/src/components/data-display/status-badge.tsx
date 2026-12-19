@@ -12,6 +12,8 @@ const STATUS: Record<string, { tone: Tone; label?: string; icon: typeof DraftIco
   submitted: { tone: 'info', icon: PendingIcon },
   pending: { tone: 'info', icon: PendingIcon },
   in_progress: { tone: 'info', icon: PendingIcon, label: 'In progress' },
+  // Transfer orders: goods left the source warehouse and have not arrived yet.
+  in_transit: { tone: 'info', icon: PendingIcon, label: 'In transit' },
   partially_paid: { tone: 'warning', icon: PendingIcon, label: 'Partially paid' },
   partially_invoiced: { tone: 'warning', icon: PendingIcon, label: 'Partially invoiced' },
   partially_billed: { tone: 'warning', icon: PendingIcon, label: 'Partially billed' },
@@ -41,6 +43,8 @@ const STATUS: Record<string, { tone: Tone; label?: string; icon: typeof DraftIco
   categorized: { tone: 'success', icon: SuccessIcon },
   active: { tone: 'success', icon: SuccessIcon },
   posted: { tone: 'success', icon: SuccessIcon },
+  adjusted: { tone: 'success', icon: SuccessIcon },
+  transferred: { tone: 'success', icon: SuccessIcon },
   inactive: { tone: 'neutral', icon: VoidIcon },
   excluded: { tone: 'neutral', icon: VoidIcon },
   void: { tone: 'neutral', icon: VoidIcon },

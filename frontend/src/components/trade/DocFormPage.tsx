@@ -15,6 +15,8 @@ import { CustomerSelect, StateSelect, usePaymentTerms, useOrganisationSettings, 
 import { FormActions, FormField } from '@/components/forms/form-field';
 import { SearchableSelect } from '@/components/forms/searchable-select';
 import { applyServerErrors } from '@/components/forms/server-errors';
+import { isStockProblem, stockProblemState } from '@/components/common/stock-problem';
+import { DocWarehouseField } from '@/components/common/warehouses';
 import { FOREIGN_STATE_CODE, gstTreatmentLabel, SUPPLIER_MAY_CHARGE_GST } from '@/components/party/types';
 import { PageContainer, PageHeader, PageLoader } from '@/components/layout/page';
 import { Button } from '@/components/ui/button';
@@ -111,6 +113,7 @@ function DocForm({ config, existing, copyOf }: { config: DocConfig; existing: Lo
   const [params] = useSearchParams();
   const f = config.fields;
   const docTypeField = f.docType;
+  const warehouseField = f.warehouse;
   const isSale = config.side === 'sale';
   const opts = { numberRequired: f.number === 'required', secondDateRequired: !!f.secondDate?.required };
   const presetParty = params.get(isSale ? 'customerId' : 'vendorId') ?? undefined;
@@ -203,24 +206,25 @@ function DocForm({ config, existing, copyOf }: { config: DocConfig; existing: Lo
       // Rates hidden by the GST rule are not sent (the backend would refuse them).
       const body = gstBlocked ? { ...v, lines: v.lines.map((l) => ({ ...l, taxRateId: null })) } : v;
       const d = existing ? await config.api.update(existing.doc.id, existing.doc.version, body) : await config.api.create(body);
-      if (!then) return { doc: d, followUp: undefined, followUpLabel: undefined };
+      if (!then) return { doc: d, followUp: undefined, followUpLabel: undefined, followUpError: undefined };
       const action = config.actions.find((a) => a.key === then);
-      if (!action) return { doc: d, followUp: undefined, followUpLabel: undefined };
+      if (!action) return { doc: d, followUp: undefined, followUpLabel: undefined, followUpError: undefined };
       try {
         await action.run(d, {});
-        return { doc: d, followUp: 'ok' as const, followUpLabel: action.label };
+        return { doc: d, followUp: 'ok' as const, followUpLabel: action.label, followUpError: undefined };
       } catch (err) {
-        return { doc: d, followUp: asApiError(err).message, followUpLabel: action.label };
+        return { doc: d, followUp: asApiError(err).message, followUpLabel: action.label, followUpError: err };
       }
     },
-    onSuccess: ({ doc, followUp, followUpLabel }) => {
+    onSuccess: ({ doc, followUp, followUpLabel, followUpError }) => {
       setDone(true);
       void qc.invalidateQueries({ queryKey: [config.kind] });
       void qc.invalidateQueries({ queryKey: ['party-transactions'] });
       if (followUp && followUp !== 'ok') notify.error(new Error(followUp), `${config.singular} saved as draft, but the next step failed`);
       else if (followUp === 'ok' && followUpLabel) notify.success(`${config.singular} saved · ${followUpLabel.toLowerCase()} done`, doc.number);
       else notify.success(existing ? `${config.singular} updated` : `${config.singular} saved`, doc.number);
-      void navigate(`${config.basePath}/${doc.id}`, { state: AFTER_SAVE });
+      // A stock refusal (not enough stock, locked period) is explained in place on the detail page.
+      void navigate(`${config.basePath}/${doc.id}`, { state: { ...AFTER_SAVE, ...(isStockProblem(followUpError) ? stockProblemState(followUpError) : {}) } });
     },
     onError: (err) => {
       const e = asApiError(err);
@@ -307,6 +311,13 @@ function DocForm({ config, existing, copyOf }: { config: DocConfig; existing: Lo
                   </NativeSelect>
                 )}
               </FormField>
+            )}
+            {warehouseField && (
+              <Controller
+                control={control}
+                name="warehouseId"
+                render={({ field }) => <DocWarehouseField label={warehouseField.label} hint={warehouseField.hint} value={field.value ?? ''} onChange={field.onChange} error={errors.warehouseId?.message} />}
+              />
             )}
             {f.paymentTerms && (
               <FormField label="Payment terms" error={errors.paymentTermDays?.message}>

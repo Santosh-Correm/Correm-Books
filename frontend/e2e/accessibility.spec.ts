@@ -61,8 +61,12 @@ const PAGES = [
   '/projects',
   '/projects/new',
   '/projects/timesheets',
+  // GST returns and e-invoicing records (built 2026-12-19)
+  '/gst/returns',
+  '/gst/returns/gstr1?from=2026-11-01&to=2026-11-30',
+  '/gst/returns/gstr3b?from=2026-11-01&to=2026-11-30',
+  '/gst/e-invoices',
   // The remaining "Not available yet" pages
-  '/gst/filing',
   '/inventory/stock',
 ];
 

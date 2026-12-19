@@ -23,6 +23,8 @@ export const docFormSchema = z
     linkedDocLabel: z.string().optional(),
     /** Sub-type chosen from a list (challan type); only documents whose config has `fields.docType` use it. */
     docType: z.string().optional(),
+    /** Warehouse of documents that move stock (config `fields.warehouse`); empty = the primary warehouse. */
+    warehouseId: z.string().optional(),
     notes: z.string().trim().max(5000, 'At most 5000 characters'),
     terms: z.string().trim().max(5000, 'At most 5000 characters'),
     lines: z.array(lineSchema).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
@@ -51,6 +53,7 @@ export function emptyDocForm(opts: { numberRequired: boolean; secondDateRequired
     reason: '',
     linkedDocId: '',
     docType: '',
+    warehouseId: '',
     notes: '',
     terms: '',
     lines: [emptyLine()],
@@ -74,6 +77,7 @@ export function docToForm(d: DocFull, opts: { numberRequired: boolean; secondDat
     reason: d.reason ?? '',
     linkedDocId: d.linkedDocId ?? '',
     docType: d.docType ?? '',
+    warehouseId: d.warehouseId ?? '',
     notes: d.notes ?? '',
     terms: d.terms ?? '',
     lines: d.lines.map((l): LineValue => {
@@ -104,5 +108,6 @@ export function commonBody(v: DocFormValues) {
     notes: nul(v.notes),
     terms: nul(v.terms),
     lines: v.lines.map(toLineBody),
+    warehouseId: v.warehouseId ? v.warehouseId : null,
   };
 }

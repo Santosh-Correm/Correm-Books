@@ -35,11 +35,13 @@ export default function ItemFormPage() {
   if (id && (existing.isPending || waitAccounts)) return <PageLoader />;
   if (id && existing.error) return <PageContainer><ErrorState error={existing.error} onRetry={() => void existing.refetch()} /></PageContainer>;
   const item = existing.data;
-  const labels = item ? { sales: accountName(accounts.data?.get(item.salesAccountId ?? '')), purchase: accountName(accounts.data?.get(item.purchaseAccountId ?? '')) } : {};
+  const labels = item
+    ? { sales: accountName(accounts.data?.get(item.salesAccountId ?? '')), purchase: accountName(accounts.data?.get(item.purchaseAccountId ?? '')), inventory: accountName(accounts.data?.get(item.inventoryAccountId ?? '')) }
+    : {};
   return <ItemForm key={item ? `${item.id}-${String(item.version)}` : 'new'} existing={item} labels={labels} />;
 }
 
-function ItemForm({ existing, labels }: { existing: Item | undefined; labels: { sales?: string | undefined; purchase?: string | undefined } }) {
+function ItemForm({ existing, labels }: { existing: Item | undefined; labels: { sales?: string | undefined; purchase?: string | undefined; inventory?: string | undefined } }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { can } = useSession();
@@ -48,7 +50,12 @@ function ItemForm({ existing, labels }: { existing: Item | undefined; labels: { 
   const { errors, isDirty } = formState;
   const [formError, setFormError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [itemType, sellable, purchasable, salesAccountLabel, purchaseAccountLabel] = useWatch({ control, name: ['itemType', 'sellable', 'purchasable', 'salesAccountLabel', 'purchaseAccountLabel'] });
+  const [itemType, sellable, purchasable, salesAccountLabel, purchaseAccountLabel, trackInventory, inventoryAccountLabel] = useWatch({
+    control,
+    name: ['itemType', 'sellable', 'purchasable', 'salesAccountLabel', 'purchaseAccountLabel', 'trackInventory', 'inventoryAccountLabel'],
+  });
+  // The inventory account of an item with stock movements is fixed (the backend has the last word).
+  const wasTracked = !!existing?.trackInventory;
   const code = codeLabel(itemType);
   const lookupsLimited = !can('accounting', 'view') || !can('gst', 'view');
 
@@ -244,13 +251,61 @@ function ItemForm({ existing, labels }: { existing: Item | undefined; labels: { 
 
         <Card>
           <CardBody className="space-y-4 pt-5">
-            <p className="text-base font-semibold text-foreground">Inventory</p>
-            <InlineAlert tone="info" title="Stock tracking is not available yet">
-              CORREM BOOKS does not record stock movements, warehouses or valuation yet, so items cannot be set to track inventory and no stock quantities are shown.
-            </InlineAlert>
-            <FormField label="Reorder level" error={errors.reorderLevel?.message} hint="Saved with the item for when stock tracking arrives. No stock alerts are raised today." className="max-w-xs">
-              {(f) => <Input {...f} {...register('reorderLevel')} inputMode="decimal" className="tabular" autoComplete="off" />}
-            </FormField>
+            <Controller
+              control={control}
+              name="trackInventory"
+              render={({ field }) => (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="item-track-inventory"
+                    checked={field.value}
+                    disabled={itemType !== 'goods'}
+                    aria-describedby={errors.trackInventory ? 'item-track-inventory-error' : 'item-track-inventory-hint'}
+                    onCheckedChange={(v) => { field.onChange(v === true); }}
+                  />
+                  <Label htmlFor="item-track-inventory" className="text-base font-semibold text-foreground">Track inventory for this item</Label>
+                </div>
+              )}
+            />
+            {errors.trackInventory && <p id="item-track-inventory-error" className="text-xs font-medium text-danger" role="alert">{errors.trackInventory.message}</p>}
+            <p id="item-track-inventory-hint" className="text-[13px] text-muted-foreground">
+              {itemType !== 'goods'
+                ? 'Only goods can track inventory; services have no stock.'
+                : trackInventory
+                  ? 'Stock is counted per warehouse and valued first-in first-out: bills add stock, invoices take it out and book its cost to the purchase account (Cost of Goods Sold). Tracking can be switched on only before the item is on approved documents, and off only while it has no stock movements.'
+                  : 'Switch on to count stock per warehouse and book the cost of goods sold when you invoice. It can be switched on only before the item is used on approved documents.'}
+            </p>
+            {itemType === 'goods' && trackInventory && (
+              <div className="grid gap-4 md:grid-cols-2">
+                <FormField label="Inventory account" error={errors.inventoryAccountId?.message} hint={wasTracked ? 'The asset account that holds the value of the stock. It cannot change once the item has stock movements.' : 'The asset account that holds the value of the stock. Leave empty to use Inventory Asset.'}>
+                  {(f) => (
+                    <Controller
+                      control={control}
+                      name="inventoryAccountId"
+                      render={({ field }) => (
+                        <AccountSelect
+                          {...f}
+                          types={['asset']}
+                          subtypes={['stock', 'other_current_asset']}
+                          clearable
+                          disabled={!can('accounting', 'view')}
+                          placeholder="Inventory Asset (default)"
+                          value={field.value}
+                          selectedLabel={inventoryAccountLabel}
+                          onChange={(v, o) => { field.onChange(v); setValue('inventoryAccountLabel', o?.label); }}
+                        />
+                      )}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Reorder level" error={errors.reorderLevel?.message} hint="The item is flagged as low stock when the stock on hand in all warehouses falls to this level.">
+                  {(f) => <Input {...f} {...register('reorderLevel')} inputMode="decimal" className="tabular" autoComplete="off" />}
+                </FormField>
+              </div>
+            )}
+            {itemType === 'goods' && trackInventory && !existing?.trackInventory && (
+              <InlineAlert tone="info">After saving, enter the opening stock per warehouse on the item’s Stock tab, or record a bill to bring stock in.</InlineAlert>
+            )}
           </CardBody>
         </Card>
 

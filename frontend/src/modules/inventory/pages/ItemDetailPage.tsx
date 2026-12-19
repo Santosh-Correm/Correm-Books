@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { errorMessage } from '@/api/errors';
 import { useSession } from '@/app/providers/session';
 import { AttachmentsPanel } from '@/components/common/attachments-panel';
@@ -21,6 +21,7 @@ import { DeleteIcon, EditIcon, MoreIcon } from '@/constants/icons';
 import { formatDateTime } from '@/utils/dates';
 import { formatPercent, formatQuantity } from '@/utils/money';
 import { accountName, codeLabel, itemApi, itemKeys, itemTypeLabel, useAccountsById, useAllTaxRates, type Item } from '../api';
+import { ItemStockPanel } from '../components/item-stock-panel';
 
 const dash = <span className="text-muted-foreground">—</span>;
 
@@ -30,7 +31,8 @@ export default function ItemDetailPage() {
   const { can } = useSession();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(() => (['overview', 'stock', 'files', 'history'].includes(params.get('tab') ?? '') ? (params.get('tab') ?? 'overview') : 'overview'));
   const [confirm, setConfirm] = useState<'delete' | 'status' | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // Off once deleted, so the record is not fetched again (404) while the page unmounts.
@@ -99,6 +101,7 @@ export default function ItemDetailPage() {
           <>
             <StatusBadge status={item.status} />
             <Badge tone="neutral">{itemTypeLabel(item.itemType)}</Badge>
+            {item.trackInventory && <Badge tone="info">Tracks inventory</Badge>}
           </>
         }
         description={item.sku ? `SKU ${item.sku}` : undefined}
@@ -143,6 +146,7 @@ export default function ItemDetailPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList label="Item sections" className="print-hidden">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          {item.itemType === 'goods' && <TabsTrigger value="stock">Stock</TabsTrigger>}
           <TabsTrigger value="files">Attachments</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
@@ -192,13 +196,23 @@ export default function ItemDetailPage() {
               <Card>
                 <CardHeader title="Inventory" />
                 <CardBody className="space-y-3">
-                  <p className="text-sm text-muted-foreground">
-                    Stock tracking is not available yet: no stock quantities, warehouses or movements are recorded, so none are shown.
-                  </p>
-                  <DescriptionList columns={1} items={[{ label: 'Reorder level', value: item.reorderLevel === null ? dash : `${formatQuantity(item.reorderLevel)}${item.unit ? ` ${item.unit}` : ''}` }]} />
-                  <Button variant="link" size="sm" asChild>
-                    <Link to="/inventory/stock">About stock and warehouses</Link>
-                  </Button>
+                  {item.trackInventory ? (
+                    <>
+                      <DescriptionList
+                        columns={1}
+                        items={[
+                          { label: 'Stock on hand', value: `${formatQuantity(item.stockOnHand ?? '0')}${item.unit ? ` ${item.unit}` : ''}` },
+                          { label: 'Reorder level', value: item.reorderLevel === null ? dash : `${formatQuantity(item.reorderLevel)}${item.unit ? ` ${item.unit}` : ''}` },
+                          { label: 'Inventory account', value: account(item.inventoryAccountId) },
+                        ]}
+                      />
+                      <Button variant="link" size="sm" onClick={() => { setTab('stock'); }}>Stock by warehouse and movements</Button>
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {item.itemType === 'goods' ? 'This item does not track inventory: no stock is counted and invoices book no cost of goods sold.' : 'Services have no stock.'}
+                    </p>
+                  )}
                 </CardBody>
               </Card>
               <Card>
@@ -210,6 +224,7 @@ export default function ItemDetailPage() {
             </div>
           </div>
         </TabsContent>
+        {item.itemType === 'goods' && <TabsContent value="stock">{tab === 'stock' && <ItemStockPanel item={item} />}</TabsContent>}
         <TabsContent value="files">{tab === 'files' && <AttachmentsPanel entityType="item" entityId={item.id} resource="items" />}</TabsContent>
         <TabsContent value="history">{tab === 'history' && <AuditTrail entityType="item" entityId={item.id} />}</TabsContent>
       </Tabs>

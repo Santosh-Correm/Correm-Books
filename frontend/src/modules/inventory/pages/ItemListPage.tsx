@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { AddIcon, ItemsIcon } from '@/constants/icons';
 import { useListParams } from '@/hooks/use-list-params';
 import { formatDate } from '@/utils/dates';
+import { formatQuantity } from '@/utils/money';
 import { codeLabel, ITEM_TYPES, itemApi, itemKeys, itemTypeLabel, useAllTaxRates, type Item, type ItemListQuery } from '../api';
 
 const col = createColumnHelper<Item>();
@@ -66,6 +67,11 @@ export default function ItemListPage() {
         header: 'Purchase price',
         meta: { numeric: true },
         cell: (c) => (c.row.original.purchasable ? <Money value={c.getValue()} /> : <span className="text-muted-foreground">Not bought</span>),
+      }),
+      col.accessor('stockOnHand', {
+        header: 'Stock on hand',
+        meta: { numeric: true },
+        cell: (c) => (c.getValue() === null ? <span className="text-muted-foreground">Not tracked</span> : <span className="tabular">{formatQuantity(c.getValue())}{c.row.original.unit ? ` ${c.row.original.unit}` : ''}</span>),
       }),
       col.accessor('taxRateId', {
         header: 'GST rate',

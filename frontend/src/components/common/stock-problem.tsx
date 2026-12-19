@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { asApiError, type ApiError } from '@/api/errors';
+import { ApiError, asApiError } from '@/api/errors';
 import { InlineAlert } from '@/components/feedback/states';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/utils/dates';
@@ -11,6 +11,20 @@ const STOCK_RULES = new Set(['insufficient_stock', 'stock_revaluation_locked', '
 export function isStockProblem(err: unknown): boolean {
   const rule = asApiError(err).rule;
   return rule !== undefined && STOCK_RULES.has(rule);
+}
+
+/** Router state carrying a stock refusal to the next page (history state must be plain data). */
+export function stockProblemState(err: unknown): { stockProblem: { status: number; code: string; message: string; details: unknown } } {
+  const e = asApiError(err);
+  return { stockProblem: { status: e.status, code: e.code, message: e.message, details: e.details } };
+}
+
+/** The stock refusal carried in router state by `stockProblemState`, if any. */
+export function stockProblemFromState(state: unknown): ApiError | null {
+  if (!state || typeof state !== 'object' || !('stockProblem' in state)) return null;
+  const p = (state as { stockProblem?: { status?: unknown; code?: unknown; message?: unknown; details?: unknown } }).stockProblem;
+  if (!p || typeof p.message !== 'string') return null;
+  return new ApiError(typeof p.status === 'number' ? p.status : 422, typeof p.code === 'string' ? p.code : 'BUSINESS_RULE_VIOLATION', p.message, p.details);
 }
 
 const text = (d: Record<string, unknown>, k: string): string | null => (typeof d[k] === 'string' && d[k] ? d[k] : null);

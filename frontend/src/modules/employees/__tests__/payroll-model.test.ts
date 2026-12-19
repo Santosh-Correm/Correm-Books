@@ -237,7 +237,7 @@ describe('employee form', () => {
   });
 
   it('checks the UAN, ESI number and monthly TDS like the backend, and round-trips the statutory details', () => {
-    const v = { ...emptyEmployeeForm(), firstName: 'Solo', uan: '12345', esiNumber: '12AB', monthlyTds: '-1' };
+    const v = { ...emptyEmployeeForm(), firstName: 'Solo', salaryComponents: [], uan: '12345', esiNumber: '12AB', monthlyTds: '-1' };
     expect(issues(v)).toEqual([
       'uan: UAN is 12 digits',
       'esiNumber: ESI number is 10 to 17 digits',

@@ -191,6 +191,98 @@ test('a task-hours project is created, time is logged, invoiced to a draft in Sa
   expect(errors.filter((e) => !/status of 422/.test(e))).toEqual([]);
 });
 
+test('budgets per task and per staff (Zoho): entered on the form, compared on the project page, changed in the dialogs, cleared when the budget type changes', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = trackErrors(page);
+  const stamp = newStamp();
+  const { customerName, employee } = await seed(page, stamp);
+  const name = `E2E Budgeted ${stamp}`;
+
+  await page.goto('/projects/new');
+  await settle(page);
+  await field(page, 'Project name').fill(name);
+  await pickFromCombobox(page, /^Customer/, customerName);
+  await page.getByRole('radio', { name: /^Based on task hours/ }).check();
+  // Zoho's budget choices
+  await expect(field(page, 'Budget').locator('option')).toHaveText(['No budget', 'Total project cost', 'Total project hours', 'Hours per task', 'Hours per staff']);
+  await field(page, 'Budget').selectOption('hours_per_task');
+  await page.getByRole('button', { name: 'Add task' }).click();
+  await page.getByLabel('Task 1 name').fill('Design');
+  await page.getByLabel('Task 1 rate per hour').fill('1000');
+  await page.getByRole('button', { name: 'Add task' }).click();
+  await page.getByLabel('Task 2 name').fill('Build');
+  await page.getByLabel('Task 2 rate per hour').fill('1000');
+  await field(page, 'Add staff member').selectOption(employee.id);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  // No task has budget hours yet: refused before anything is sent.
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await expect(page.getByText('Enter budget hours for at least one task, or choose another budget.')).toBeVisible();
+  await page.getByLabel('Task 1 budget hours').fill('10');
+  await page.getByLabel('Task 2 budget hours').fill('2:30');
+  await expect(page.getByText(/Enter the budget hours of each task in Tasks below \(total 12:30\)/)).toBeVisible();
+  await expectAccessible(page, 'project form with budget hours per task');
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await page.waitForURL(new RegExp(`/projects/${UUID}$`));
+  const projectId = page.url().split('/').pop() ?? '';
+
+  // Time logged through the API: Design 3 h, Build 4 h (over its 2:30 budget).
+  const res = await page.request.get(`/api/v1/projects/${projectId}`);
+  const project = ((await res.json()) as { data: ProjectRef }).data;
+  const task = (n: string) => project.tasks.find((t) => t.name === n)?.id ?? '';
+  const today = iso(new Date());
+  await apiPost(page.request, '/time-entries', { projectId, taskId: task('Design'), employeeId: employee.id, workDate: today, minutes: 180 });
+  await apiPost(page.request, '/time-entries', { projectId, taskId: task('Build'), employeeId: employee.id, workDate: today, minutes: 240 });
+  await page.reload();
+  await settle(page);
+
+  await expect(page.getByText('Budget: Hours per task')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Budget used: 56%' })).toBeVisible();
+  const perTask = page.getByRole('table', { name: 'Budget hours per task' });
+  await expect(perTask.getByRole('row').filter({ hasText: 'Build' }).getByRole('cell')).toHaveText(['BuildOver budget', '2:30', '4:00', '1:30 over', '160%']);
+  await expect(perTask.getByRole('row').filter({ hasText: 'Design' }).getByRole('cell')).toHaveText(['Design', '10:00', '3:00', '7:00', '30%']);
+  await expect(perTask.getByRole('row').filter({ hasText: 'Total' })).toContainText('12:30');
+  await expect(perTask.getByRole('row').filter({ hasText: 'Total' })).toContainText('56%');
+  await expectAccessible(page, 'project detail with budget hours per task');
+
+  // A task's budget changes in its dialog.
+  await page.getByRole('tab', { name: 'Tasks' }).click();
+  await page.getByRole('button', { name: 'Edit task Build' }).click();
+  const taskDialog = page.getByRole('dialog', { name: 'Edit task Build' });
+  await expect(labelIn(taskDialog, 'Budget hours')).toHaveValue('2:30');
+  await labelIn(taskDialog, 'Budget hours').fill('5');
+  await taskDialog.getByRole('button', { name: 'Save task' }).click();
+  await expect(taskDialog).toBeHidden();
+  await expect(perTask.getByRole('row').filter({ hasText: 'Build' }).getByRole('cell')).toHaveText(['Build', '5:00', '4:00', '1:00', '80%']);
+
+  // Hours per staff: the task budgets are cleared, the staff member gets one.
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click();
+  await page.waitForURL(`**/projects/${projectId}/edit`);
+  await settle(page);
+  await expect(page.getByLabel('Task 1 budget hours')).toHaveValue('10:00');
+  await field(page, 'Budget').selectOption('hours_per_staff');
+  await expect(page.getByLabel('Task 1 budget hours')).toHaveCount(0);
+  await page.getByLabel(`Budget hours of ${employee.displayName}`).fill('6');
+  await page.getByRole('button', { name: 'Save project' }).click();
+  await page.waitForURL(`**/projects/${projectId}`);
+  await settle(page);
+  await expect(page.getByText('Budget: Hours per staff')).toBeVisible();
+  const perStaff = page.getByRole('table', { name: 'Budget hours per staff member' });
+  await expect(perStaff.getByRole('row').filter({ hasText: employee.displayName }).getByRole('cell')).toHaveText([`${employee.displayName}Over budget`, '6:00', '7:00', '1:00 over', '116.67%']);
+  const after = ((await (await page.request.get(`/api/v1/projects/${projectId}`)).json()) as { data: { tasks: { budgetMinutes: number | null }[] } }).data;
+  expect(after.tasks.map((t) => t.budgetMinutes)).toEqual([null, null]);
+
+  // The staff member's budget changes in the rate dialog.
+  await page.getByRole('tab', { name: 'Staff' }).click();
+  await page.getByRole('button', { name: `Change the rate or budget hours of ${employee.displayName}` }).click();
+  const staffDialog = page.getByRole('dialog', { name: `Rate and budget of ${employee.displayName}` });
+  await labelIn(staffDialog, 'Budget hours').fill('8');
+  await staffDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(staffDialog).toBeHidden();
+  await expect(perStaff.getByRole('row').filter({ hasText: employee.displayName }).getByRole('cell')).toHaveText([employee.displayName, '8:00', '7:00', '1:00', '87.5%']);
+  await expectAccessible(page, 'project detail with budget hours per staff');
+  expect(errors).toEqual([]);
+});
+
 test('a fixed-cost project is invoiced in part, and a project with time cannot be deleted', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = trackErrors(page);

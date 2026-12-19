@@ -168,8 +168,9 @@ describe('Payroll settings page', () => {
     renderPage();
     expect(await screen.findByLabelText('Slab 2 gross from in rupees')).toHaveValue('8000.00');
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
-    const alert = await screen.findByText('Not saved');
-    expect(alert.parentElement).toHaveTextContent('Professional tax slabs of state 27 overlap.');
+    expect(await screen.findByText('Not saved')).toBeInTheDocument();
+    // Shown at the top of the form and on the slab row the backend named.
+    expect(screen.getAllByText('Professional tax slabs of state 27 overlap.')).toHaveLength(2);
     const row = screen.getByLabelText('Slab 2 state').closest('tr');
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText('Professional tax slabs of state 27 overlap.')).toBeInTheDocument();
