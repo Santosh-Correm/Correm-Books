@@ -112,7 +112,7 @@ test.describe('customers', () => {
     await expect(main.getByText(`E2E Full Co ${n} Pvt Ltd`).first()).toBeVisible();
     await expect(main.locator('div').filter({ hasText: /^Credit limit/ }).first()).toContainText('50,000.00');
     await expect(main.locator('div').filter({ hasText: /^Opening balance/ }).first()).toContainText('2,500.00');
-    await expect(main.getByText('as of 1 Apr 2026')).toBeVisible();
+    await expect(main.getByText('as of 01 Apr 2026')).toBeVisible();
     await expect(main.locator('div').filter({ hasText: /^Outstanding receivables/ }).first()).toContainText('2,500.00');
     await expect(detail(page, 'Customer type')).toHaveText('Business');
     await expect(detail(page, 'Primary contact')).toHaveText(`Mr. Ravi Kumar${n}`);
