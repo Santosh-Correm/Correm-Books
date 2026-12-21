@@ -56,7 +56,20 @@ script needs to run CORREM BOOKS like every other suite app.
 ## Still needed from the owner
 
 - Front-end and gateway port numbers, and a free internal subnet.
-- The CAiPL logo file for the favicon (the app uses its own placeholder mark until then).
 - The Bubble origin / `bubble-loader.js` URL, and the platform's secret file path.
 - The price per user, and moving the repository to `corremcode-byte`.
 - The images have not yet been built on a machine with Docker (the development machine has none): the first build on the server is the first test of the Dockerfiles.
+
+## Known issue waiting for the owner
+
+- **Payroll runs whose deductions are all statutory cannot be approved.** A database rule from an earlier
+  migration (`payroll_runs_deductions_account`) requires a "deductions account" on every approved run with
+  deductions, even when every deduction is PF, ESI, professional tax or TDS, which have their own payable
+  accounts. Approving such a run shows "A value is outside what this record allows". The browser test
+  `e2e/payroll-statutory.spec.ts` fails at this step until it is fixed.
+  - Fix: one migration that drops that rule. The service already checks it correctly (a deductions account is
+    required only for non-statutory deductions), and posting refuses an unbalanced journal. Dropping a rule is
+    not additive, so the migration guard refuses it until the owner signs the file
+    (`-- migrate:destructive-approved-by: <name, date>`).
+  - Until then: choose a liability account in the run's "Deductions payable account" before approving; statutory
+    amounts still go to their own payable accounts.

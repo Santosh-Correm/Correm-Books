@@ -61,7 +61,7 @@ test('GST returns list the periods of a year and open GSTR-1 and GSTR-3B with th
   await expect(page.getByRole('main')).toContainText('Notification No. 12/2024');
   await expect(page.getByRole('link', { name: /^CSV of 5 — B2C large invoices$/ })).toHaveAttribute('href', /format=csv&section=b2cl/);
   await page.getByRole('tab', { name: 'HSN summary' }).click();
-  await expect(page.getByText('12 — HSN-wise summary')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /HSN-wise summary$/ })).toBeVisible();
   await expect(page.getByText('Your record of filing this return on the GST portal.')).toBeVisible();
   await expectAccessible(page, 'GSTR-1');
 

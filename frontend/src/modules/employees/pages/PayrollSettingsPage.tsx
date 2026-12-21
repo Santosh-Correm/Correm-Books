@@ -197,9 +197,7 @@ function StatutorySettingsForm({ settings }: { settings: StatutorySettings }) {
                 accounts does not have yet, and reuses those that exist. TDS uses the system TDS Payable account unless you choose another.
               </p>
               {created && (
-                <InlineAlert tone="success">
-                  <span role="status">{created}</span>
-                </InlineAlert>
+                <InlineAlert tone="success">{created}</InlineAlert>
               )}
               <FormSection title="Accounts used when a run is approved">
                 <AccountSelect control={control} name="pfPayableAccountId" label="PF payable account" required={pfOn} error={errors.pfPayableAccountId?.message} options={liability} />
@@ -355,6 +353,9 @@ function StatutorySettingsForm({ settings }: { settings: StatutorySettings }) {
                       size="sm"
                       icon={<AddIcon />}
                       disabled={slabs.fields.length >= 200}
+                      // The new row's state box has focus; leaving it on mouse-down would show its "Choose the state"
+                      // message, push this button down mid-click and lose the click. Keep focus until the click lands.
+                      onMouseDown={(e) => { e.preventDefault(); }}
                       onClick={() => { slabs.append(emptySlab(getValues('ptSlabs').at(-1)?.stateCode ?? '')); }}
                     >
                       Add slab

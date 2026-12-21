@@ -91,7 +91,7 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Inventory', to: '/inventory', icon: ItemsIcon, permission: ['items', 'view'],
         children: [
           { label: 'Items', to: '/inventory/items' },
-          { label: 'Stock & Warehouses', to: '/inventory/stock', unavailable: true },
+          { label: 'Stock & Warehouses', to: '/inventory/stock' },
         ],
       },
       {

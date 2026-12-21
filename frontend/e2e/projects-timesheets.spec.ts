@@ -262,7 +262,7 @@ test('budgets per task and per staff (Zoho): entered on the form, compared on th
   await field(page, 'Budget').selectOption('hours_per_staff');
   await expect(page.getByLabel('Task 1 budget hours')).toHaveCount(0);
   await page.getByLabel(`Budget hours of ${employee.displayName}`).fill('6');
-  await page.getByRole('button', { name: 'Save project' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
   await page.waitForURL(`**/projects/${projectId}`);
   await settle(page);
   await expect(page.getByText('Budget: Hours per staff')).toBeVisible();
@@ -434,7 +434,8 @@ test('the timer survives a reload, stops into Log time rounded up, caps at 24 ho
   // a cell opens the list filtered to that staff member and day
   await row.getByRole('link', { name: new RegExp(`^${hm(sameDay ? thisWeek : 60)} by ${esc(employee.displayName)} on `) }).click();
   await expect(page).toHaveURL(new RegExp(`view=list.*from=${iso(monday)}.*to=${iso(monday)}`));
-  await expect(page.getByRole('table', { name: 'Time entries' }).getByRole('row')).toHaveCount(sameDay ? 3 : 2);
+  // Header + Monday's entries: on a Monday that is the 1:00, the 2:00 and the timer's 0:01; otherwise only the 1:00.
+  await expect(page.getByRole('table', { name: 'Time entries' }).getByRole('row')).toHaveCount(sameDay ? 4 : 2);
 
   expect(errors).toEqual([]);
 });

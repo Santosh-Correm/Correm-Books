@@ -43,7 +43,11 @@ async function createItem(page: Page, i: ItemInput) {
   await pick(page, 'Sales account', ...i.salesAccount);
   await field(page, 'Purchase price (₹)').fill(i.purchasePrice);
   await pick(page, 'Purchase account', ...i.purchaseAccount);
-  if (i.reorderLevel) await field(page, 'Reorder level').fill(i.reorderLevel);
+  if (i.reorderLevel) {
+    // The reorder level belongs to stock tracking, which goods turn on with this box.
+    await page.getByRole('checkbox', { name: 'Track inventory for this item' }).check();
+    await field(page, 'Reorder level').fill(i.reorderLevel);
+  }
   await page.getByRole('button', { name: 'Save item' }).click();
   await page.waitForURL(/\/inventory\/items\/[0-9a-f-]{36}$/);
   await expect(page.getByText('Item created')).toBeVisible();

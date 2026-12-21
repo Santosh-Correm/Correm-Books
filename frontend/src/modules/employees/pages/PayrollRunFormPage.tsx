@@ -348,9 +348,7 @@ function PayrollRunForm({ existing, defaults, refreshing, onRefreshDefaults }: {
               </InlineAlert>
             )}
             {notice && (
-              <InlineAlert tone="info">
-                <span role="status">{notice}</span>
-              </InlineAlert>
+              <InlineAlert tone="info">{notice}</InlineAlert>
             )}
             {linesError && <InlineAlert tone="danger">{linesError}</InlineAlert>}
 
