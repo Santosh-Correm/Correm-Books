@@ -51,6 +51,8 @@ function periodsOf(start: string) {
 const rowOf = (table: Locator, name: string) => table.getByRole('row').filter({ has: table.page().getByRole('rowheader', { name: new RegExp(`^${esc(name)}`) }) });
 /** The row headers of a table, reduced to the labels given (in the order they appear). */
 async function rowOrder(table: Locator, labels: string[]): Promise<string[]> {
+  // The table renders after the report arrives; read it only once its rows are there.
+  await expect(table.getByRole('rowheader').first()).toBeVisible();
   const texts = await table.getByRole('rowheader').allTextContents();
   return texts.map((t) => labels.find((l) => t.trim() === l || t.trim().startsWith(l)) ?? '').filter((t) => t !== '');
 }

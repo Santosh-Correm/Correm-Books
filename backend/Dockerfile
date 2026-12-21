@@ -10,9 +10,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
+# "npm ci" runs postinstall (prisma generate), which needs the Prisma schemas and configs.
+# Generating needs no database: the configs fall back to a placeholder URL.
+COPY prisma ./prisma
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.json tsconfig.build.json ./
-COPY prisma ./prisma
 COPY src ./src
 # Generates the Prisma clients, then compiles TypeScript to dist/.
 RUN npm run build \

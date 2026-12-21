@@ -8,7 +8,7 @@ test.use({ storageState: authFile('admin', '9001') });
 const uid = () => String(Date.now() % 1_000_000);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "d MMM yyyy", as the app formats dates. */
-const fmt = (d: Date) => `${String(d.getDate())} ${MONTHS[d.getMonth()] ?? ''} ${String(d.getFullYear())}`;
+const fmt = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()] ?? ''} ${String(d.getFullYear())}`;
 const iso = (d: Date) => `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The 12 reports of src/modules/reports/catalog.ts. */
@@ -251,7 +251,7 @@ test('the GST summary report loads with every component and says it is not a GST
   await field(page, 'Period').selectOption('last_fy');
   await page.getByRole('button', { name: 'Run report' }).click();
   await expect(page).toHaveURL(/period=last_fy/);
-  await expect(card.getByText('From 1 Apr 2025 to 31 Mar 2026', { exact: true })).toBeVisible();
+  await expect(card.getByText('From 01 Apr 2025 to 31 Mar 2026', { exact: true })).toBeVisible();
   const gst = await download(page);
   expect(gst.name).toBe('gst-summary_2025-04-01_2026-03-31.csv');
   expect(gst.lines[0]).toMatch(/^component,/);
