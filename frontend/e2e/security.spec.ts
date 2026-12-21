@@ -14,7 +14,7 @@ async function getData<T>(req: APIRequestContext, path: string): Promise<T> {
 
 type Me = { user: { name: string; email: string }; organisation: { id: string; name: string }; role: string; session: { id: string }; permissions: Record<string, string[]> };
 type SessionRow = { id: string; current: boolean; userAgent: string | null };
-type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; metadata: Record<string, unknown> | null };
+type AuditRow = { id: string; action: string; entityType: string; entityId: string | null; actorType: string; actorName: string | null; metadata: Record<string, unknown> | null };
 
 /** The sessions list, showing every session when there are more than the first ten. */
 async function sessionsList(page: Page) {
@@ -55,7 +55,7 @@ test.describe('my account, permissions and sessions', () => {
     const current = list.getByRole('listitem').filter({ hasText: 'This session' });
     await expect(current).toHaveCount(1);
     await expect(list.getByRole('listitem').first()).toContainText('This session');
-    await expect(current).toContainText('Use “Sign out” in your account menu');
+    await expect(current).toContainText('Use “Log out” in your account menu');
     await expect(current.getByRole('button')).toHaveCount(0);
     const api = await getData<SessionRow[]>(page.request, '/api/v1/sessions');
     expect(api.filter((s) => s.current).map((s) => s.id)).toEqual([me.session.id]);
@@ -175,7 +175,8 @@ test.describe('audit log', () => {
     await table.locator('tbody tr').first().getByRole('button', { name: /^Details of Approved on / }).click();
     const dialog = page.getByRole('dialog', { name: 'Approved' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Asha Admin (user)');
+    // Who did it, as the server recorded it: a person, or the system (recurring invoices are approved on schedule).
+    await expect(dialog).toContainText(first?.actorName ? `${first.actorName} (${first.actorType})` : (first?.actorType ?? ''));
     await expect(dialog).toContainText('invoice.approved');
     await expect(dialog).toContainText(entityId);
     const invoiceNumber = typeof first?.metadata?.invoiceNumber === 'string' ? first.metadata.invoiceNumber : '';

@@ -31,6 +31,7 @@ const PAIRS: [string, string, number][] = [
   ['accent', 'surface', 4.5],
   ['accent', 'background', 4.5],
   ['primary-foreground', 'primary', 4.5],
+  ['table-head-foreground', 'table-head', 4.5],
   ['accent-foreground', 'accent', 4.5],
   ['success', 'success-soft', 4.5],
   ['warning', 'warning-soft', 4.5],

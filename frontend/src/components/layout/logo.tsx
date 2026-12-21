@@ -1,9 +1,9 @@
 import { cn } from '@/utils/cn';
 
-/** CORREM BOOKS mark in the Correm suite style (navy disc, amber letter) — original artwork. */
+/** CORREM BOOKS mark in the Correm suite style (navy disc, yellow letter, thin yellow ring, like the HRMS mark) — original artwork. */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[15px] font-bold text-brand-amber', className)}>
+    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[15px] font-bold text-brand-amber ring-1 ring-brand-amber/40', className)}>
       B
     </span>
   );

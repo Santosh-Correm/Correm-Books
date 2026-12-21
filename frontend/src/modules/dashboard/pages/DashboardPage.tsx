@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useSession } from '@/app/providers/session';
@@ -76,6 +75,9 @@ function AgeingCard({ title, query, to }: { title: string; query: ReturnType<typ
 }
 
 /** Dashboard in the HRMS layout: greeting header with inline figures and Refresh, then cards. */
+/** Today in India time, the suite way: "Monday 21 Dec 2026". */
+const IST_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+
 export default function DashboardPage() {
   const { me, can } = useSession();
   usePageTitle('Dashboard');
@@ -103,7 +105,7 @@ export default function DashboardPage() {
       {/* Greeting header (HRMS pattern) */}
       <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="text-sm font-semibold text-foreground">{format(now, 'EEEE, MMMM d')}</p>
+          <p className="text-sm font-semibold text-foreground">{IST_DAY.format(now)}</p>
           <h1 tabIndex={-1} className="mt-2 text-3xl font-medium tracking-tight text-foreground outline-none sm:text-4xl">
             {greeting(now)}, {firstName}
           </h1>

@@ -19,7 +19,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { AddIcon, DeleteIcon } from '@/constants/icons';
 import { AFTER_SAVE, UnsavedChangesGuard } from '@/hooks/use-unsaved-changes';
 import { todayIso } from '@/utils/dates';
-import { dec, formatMoney, formatQuantity } from '@/utils/money';
+import { dec, formatMoney, formatQuantity, toAmount } from '@/utils/money';
 import { ADJUSTMENT_REASONS, adjustmentApi, stockApi, stockKeys, type Adjustment, type AdjustmentCreateBody } from '../stock-api';
 
 const BASE = '/inventory/adjustments';
@@ -115,7 +115,7 @@ function AdjustmentForm({ existing }: { existing: Adjustment | undefined }) {
           unit: l.item.unit,
           quantityAdjusted: existing.mode === 'quantity' ? plain(l.quantityAdjusted) : '',
           unitCost: plain(l.unitCost),
-          valueAdjusted: existing.mode === 'value' ? dec(l.valueAdjusted).toFixed(2) : '',
+          valueAdjusted: existing.mode === 'value' ? toAmount(l.valueAdjusted) : '',
           description: l.description ?? '',
         }))
       : [emptyLine()],
@@ -199,7 +199,7 @@ function AdjustmentForm({ existing }: { existing: Adjustment | undefined }) {
       .map((l) =>
         mode === 'quantity'
           ? { itemId: l.itemId, quantityAdjusted: l.quantityAdjusted.trim(), unitCost: dec(l.quantityAdjusted.trim()).gt(0) && l.unitCost.trim() ? l.unitCost.trim() : null, description: l.description.trim() || null }
-          : { itemId: l.itemId, valueAdjusted: dec(l.valueAdjusted.trim()).toFixed(2), description: l.description.trim() || null },
+          : { itemId: l.itemId, valueAdjusted: toAmount(l.valueAdjusted.trim()), description: l.description.trim() || null },
       ),
   });
 
@@ -424,11 +424,11 @@ function LineRow({ line, index, mode, warehouseId, error, onChange, onRemove }: 
   };
   const setNewValue = (v: string) => {
     const t = v.trim();
-    onChange({ newValue: v, valueAdjusted: currentValue !== null && MONEY.test(t) ? dec(t).minus(dec(currentValue)).toFixed(2) : line.valueAdjusted });
+    onChange({ newValue: v, valueAdjusted: currentValue !== null && MONEY.test(t) ? toAmount(dec(t).minus(dec(currentValue))) : line.valueAdjusted });
   };
   const setValueAdjusted = (v: string) => {
     const t = v.trim();
-    onChange({ valueAdjusted: v, newValue: currentValue !== null && SIGNED_MONEY.test(t) ? dec(currentValue).plus(dec(t)).toFixed(2) : '' });
+    onChange({ valueAdjusted: v, newValue: currentValue !== null && SIGNED_MONEY.test(t) ? toAmount(dec(currentValue).plus(dec(t))) : '' });
   };
   const increase = SIGNED_QTY.test(line.quantityAdjusted.trim()) && dec(line.quantityAdjusted.trim()).gt(0);
   const figure = (content: string | null) =>

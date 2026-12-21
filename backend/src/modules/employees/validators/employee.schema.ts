@@ -13,7 +13,7 @@ export const PayComponentBody = z
     pfWage: z.boolean().optional().openapi({ description: 'Earning counted in PF wages (used only when PF is switched on in the payroll settings). Earnings only.' }),
   })
   .strict()
-  .refine((c) => !(c.kind === 'deduction' && c.pfWage === true), { message: 'Only earnings count toward PF wages.', path: ['pfWage'] });
+  .refine((c) => !(c.kind === 'deduction' && c.pfWage === true), { error: 'Only earnings count toward PF wages.', path: ['pfWage'] });
 export type PayComponentInput = z.output<typeof PayComponentBody>;
 
 export const IFSC = z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC is 4 letters, a zero and 6 letters or digits.');

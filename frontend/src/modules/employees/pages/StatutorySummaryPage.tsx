@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type SyntheticEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useSession } from '@/app/providers/session';
 import { Money } from '@/components/data-display/money';
@@ -39,7 +39,7 @@ export default function StatutorySummaryPage() {
   const [rangeError, setRangeError] = useState<string | null>(null);
   const q = useQuery({ queryKey: payrollKeys.statutorySummary(from, to), queryFn: ({ signal }) => payrollApi.statutorySummary(from, to, signal), placeholderData: keepPreviousData });
 
-  const apply = (ev: FormEvent) => {
+  const apply = (ev: SyntheticEvent) => {
     ev.preventDefault();
     if (!DATE.test(draft.from) || !DATE.test(draft.to)) { setRangeError('Enter both dates.'); return; }
     if (draft.to < draft.from) { setRangeError('The end date cannot be before the start date.'); return; }

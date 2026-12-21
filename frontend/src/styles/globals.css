@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/figtree';
 @import '@fontsource-variable/inter';
 @import './tokens.css';
 @import './themes.css';
@@ -8,7 +9,7 @@
 
 /* Tailwind names for the semantic tokens: bg-surface, text-muted-foreground, border-border, ring-ring … */
 @theme inline {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: var(--app-font);
 
   --color-background: var(--background);
   --color-surface: var(--surface);

@@ -82,7 +82,7 @@ export function SessionsCard() {
                     {s.userAgent && <p className="mt-0.5 truncate text-xs text-muted-foreground" title={s.userAgent}>{s.userAgent}</p>}
                   </div>
                   {current ? (
-                    <span className="text-xs text-muted-foreground">Use “Sign out” in your account menu</span>
+                    <span className="text-xs text-muted-foreground">Use “Log out” in your account menu</span>
                   ) : (
                     <Button variant="outline" size="sm" icon={<SignOutIcon />} onClick={() => { setEnding(s); }} aria-label={`Sign out ${describeAgent(s.userAgent)}, last active ${formatRelative(s.lastSeenAt)}`}>
                       Sign out

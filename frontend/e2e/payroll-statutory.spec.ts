@@ -109,7 +109,7 @@ test('statutory deductions: settings you enter and confirm, calculated on a run,
     await expect(page.getByLabel('Slab 2 gross from in rupees')).toHaveValue('10000.00');
     await expect(page.getByRole('checkbox', { name: CONFIRMATION })).not.toBeChecked();
     const saved = await api<Settings>(req, 'GET', '/payroll/statutory-settings');
-    expect(saved).toMatchObject({ pfEnabled: true, esiEnabled: true, ptEnabled: true, tdsEnabled: true, pfEmployeeRate: '10', confirmedAt: expect.any(String) as unknown });
+    expect(saved).toMatchObject({ pfEnabled: true, esiEnabled: true, ptEnabled: true, tdsEnabled: true, pfEmployeeRate: '10', confirmedAt: expect.any(String) });
     const liabilities = (await api<{ accountOptions: { liability: AccountOption[]; expense: AccountOption[] } }>(req, 'GET', '/payroll/statutory-settings')).accountOptions;
     const nameOf = (id: string | null) => [...liabilities.liability, ...liabilities.expense].find((a) => a.id === id)?.name ?? '';
 

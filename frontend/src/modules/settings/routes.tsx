@@ -13,4 +13,5 @@ export const settingsRoutes: RouteObject[] = [
   { path: 'settings/payment-terms', handle: { title: 'Payment terms' }, ...guarded('settings', 'view', () => import('./pages/PaymentTermsPage')) },
   { path: 'settings/lock-date', handle: { title: 'Transaction lock' }, ...guarded('settings', 'view', () => import('./pages/LockDatePage')) },
   { path: 'settings/preferences', handle: { title: 'My preferences' }, ...page(() => import('./pages/PreferencesPage')) },
+  { path: 'help', handle: { title: 'Help & Tutorial' }, ...page(() => import('./pages/HelpPage')) },
 ];

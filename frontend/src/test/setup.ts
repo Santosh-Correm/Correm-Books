@@ -11,6 +11,15 @@ globalThis.Request = class extends NodeRequest {
   }
 };
 
+// jsdom has no ResizeObserver; Radix Switch/Checkbox measure themselves with it. Real browsers have it.
+if (!('ResizeObserver' in globalThis)) {
+  globalThis.ResizeObserver = class {
+    observe(): void { /* jsdom does no layout */ }
+    unobserve(): void { /* jsdom does no layout */ }
+    disconnect(): void { /* jsdom does no layout */ }
+  };
+}
+
 beforeAll(() => { server.listen({ onUnhandledFrame: 'error' }); });
 afterEach(() => {
   server.resetHandlers();

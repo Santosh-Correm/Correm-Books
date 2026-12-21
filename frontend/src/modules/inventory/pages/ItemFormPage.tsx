@@ -261,7 +261,7 @@ function ItemForm({ existing, labels }: { existing: Item | undefined; labels: { 
                     checked={field.value}
                     disabled={itemType !== 'goods'}
                     aria-describedby={errors.trackInventory ? 'item-track-inventory-error' : 'item-track-inventory-hint'}
-                    onCheckedChange={(v) => { field.onChange(v === true); }}
+                    onCheckedChange={(v) => { field.onChange(v); }}
                   />
                   <Label htmlFor="item-track-inventory" className="text-base font-semibold text-foreground">Track inventory for this item</Label>
                 </div>

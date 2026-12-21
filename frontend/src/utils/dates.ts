@@ -12,18 +12,31 @@ function parseDateOnly(value: string): Date | null {
   return isValid(d) ? d : null;
 }
 
-/** "2026-12-17" → "17 Dec 2026" (HRMS style). */
-export function formatDate(value: string | null | undefined, pattern = 'd MMM yyyy'): string {
+/** "2026-01-05" → "05 Jan 2026" (suite style: two-digit day). */
+export function formatDate(value: string | null | undefined, pattern = 'dd MMM yyyy'): string {
   if (!value) return '—';
   const d = parseDateOnly(value) ?? parseISO(value);
   return isValid(d) ? format(d, pattern) : '—';
 }
 
-/** ISO timestamp → "17 Dec 2026, 5:51 PM". */
+const IST_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
+
+/** ISO timestamp → "05 Jan 2026, 5:51 PM", always in Indian Standard Time whatever the browser's zone. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const d = parseISO(value);
-  return isValid(d) ? format(d, 'd MMM yyyy, h:mm a') : '—';
+  if (!isValid(d)) return '—';
+  const part = (type: Intl.DateTimeFormatPartTypes) => IST_DATE_TIME.formatToParts(d).find((p) => p.type === type)?.value ?? '';
+  const month = part('month').slice(0, 3);
+  return `${part('day')} ${month.charAt(0).toUpperCase()}${month.slice(1)} ${part('year')}, ${part('hour')}:${part('minute')} ${part('dayPeriod').toUpperCase()}`;
 }
 
 export function formatRelative(value: string | null | undefined): string {

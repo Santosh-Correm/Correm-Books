@@ -405,7 +405,7 @@ export class StatutoryService {
   async summary(ctx: ServiceContext, from: string, to: string) {
     if (to < from) throw businessRule('invalid_period', 'The period cannot end before it starts.', { field: 'to' });
     const runs = await this.runs.statutoryOfPeriod(ctx.db, ctx.organisationId, toDbDate(from), toDbDate(to), SUMMARY_MAX_RUNS);
-    const zero = () => ({ pfWages: ZERO as Decimal, pfEmployee: ZERO as Decimal, pfEmployer: ZERO as Decimal, esiWages: ZERO as Decimal, esiEmployee: ZERO as Decimal, esiEmployer: ZERO as Decimal, professionalTax: ZERO as Decimal, tds: ZERO as Decimal });
+    const zero = () => ({ pfWages: ZERO, pfEmployee: ZERO, pfEmployer: ZERO, esiWages: ZERO, esiEmployee: ZERO, esiEmployer: ZERO, professionalTax: ZERO, tds: ZERO });
     type Sums = ReturnType<typeof zero>;
     const byEmployee = new Map<string, { employee: { id: string; employeeNumber: string; displayName: string; uan: string | null; esiNumber: string | null }; runs: number; sums: Sums }>();
     const totals = zero();

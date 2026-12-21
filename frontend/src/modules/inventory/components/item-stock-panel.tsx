@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TFoot, TH, THead, TR } from '@/components/ui/table';
 import { EditIcon } from '@/constants/icons';
 import { formatDate, todayIso } from '@/utils/dates';
-import { dec, formatMoney, formatQuantity } from '@/utils/money';
+import { dec, formatMoney, formatQuantity, toAmount } from '@/utils/money';
 import type { Item } from '../api';
 import { movementSourceLabel, movementSourcePath, movementSourceResource, stockApi, stockKeys, type ItemStock, type MovementQuery } from '../stock-api';
 
@@ -194,7 +194,7 @@ function MovementHistory({ item, unit }: { item: Item; unit: string }) {
                     </TD>
                     <TD>{m.warehouse.name}</TD>
                     <TD numeric className="tabular">{dec(m.quantity).gt(0) ? '+' : ''}{formatQuantity(m.quantity)}{dec(m.quantity).isZero() ? '' : unit}</TD>
-                    <TD numeric className="tabular">{m.unitCost !== null && !transfer ? costText(m.unitCost) : !dec(m.quantity).isZero() && !transfer ? costText(dec(m.value).dividedBy(dec(m.quantity)).abs().toFixed(6)) : '—'}</TD>
+                    <TD numeric className="tabular">{m.unitCost !== null && !transfer ? costText(m.unitCost) : !dec(m.quantity).isZero() && !transfer ? costText(toAmount(dec(m.value).dividedBy(dec(m.quantity)).abs(), 6)) : '—'}</TD>
                     <TD numeric>{transfer ? <span className="text-muted-foreground">No cost</span> : <Money value={m.value} signed />}</TD>
                   </TR>
                 );
@@ -300,7 +300,7 @@ function OpeningStockDialog({ item, stock, onClose }: { item: Item; stock: ItemS
                 {rows.map((r) => {
                   const err = problems[r.warehouseId];
                   const errId = `opening-${r.warehouseId}-error`;
-                  const value = QTY.test(r.quantity.trim()) && UNIT_COST.test(r.unitCost.trim()) ? dec(r.quantity.trim()).times(dec(r.unitCost.trim())).toFixed(2) : null;
+                  const value = QTY.test(r.quantity.trim()) && UNIT_COST.test(r.unitCost.trim()) ? toAmount(dec(r.quantity.trim()).times(dec(r.unitCost.trim()))) : null;
                   return (
                     <TR key={r.warehouseId}>
                       <TD>{r.warehouseName}</TD>
