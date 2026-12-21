@@ -32,3 +32,6 @@ backend/src/generated/
 
 # Playwright signed-in browser states for the local test organisations (never commit)
 frontend/e2e/.auth/
+
+# Server env files created by deploy/setup-env.sh (secrets; never commit)
+deploy/env/

@@ -17,10 +17,10 @@ function isoDaysAgo(n: number): string {
   d.setDate(d.getDate() - n);
   return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-/** YYYY-MM-DD → "16 Dec 2026" (the app's display format). */
+/** YYYY-MM-DD → "05 Dec 2026" (the suite's display format). */
 function shown(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
-  return `${String(d)} ${MONTHS[m - 1] ?? ''} ${String(y)}`;
+  return `${String(d).padStart(2, '0')} ${MONTHS[m - 1] ?? ''} ${String(y)}`;
 }
 
 async function getData<T>(req: APIRequestContext, path: string): Promise<T> {
@@ -520,7 +520,7 @@ test.describe('my preferences and the account menu', () => {
     }
   });
 
-  test('the account menu at the bottom of the sidebar switches Light / Dark / System, keeps it after a reload, and opens its pages', async ({ page }) => {
+  test('the account menu switches Light / Dark mode in one click and keeps it after a reload; System is under My preferences', async ({ page }) => {
     const errors = trackErrors(page);
     const original = await storedPrefs(page);
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
@@ -530,50 +530,47 @@ test.describe('my preferences and the account menu', () => {
     };
     try {
       await page.emulateMedia({ colorScheme: 'light' });
+      await restorePrefs(page, { ...original, theme: 'light' });
       await page.goto('/dashboard');
+      await expect.poll(() => isDark(page)).toBe(false);
       // The header has no theme switch and no account menu; both live in the sidebar's account menu.
       await expect(page.locator('header').getByRole('button', { name: /theme|dark|light|account menu/i })).toHaveCount(0);
 
       await openMenu();
       await expect(page.getByRole('menu')).toContainText('Asha Admin');
       await expect(page.getByRole('menu')).toContainText('Admin · Beta Services (test organisation)');
-      await page.getByRole('menuitem', { name: /^Dark/ }).click();
+      await page.getByRole('menuitem', { name: 'Dark mode' }).click();
       await expect.poll(() => isDark(page)).toBe(true);
       await expect.poll(async () => (await storedPrefs(page)).theme).toBe('dark');
       await page.reload();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await isDark(page)).toBe(true);
-      await openMenu();
-      await expect(page.getByRole('menuitem', { name: /^Dark/ }).getByLabel('selected')).toBeVisible();
 
-      // System follows the device: dark device → dark, light device → light.
-      await page.getByRole('menuitem', { name: /^System/ }).click();
-      await expect.poll(async () => (await storedPrefs(page)).theme).toBe('system');
-      await expect.poll(() => isDark(page)).toBe(false);
-      await page.emulateMedia({ colorScheme: 'dark' });
-      await expect.poll(() => isDark(page)).toBe(true);
-      await page.reload();
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      expect(await isDark(page)).toBe(true);
-      await page.emulateMedia({ colorScheme: 'light' });
-      await expect.poll(() => isDark(page)).toBe(false);
-
-      // Light, kept after a reload even on a dark device.
+      // The switch now offers the other mode; Light is kept after a reload even on a dark device.
       await openMenu();
-      await page.getByRole('menuitem', { name: /^Light/ }).click();
+      await expect(page.getByRole('menuitem', { name: 'Dark mode' })).toHaveCount(0);
+      await page.getByRole('menuitem', { name: 'Light mode' }).click();
       await expect.poll(async () => (await storedPrefs(page)).theme).toBe('light');
       await page.emulateMedia({ colorScheme: 'dark' });
       await page.reload();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await isDark(page)).toBe(false);
-      await page.emulateMedia({ colorScheme: 'light' });
 
-      // The menu's links lead to real pages.
-      for (const [item, heading] of [['My preferences', 'My preferences'], ['Organisation profile', 'Organisation profile'], ['Sessions and permissions', 'Security & Users']] as const) {
-        await openMenu();
-        await page.getByRole('menuitem', { name: item }).click();
-        await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-      }
+      // System (follow the device) is chosen under My preferences.
+      await page.goto('/settings/preferences');
+      await page.getByText('Follow your device setting').click();
+      await expect.poll(async () => (await storedPrefs(page)).theme).toBe('system');
+      await expect.poll(() => isDark(page)).toBe(true);
+      await page.emulateMedia({ colorScheme: 'light' });
+      await expect.poll(() => isDark(page)).toBe(false);
+
+      // Help & Tutorial starts the guided tour; Esc closes it.
+      await openMenu();
+      await page.getByRole('menuitem', { name: 'Help & Tutorial' }).click();
+      const tour = page.getByRole('dialog', { name: 'Welcome to CORREM BOOKS' });
+      await expect(tour).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(tour).toBeHidden();
       expect(errors).toEqual([]);
     } finally {
       await restorePrefs(page, original);

@@ -107,7 +107,7 @@ export const gstApi = {
   /** Documents awaiting an IRN; `meta.eInvoicingEnabled` says whether e-invoicing is on. */
   eInvoicePending: async (query: EInvoicePendingQuery, signal?: AbortSignal) => {
     const { data, error, response } = await api.GET('/api/v1/gst/e-invoices/pending', { params: { query }, signal });
-    if (error !== undefined || !data) throw toApiError(response, error);
+    if (error !== undefined) throw toApiError(response, error);
     return { items: data.data, meta: data.meta };
   },
   eInvoiceStatus: (type: EInvoiceDocumentType, id: string, signal?: AbortSignal) => unwrap(api.GET('/api/v1/gst/e-invoices/documents/{documentType}/{id}', { params: { path: { documentType: type, id } }, signal })),

@@ -80,6 +80,7 @@ function PrepareJson({ type, id }: { type: EInvoiceDocumentType; id: string }) {
       )}
       <details className="rounded-md border border-border">
         <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-foreground">Show the JSON</summary>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard (axe scrollable-region-focusable) */}
         <pre className="max-h-80 overflow-auto border-t border-border bg-surface-muted px-3 py-2 font-mono text-xs text-foreground" tabIndex={0} aria-label="e-Invoice JSON">
           {p.json}
         </pre>

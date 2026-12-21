@@ -33,7 +33,7 @@ export function ConfirmDialog({
   return (
     <A.Root open={open} onOpenChange={(o) => { if (!pending) onOpenChange(o); }}>
       <A.Portal>
-        <A.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay" />
+        <A.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay backdrop-blur-sm" />
         <A.Content className="fixed top-1/2 left-1/2 z-(--z-overlay) w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface-elevated p-5 shadow-popover">
           <A.Title className="text-base font-semibold text-foreground">{title}</A.Title>
           <A.Description asChild>

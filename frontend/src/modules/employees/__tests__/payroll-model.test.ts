@@ -267,7 +267,7 @@ describe('statements never claim statutory compliance', () => {
   });
 
   it('prints where the run stands', () => {
-    expect(runStanding(previousRun)).toBe('Paid on 1 Nov 2026');
+    expect(runStanding(previousRun)).toBe('Paid on 01 Nov 2026');
     expect(runStanding({ ...previousRun, status: 'draft' })).toMatch(/^Draft — not approved/);
     expect(runStanding({ ...previousRun, status: 'void', voidReason: 'Entered twice' })).toBe('Void — Entered twice');
   });

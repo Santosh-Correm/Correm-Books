@@ -20,6 +20,7 @@ export {
   ShieldCheck as SecurityIcon,
   Plug as IntegrationsIcon,
   Settings as SettingsIcon,
+  CircleHelp as HelpIcon,
   Bell as NotificationsIcon,
   Search as SearchIcon,
   Menu as MenuIcon,
@@ -84,4 +85,8 @@ export {
   ArrowUp as SortAscIcon,
   ArrowDown as SortDescIcon,
   ArrowUpDown as SortIcon,
+  Sparkles as TourIcon,
+  ArrowLeft as BackIcon,
+  ArrowRight as NextIcon,
+  CircleUserRound as AccountIcon,
 } from 'lucide-react';

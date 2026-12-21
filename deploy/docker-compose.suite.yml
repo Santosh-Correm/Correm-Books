@@ -1,0 +1,14 @@
+# Joins the app to the shared correm-suite network so the platform can make
+# signed calls to the gateway (/api/public/suite/...) and the app can reach the
+# platform. Use together with docker-compose.prod.yml.
+
+services:
+  backend:
+    networks: [internal, correm-suite]
+  frontend:
+    networks: [internal, correm-suite]
+
+networks:
+  correm-suite:
+    external: true
+    name: correm-suite

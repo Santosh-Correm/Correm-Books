@@ -5,9 +5,12 @@
  * never raw hex values.
  */
 :root {
+  /* Font [HRMS]: Figtree in light mode, Inter in dark mode */
+  --app-font: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
   /* Brand */
-  --brand-navy: #2b3565;            /* [HRMS] logo disc, primary button */
-  --brand-amber: #edb550;           /* [HRMS] logo letter, active bar */
+  --brand-navy: #283568;            /* [HRMS] logo disc, primary button */
+  --brand-amber: #f7b235;           /* [HRMS] logo letter, active bar */
 
   /* Sign-in brand panel: dark in both themes, like the HRMS sign-in page [HRMS] */
   --auth-panel: #1c1d21;
@@ -19,29 +22,33 @@
   --background: #f5f6fa;            /* [HRMS] app background */
   --surface: #ffffff;               /* [HRMS] header, sidebar, cards */
   --surface-muted: #f5f6fa;         /* [HRMS] inner panels */
-  --surface-hover: #eef0f4;         /* [HRMS] active nav, role pill */
+  --surface-hover: #eef0f5;         /* [HRMS] active nav, role pill */
   --surface-elevated: #ffffff;      /* menus, dialogs */
   --sidebar: #ffffff;
   --overlay: rgb(15 20 32 / 0.45);
 
   /* Text */
-  --foreground: #283237;            /* [HRMS] headings */
-  --foreground-secondary: #4a5567;  /* [HRMS] body, nav labels */
-  --muted-foreground: #5f6b80;      /* [HRMS #677489, darkened 1 step for 4.5:1 on the app background] */
+  --foreground: #263238;            /* [HRMS] headings */
+  --foreground-secondary: #475569;  /* [HRMS] body, nav labels */
+  --muted-foreground: #5f6e84;      /* [HRMS muted text on its grey panels; 4.5:1 on every light surface] */
 
   /* Lines */
-  --border: #e3e8ef;                /* [HRMS] */
-  --border-strong: #cdd5e0;         /* [HRMS] dashed empty tiles */
-  --input: #878f9e;                 /* [HRMS] search outline, ≥ 3:1 */
+  --border: #e2e8f0;                /* [HRMS] */
+  --border-strong: #cbd5e1;         /* [HRMS] dashed empty tiles */
+  --input: #858fa0;                 /* [HRMS] search outline, ≥ 3:1 */
 
   /* Interactive */
-  --primary: #2b3565;               /* primary button fill = brand navy */
+  --primary: #283568;               /* primary button fill = brand navy */
   --primary-foreground: #ffffff;
-  --primary-hover: #222a52;
-  --accent: #3162c2;                /* [HRMS] links, active nav, progress, figures */
+  --primary-hover: #1f2954;
+  --accent: #283568;                /* [HRMS] accent = brand navy: links, active nav, progress */
   --accent-foreground: #ffffff;
-  --accent-soft: #dde7fd;           /* [HRMS] avatar background */
-  --ring: #3162c2;
+  --accent-soft: #eceef7;           /* [HRMS] avatar background */
+  --ring: #283568;
+
+  /* Table header rows [HRMS]: navy with white text */
+  --table-head: #283568;
+  --table-head-foreground: #ffffff;
 
   /* Status (always paired with an icon and text) */
   --success: #377847;               /* [HRMS] */

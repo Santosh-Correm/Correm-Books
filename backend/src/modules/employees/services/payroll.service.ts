@@ -581,8 +581,8 @@ export class PayrollService {
       if (e.status !== 'active') throw businessRule('employee_inactive', `${name} (${e.employeeNumber}) is inactive. Reactivate the employee or remove them from the run.`, { field: `${field}.employeeId`, employeeId: e.id });
 
       let components: PayrollLineRow['components'];
-      let employerPf = '0.00';
-      let employerEsi = '0.00';
+      let employerPf: string;
+      let employerEsi: string;
       if (statutory.mode === 'calculate') {
         // The user's rows as typed; earlier statutory rows (if sent back) are dropped and worked out again.
         const own: PayrollLineRow['components'] = l.components

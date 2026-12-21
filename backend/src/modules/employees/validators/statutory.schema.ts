@@ -15,8 +15,8 @@ export const ProfessionalTaxSlabBody = z
     specialAmount: Money.nullable().optional().openapi({ description: 'Amount deducted in the special month' }),
   })
   .strict()
-  .refine((s) => (s.specialMonth ?? null) === null || (s.specialAmount ?? null) !== null, { message: 'Enter the amount for the special month.', path: ['specialAmount'] })
-  .refine((s) => (s.specialAmount ?? null) === null || (s.specialMonth ?? null) !== null, { message: 'Choose the month the special amount is deducted in.', path: ['specialMonth'] });
+  .refine((s) => (s.specialMonth ?? null) === null || (s.specialAmount ?? null) !== null, { error: 'Enter the amount for the special month.', path: ['specialAmount'] })
+  .refine((s) => (s.specialAmount ?? null) === null || (s.specialMonth ?? null) !== null, { error: 'Choose the month the special amount is deducted in.', path: ['specialMonth'] });
 export type ProfessionalTaxSlabBodyInput = z.output<typeof ProfessionalTaxSlabBody>;
 
 /**

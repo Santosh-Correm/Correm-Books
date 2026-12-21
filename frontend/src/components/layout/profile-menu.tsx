@@ -1,14 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useState } from 'react';
 import { api, unwrap } from '@/api/client';
 import { useSession } from '@/app/providers/session';
 import { useTheme, type ThemeChoice } from '@/app/providers/theme';
 import { usePreferences } from '@/app/providers/preferences';
 import { notify } from '@/components/feedback/toast';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { CheckIcon, ChevronsUpDown, DarkIcon, LightIcon, OrganisationIcon, SecurityIcon, SettingsIcon, SignOutIcon, SystemIcon } from '@/constants/icons';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ChevronsUpDown, DarkIcon, HelpIcon, LightIcon, SettingsIcon, SignOutIcon } from '@/constants/icons';
+import { SettingsHub } from '@/modules/settings/components/settings-hub';
 import { cn } from '@/utils/cn';
 import { ROLE_LABELS } from '@/utils/permissions';
+import { useTour } from './tour/tour';
 import { UserAvatar } from './user-avatar';
 
 /** Signs out in the backend, then follows its redirect (suite sign-out). */
@@ -20,80 +23,83 @@ export function useSignOut() {
   });
 }
 
-const THEMES: { value: ThemeChoice; label: string; icon: typeof LightIcon }[] = [
-  { value: 'light', label: 'Light', icon: LightIcon },
-  { value: 'dark', label: 'Dark', icon: DarkIcon },
-  { value: 'system', label: 'System', icon: SystemIcon },
-];
-
-/** Profile menu: opened from the bottom of the sidebar (expanded footer or collapsed rail) and of the phone drawer. */
+/**
+ * Account menu in the suite layout, as in Correm HRMS: name and email, Settings (the
+ * settings sections in a popup over a blurred background), Help & Tutorial (the guided tour), a one-click
+ * Light mode / Dark mode switch, and Log out. Opened from the bottom of the sidebar
+ * (expanded footer or collapsed rail) and of the phone drawer. "System" stays available
+ * under My preferences.
+ */
 export function ProfileMenu({ variant }: { variant: 'footer' | 'rail' }) {
-  const { me, can } = useSession();
-  const navigate = useNavigate();
+  const { me } = useSession();
   const signOut = useSignOut();
-  const { theme, setTheme } = useTheme();
+  const { resolved, setTheme } = useTheme();
   const prefs = usePreferences();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const tour = useTour();
 
-  const chooseTheme = (t: ThemeChoice) => {
-    setTheme(t);
-    prefs.save({ theme: t });
+  const next: ThemeChoice = resolved === 'dark' ? 'light' : 'dark';
+  const switchTheme = () => {
+    setTheme(next);
+    prefs.save({ theme: next });
   };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          'flex w-full items-center gap-3 rounded-md text-left hover:bg-surface-hover',
-          variant === 'footer' && 'p-2',
-          variant === 'rail' && 'w-auto justify-center p-1',
-        )}
-        aria-label={variant === 'footer' ? undefined : `Account menu for ${me.user.name}`}
-      >
-        <UserAvatar name={me.user.name} />
-        {variant === 'footer' && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="sr-only">Account menu: </span>
-              <span className="block truncate text-sm font-semibold text-foreground">{me.user.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
-            </span>
-            <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
-          </>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side={variant === 'rail' ? 'right' : 'top'} className="w-64">
-        <div className="px-2.5 py-2">
-          <p className="truncate text-sm font-semibold text-foreground">{me.user.name}</p>
-          <p className="truncate text-xs text-muted-foreground">{me.user.email}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {ROLE_LABELS[me.role] ?? me.role} · {me.organisation.name}
-          </p>
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => { void navigate('/settings/preferences'); }}>
-          <SettingsIcon aria-hidden="true" /> My preferences
-        </DropdownMenuItem>
-        {can('settings', 'view') && (
-          <DropdownMenuItem onSelect={() => { void navigate('/settings/organisation'); }}>
-            <OrganisationIcon aria-hidden="true" /> Organisation profile
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className={cn(
+            'flex w-full items-center gap-3 rounded-md text-left hover:bg-surface-hover',
+            variant === 'footer' && 'p-2',
+            variant === 'rail' && 'w-auto justify-center p-1',
+          )}
+          aria-label={variant === 'footer' ? undefined : `Account menu for ${me.user.name}`}
+        >
+          <UserAvatar name={me.user.name} />
+          {variant === 'footer' && (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="sr-only">Account menu: </span>
+                <span className="block truncate text-sm font-semibold text-foreground">{me.user.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+              </span>
+              <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+            </>
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" side={variant === 'rail' ? 'right' : 'top'} className="w-72">
+          <div className="flex items-center gap-3 px-2.5 py-2.5">
+            <UserAvatar name={me.user.name} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-foreground">{me.user.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{me.user.email}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {ROLE_LABELS[me.role] ?? me.role} · {me.organisation.name}
+              </p>
+            </div>
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => { setSettingsOpen(true); }}>
+            <SettingsIcon aria-hidden="true" /> Settings
           </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={() => { void navigate('/security'); }}>
-          <SecurityIcon aria-hidden="true" /> Sessions and permissions
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Theme</DropdownMenuLabel>
-        {THEMES.map((t) => (
-          <DropdownMenuItem key={t.value} onSelect={() => { chooseTheme(t.value); }}>
-            <t.icon aria-hidden="true" /> {t.label}
-            {theme === t.value && <CheckIcon className="ml-auto" aria-label="selected" />}
+          <DropdownMenuItem onSelect={() => { tour.start(); }}>
+            <HelpIcon aria-hidden="true" /> Help &amp; Tutorial
           </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={signOut.isPending} onSelect={() => { signOut.mutate(); }}>
-          <SignOutIcon aria-hidden="true" /> Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuItem onSelect={switchTheme}>
+            {next === 'light' ? <LightIcon aria-hidden="true" /> : <DarkIcon aria-hidden="true" />}
+            {next === 'light' ? 'Light mode' : 'Dark mode'}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem destructive disabled={signOut.isPending} onSelect={() => { signOut.mutate(); }}>
+            <SignOutIcon aria-hidden="true" /> Log out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent title="Settings" description="How CORREM BOOKS works for your organisation, and your own preferences." size="xl">
+          <SettingsHub variant="popup" onNavigate={() => { setSettingsOpen(false); }} />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

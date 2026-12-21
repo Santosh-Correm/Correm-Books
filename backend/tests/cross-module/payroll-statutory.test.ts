@@ -94,7 +94,7 @@ const journalsOf = (sourceType: string, sourceId: string) => admin.ok<Journal[]>
 const posted = (j: Journal) => j.lines.map((l) => [l.account.name, l.debit, l.credit]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 const cents = (s: string) => BigInt(s.replace('.', ''));
 const lineOf = (r: Run, id: string) => r.lines.find((l) => l.employee.id === id) as Line;
-const statutoryRows = (l: Line) => Object.fromEntries(l.components.filter((c) => c.statutoryCode).map((c) => [c.statutoryCode, c.amount]));
+const statutoryRows = (l: Line): Record<string, string> => Object.fromEntries(l.components.filter((c) => c.statutoryCode).map((c): [string, string] => [String(c.statutoryCode), c.amount]));
 
 const SLABS = [
   { stateCode: '27', minMonthlyGross: '0', maxMonthlyGross: '9999.99', monthlyAmount: '0' },
@@ -323,7 +323,7 @@ describe('a run with statutory deductions', () => {
     expect(run).toMatchObject({ deductionsTotal: '6700.00', netTotal: '53300.00' });
     await admin.fails(admin.post(`/payroll-runs/${run.id}/recalculate`, { version: run.version - 1 }), 409, 'CONCURRENT_UPDATE');
     // A header-only save recalculates too (TDS back to 1500 on the employee).
-    a = await admin.ok<{ version: number }>(admin.put(`/employees/${asha.id}`, { version: a.version, monthlyTds: '1500' }));
+    await admin.ok(admin.put(`/employees/${asha.id}`, { version: a.version, monthlyTds: '1500' }));
     run = await admin.ok<Run>(admin.put(`/payroll-runs/${run.id}`, { version: run.version, notes: 'November' }));
     expect(statutoryRows(lineOf(run, asha.id)).tds).toBe('1500.00');
     expect(run).toMatchObject({ deductionsTotal: '6200.00', netTotal: '53800.00' });

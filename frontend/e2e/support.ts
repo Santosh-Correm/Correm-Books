@@ -41,12 +41,12 @@ export async function signIn(page: Page, path = '/dashboard', user: TestUser = '
   }
 }
 
-/** Sets the theme from the account menu at the bottom of the sidebar (this also saves it as the user's preference). */
+/** Sets the theme with the one-click switch in the account menu at the bottom of the sidebar (also saved as the user's preference). */
 export async function useTheme(page: Page, theme: 'light' | 'dark') {
   const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
   if ((await isDark()) === (theme === 'dark')) return;
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Account menu/ }).click();
-  await page.getByRole('menuitem', { name: theme === 'dark' ? 'Dark' : 'Light' }).click();
+  await page.getByRole('menuitem', { name: theme === 'dark' ? 'Dark mode' : 'Light mode' }).click();
   await expect.poll(isDark).toBe(theme === 'dark');
 }
 

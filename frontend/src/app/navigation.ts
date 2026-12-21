@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AccountingIcon, AutomationIcon, BankingIcon, CustomersIcon, DashboardIcon, EmployeesIcon, ExpensesIcon, GstIcon,
+  AccountingIcon, AutomationIcon, BankingIcon, CustomersIcon, DashboardIcon, EmployeesIcon, ExpensesIcon, GstIcon, HelpIcon,
   IntegrationsIcon, ItemsIcon, ProjectsIcon, PurchasesIcon, ReportsIcon, SalesIcon, SecurityIcon, SettingsIcon, VendorsIcon,
 } from '@/constants/icons';
 import type { Permission } from '@/utils/permissions';
@@ -133,13 +133,25 @@ export const NAVIGATION: NavGroup[] = [
     items: [
       { label: 'Security & Users', to: '/security', icon: SecurityIcon },
       { label: 'Integrations & APIs', to: '/integrations', icon: IntegrationsIcon, permission: ['integrations', 'view'] },
-      { label: 'Settings', to: '/settings', icon: SettingsIcon, permission: ['settings', 'view'] },
     ],
   },
 ];
 
+/**
+ * Pages opened from the account menu (bottom of the sidebar), as in Correm HRMS: not in the
+ * sidebar, but still found by search.
+ */
+export const ACCOUNT_DESTINATIONS: NavGroup = {
+  label: 'Account',
+  items: [
+    { label: 'Settings', to: '/settings', icon: SettingsIcon, permission: ['settings', 'view'] },
+    { label: 'My preferences', to: '/settings/preferences', icon: SettingsIcon },
+    { label: 'Help & Tutorial', to: '/help', icon: HelpIcon },
+  ],
+};
+
 /** Every navigation destination, flattened (command palette, tests). */
-export function allDestinations(groups: NavGroup[] = NAVIGATION): (NavLeaf & { group: string; parent?: string })[] {
+export function allDestinations(groups: NavGroup[] = [...NAVIGATION, ACCOUNT_DESTINATIONS]): (NavLeaf & { group: string; parent?: string })[] {
   return groups.flatMap((g) =>
     g.items.flatMap((i) => [
       { label: i.label, to: i.to, group: g.label, ...(i.permission ? { permission: i.permission } : {}), ...(i.unavailable ? { unavailable: true } : {}) },

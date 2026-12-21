@@ -1,0 +1,151 @@
+# CORREM BOOKS — production stack.
+#
+#   docker compose --env-file deploy/env/compose.env \
+#     -f deploy/docker-compose.prod.yml -f deploy/docker-compose.suite.yml up -d --build
+#
+# Run deploy/setup-env.sh once first (it creates deploy/env/*.env; nothing secret is
+# in this file or in the repository). Only 127.0.0.1:<FRONTEND_PORT> and
+# 127.0.0.1:<GATEWAY_PORT> are published; the databases publish no port.
+# All data lives under /var/data/correm-books/ (owned by 1000:1000) so the nightly
+# server backup picks it up; no Docker volumes are used.
+
+name: correm-books
+
+x-limits: &small
+  restart: always
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  postgres:
+    <<: *small
+    image: postgres:17-alpine
+    user: "1000:1000"
+    env_file: [env/postgres.env]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - /var/data/correm-books/postgres:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 1024M }
+
+  redis:
+    <<: *small
+    image: redis:7.4-alpine
+    user: "1000:1000"
+    env_file: [env/redis.env]
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes --dir /data --maxmemory 256mb --maxmemory-policy noeviction"]
+    volumes:
+      - /var/data/correm-books/redis:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 320M }
+
+  # API gateway (Express): /api and /health.
+  backend:
+    <<: *small
+    build: { context: ../backend }
+    image: correm-books-backend:${APP_VERSION:-latest}
+    env_file: [env/backend.env]
+    environment:
+      PORT: "4100"
+      HOST: 0.0.0.0
+    volumes:
+      - /var/data/correm-books/files:/var/data/correm-books
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [internal]
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:?GATEWAY_PORT is given by the owner}:4100"
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 768M }
+
+  # Background jobs: outbox delivery, recurring invoices and bills.
+  worker:
+    <<: *small
+    image: correm-books-backend:${APP_VERSION:-latest}
+    command: ["node", "dist/worker.js"]
+    env_file: [env/backend.env]
+    volumes:
+      - /var/data/correm-books/files:/var/data/correm-books
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [internal]
+    healthcheck:
+      disable: true
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  # Web app (Nginx): the single-page app, /health, and /api proxied to the gateway.
+  frontend:
+    <<: *small
+    build:
+      context: ../frontend
+      args:
+        VITE_APP_VERSION: ${APP_VERSION:-1.0.0}
+    image: correm-books-frontend:${APP_VERSION:-latest}
+    env_file: [env/frontend.env]
+    environment:
+      BACKEND_UPSTREAM: backend:4100
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [internal]
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:?FRONTEND_PORT is given by the owner}:8080"
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  # Consistent nightly dump of every database (the raw data folder alone is not a
+  # safe backup of a running PostgreSQL). Dumps land in the backed-up data folder.
+  db-dump:
+    <<: *small
+    image: postgres:17-alpine
+    user: "1000:1000"
+    env_file: [env/postgres.env]
+    environment:
+      PGHOST: postgres
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        export PGPASSWORD="$$POSTGRES_PASSWORD"
+        while true; do
+          ts=$$(date -u +%Y%m%dT%H%M%SZ)
+          pg_dumpall -U "$$POSTGRES_USER" | gzip > "/dumps/correm-books-$$ts.sql.gz.part" \
+            && mv "/dumps/correm-books-$$ts.sql.gz.part" "/dumps/correm-books-$$ts.sql.gz"
+          find /dumps -name 'correm-books-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+    volumes:
+      - /var/data/correm-books/db-dumps:/dumps
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 256M }
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        # The server has no free default address pools: the owner assigns a free subnet.
+        - subnet: ${APP_SUBNET:?APP_SUBNET (e.g. 10.210.x.0/24) is given by the owner}

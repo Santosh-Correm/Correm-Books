@@ -40,7 +40,7 @@ const can = (role: Role, r: Resource, a: string) => MATRIX[role][r].includes(a);
 const MODULES: [string, Resource | null][] = [
   ['Dashboard', null], ['Customers', 'customers'], ['Vendors', 'vendors'], ['Sales', 'sales'], ['Purchases', 'purchases'], ['Accounting', 'accounting'],
   ['Banking', 'banking'], ['Expenses', 'expenses'], ['Inventory', 'items'], ['GST & Tax', 'gst'], ['Reports', 'reports'], ['Employees & Payroll', 'employees'],
-  ['Projects', 'projects'], ['Automation & Approvals', 'approvals'], ['Security & Users', null], ['Integrations & APIs', 'integrations'], ['Settings', 'settings'],
+  ['Projects', 'projects'], ['Automation & Approvals', 'approvals'], ['Security & Users', null], ['Integrations & APIs', 'integrations'],
 ];
 const ACCESS_DENIED = 'You do not have access to this';
 

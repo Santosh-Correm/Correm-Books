@@ -1,28 +1,33 @@
 /* Dark theme: the same semantic tokens with values checked for WCAG AA contrast (see contrast.test.ts). */
 .dark {
-  --background: #0f141f;
-  --surface: #161c2a;
-  --surface-muted: #121826;
-  --surface-hover: #212a3d;
-  --surface-elevated: #1b2233;
-  --sidebar: #161c2a;
+  /* [HRMS] dark mode: neutral greys, navy buttons with yellow text, yellow highlights, Inter */
+  --app-font: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --background: #141416;
+  --surface: #1b1c1e;
+  --surface-muted: #141416;
+  --surface-hover: #26272a;
+  --surface-elevated: #26272a;
+  --sidebar: #1b1c1e;
   --overlay: rgb(0 0 0 / 0.6);
 
-  --foreground: #e8ebf1;
-  --foreground-secondary: #c3cad7;
-  --muted-foreground: #98a2b5;
+  --foreground: #f1f1f2;
+  --foreground-secondary: #c4c5c9;
+  --muted-foreground: #9a9ba0;
 
-  --border: #2a3347;
-  --border-strong: #3a4560;
-  --input: #6b768c;
+  --border: #2c2d30;
+  --border-strong: #414246;
+  --input: #75767c;
 
-  --primary: #4d5cab;
-  --primary-foreground: #ffffff;
-  --primary-hover: #5b6bbd;
-  --accent: #7ea3ef;
-  --accent-foreground: #0f141f;
-  --accent-soft: #23314f;
-  --ring: #7ea3ef;
+  --primary: #283568;
+  --primary-foreground: #f7b235;
+  --primary-hover: #1f2954;
+  --accent: #f7b235;
+  --accent-foreground: #141416;
+  --accent-soft: #1f2440;
+  --ring: #f7b235;
+
+  --table-head: #283568;
+  --table-head-foreground: #f7b235; /* [HRMS] yellow header text in dark mode */
 
   --success: #6cc785;
   --success-soft: #16301f;
@@ -33,14 +38,14 @@
   --danger-strong: #e5636e;
   --info: #8fb1f2;
   --info-soft: #1c2a47;
-  --neutral-soft: #222b3e;
+  --neutral-soft: #26272a;
 
   --chart-1: #7ea3ef;
   --chart-2: #edb550;
   --chart-3: #6cc785;
   --chart-4: #f08a94;
   --chart-5: #b4a6f0;
-  --chart-grid: #2a3347;
+  --chart-grid: #2c2d30;
   --chart-budget: #338ced;
   --chart-actual: #e76624;
 

@@ -29,7 +29,7 @@ export function DialogContent({
   const width = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }[size];
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay data-[state=open]:animate-in" />
+      <D.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay backdrop-blur-sm data-[state=open]:animate-in" />
       <D.Content
         className={cn(
           'fixed top-1/2 left-1/2 z-(--z-overlay) flex max-h-[90vh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-surface-elevated shadow-popover',
@@ -59,7 +59,7 @@ export function DialogContent({
 export function SheetContent({ side = 'left', title, children, className }: { side?: 'left' | 'right'; title: string; children: ReactNode; className?: string }) {
   return (
     <D.Portal>
-      <D.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay" />
+      <D.Overlay className="fixed inset-0 z-(--z-overlay) bg-overlay backdrop-blur-sm" />
       <D.Content
         aria-describedby={undefined}
         className={cn(
