@@ -13,7 +13,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** "18 Dec 2026", the app's date format. */
-const shown = (d: Date) => `${String(d.getDate()).padStart(2, '0')} ${MONTHS[d.getMonth()] ?? ''} ${String(d.getFullYear())}`;
+const shown = (d: Date) => `${String(d.getDate())} ${MONTHS[d.getMonth()] ?? ''} ${String(d.getFullYear())}`;
 const inDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
 
 const invoicesTable = (page: Page) => page.getByRole('table', { name: 'Invoices created by this profile' });

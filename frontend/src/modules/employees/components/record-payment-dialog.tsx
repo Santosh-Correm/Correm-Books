@@ -61,7 +61,7 @@ export function RecordPaymentDialog({
         description={`Pays the net pay of ${String(run.employeeCount)} employee${run.employeeCount === 1 ? '' : 's'}. Posts Dr ${run.payableAccount.name} / Cr the account it was paid from.`}
         footer={
           <>
-            <Button variant="secondary" disabled={pending} onClick={() => { onOpenChange(false); }}>
+            <Button variant="outline" disabled={pending} onClick={() => { onOpenChange(false); }}>
               Cancel
             </Button>
             <Button loading={pending} disabled={defaults.isPending} onClick={() => void submit()}>

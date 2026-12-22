@@ -102,7 +102,7 @@ function TaxRateForm({ rate, onDone }: { rate: TaxRate | undefined; onDone: () =
         </FormField>
       )}
       <div className="flex justify-end gap-2 border-t border-border pt-4">
-        <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
         <Button type="submit" loading={save.isPending}>{rate ? 'Save changes' : 'Save tax rate'}</Button>
       </div>
     </form>

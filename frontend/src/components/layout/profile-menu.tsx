@@ -7,7 +7,8 @@ import { usePreferences } from '@/app/providers/preferences';
 import { notify } from '@/components/feedback/toast';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ChevronsUpDown, DarkIcon, HelpIcon, LightIcon, SettingsIcon, SignOutIcon } from '@/constants/icons';
+import { ChevronUp } from 'lucide-react';
+import { DarkIcon, HelpIcon, LightIcon, SettingsIcon, SignOutIcon } from '@/constants/icons';
 import { SettingsHub } from '@/modules/settings/components/settings-hub';
 import { cn } from '@/utils/cn';
 import { ROLE_LABELS } from '@/utils/permissions';
@@ -36,6 +37,7 @@ export function ProfileMenu({ variant }: { variant: 'footer' | 'rail' }) {
   const { resolved, setTheme } = useTheme();
   const prefs = usePreferences();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const tour = useTour();
 
   const next: ThemeChoice = resolved === 'dark' ? 'light' : 'dark';
@@ -46,12 +48,13 @@ export function ProfileMenu({ variant }: { variant: 'footer' | 'rail' }) {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           className={cn(
-            'flex w-full items-center gap-3 rounded-md text-left hover:bg-surface-hover',
+            // Checklist 6 "Account card": min 44px, 8px padding, surface-2 on hover and while open.
+            'flex min-h-11 w-full items-center gap-3 rounded-md text-left transition-colors duration-150 hover:bg-surface-hover data-[state=open]:bg-surface-hover',
             variant === 'footer' && 'p-2',
-            variant === 'rail' && 'w-auto justify-center p-1',
+            variant === 'rail' && 'w-auto justify-center p-1.5',
           )}
           aria-label={variant === 'footer' ? undefined : `Account menu for ${me.user.name}`}
         >
@@ -61,18 +64,20 @@ export function ProfileMenu({ variant }: { variant: 'footer' | 'rail' }) {
               <span className="min-w-0 flex-1">
                 <span className="sr-only">Account menu: </span>
                 <span className="block truncate text-sm font-semibold text-foreground">{me.user.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+                <span className="line-clamp-2 text-[11px] leading-[1.375] [overflow-wrap:anywhere] text-muted-foreground" title={me.user.email}>
+                  {me.user.email}
+                </span>
               </span>
-              <ChevronsUpDown className="size-4 text-muted-foreground" aria-hidden="true" />
+              <ChevronUp className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-150', !menuOpen && 'rotate-180')} aria-hidden="true" />
             </>
           )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side={variant === 'rail' ? 'right' : 'top'} className="w-72">
-          <div className="flex items-center gap-3 px-2.5 py-2.5">
-            <UserAvatar name={me.user.name} />
+        <DropdownMenuContent align="start" side={variant === 'rail' ? 'right' : 'top'} className="w-64 min-w-64 [&_[role=menuitem]]:min-h-11">
+          <div className="flex items-center gap-3 p-2.5">
+            <UserAvatar name={me.user.name} className="size-10 text-sm" />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-foreground">{me.user.name}</p>
-              <p className="truncate text-xs text-muted-foreground">{me.user.email}</p>
+              <p className="line-clamp-2 text-xs [overflow-wrap:anywhere] text-muted-foreground" title={me.user.email}>{me.user.email}</p>
               <p className="truncate text-xs text-muted-foreground">
                 {ROLE_LABELS[me.role] ?? me.role} · {me.organisation.name}
               </p>
@@ -90,13 +95,16 @@ export function ProfileMenu({ variant }: { variant: 'footer' | 'rail' }) {
             {next === 'light' ? 'Light mode' : 'Dark mode'}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem destructive disabled={signOut.isPending} onSelect={() => { signOut.mutate(); }}>
-            <SignOutIcon aria-hidden="true" /> Log out
+          <DropdownMenuItem destructive disabled={signOut.isPending} onSelect={() => { signOut.mutate(); }} className="group/logout">
+            <span className="flex size-7 items-center justify-center rounded-sm bg-danger-soft transition-colors duration-150 group-data-highlighted/logout:bg-danger-strong/20" aria-hidden="true">
+              <SignOutIcon />
+            </span>
+            Log out
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent title="Settings" description="How CORREM BOOKS works for your organisation, and your own preferences." size="xl">
+        <DialogContent title="Settings" description="How CORREM BOOKS works for your organisation, and your own preferences." size="xl" className="sm:h-[min(640px,85dvh)]">
           <SettingsHub variant="popup" onNavigate={() => { setSettingsOpen(false); }} />
         </DialogContent>
       </Dialog>

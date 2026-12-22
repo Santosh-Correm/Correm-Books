@@ -25,9 +25,11 @@ const PAIRS: [string, string, number][] = [
   ['foreground', 'background', 4.5],
   ['foreground', 'surface', 4.5],
   ['foreground-secondary', 'surface', 4.5],
-  ['muted-foreground', 'background', 4.5],
+  ['muted-on-grey', 'background', 4.5],
+  ['muted-on-grey', 'surface-muted', 4.5],
   ['muted-foreground', 'surface', 4.5],
-  ['muted-foreground', 'surface-hover', 4.5],
+  ['muted-on-hover', 'surface-hover', 4.5],
+  ['muted-on-tint', 'accent-soft', 4.5],
   ['accent', 'surface', 4.5],
   ['accent', 'background', 4.5],
   ['primary-foreground', 'primary', 4.5],
@@ -39,7 +41,6 @@ const PAIRS: [string, string, number][] = [
   ['danger', 'surface', 4.5],
   ['info', 'info-soft', 4.5],
   ['accent', 'accent-soft', 4.5],
-  ['input', 'surface', 3],
   ['ring', 'surface', 3],
   // Chart bars are graphics (WCAG 1.4.11): 3:1 against what they sit on.
   ['chart-budget', 'surface', 3],
@@ -61,5 +62,13 @@ describe.each([
     expect(a, `token --${fg}`).toBeDefined();
     expect(b, `token --${bg}`).toBeDefined();
     expect(contrast(a ?? '', b ?? '')).toBeGreaterThanOrEqual(min);
+  });
+});
+
+// Form field and checkbox borders: 3:1 in light mode (checklist 2.6). Dark mode draws form fields with the
+// hairline colour by design (checklist 2.1, "border-control = border" in dark), so only light is checked.
+describe('light theme control borders', () => {
+  it.each([['input', 'surface'], ['input', 'background'], ['checkbox-border', 'surface'], ['checkbox-border', 'background']])('%s on %s ≥ 3:1', (fg, bg) => {
+    expect(contrast(light[fg] ?? '', light[bg] ?? '')).toBeGreaterThanOrEqual(3);
   });
 });

@@ -85,7 +85,9 @@ export default function PreferencesPage() {
                       theme === t.value ? 'border-accent bg-accent-soft/40' : 'border-border',
                     )}
                   >
-                    <input type="radio" name="theme" value={t.value} checked={theme === t.value} onChange={() => { chooseTheme(t.value); }} className="sr-only" disabled={save.isPending} />
+                    {/* onClick, not onChange: with no theme saved yet the device default (dark) already shows as chosen, and
+                        choosing it must still save it to the account. Arrow keys on radios fire click too. */}
+                    <input type="radio" name="theme" value={t.value} checked={theme === t.value} onChange={() => undefined} onClick={() => { chooseTheme(t.value); }} className="sr-only" disabled={save.isPending} />
                     <t.icon className={cn('size-5 shrink-0', theme === t.value ? 'text-accent' : 'text-muted-foreground')} aria-hidden="true" />
                     <span className="min-w-0 text-sm font-medium text-foreground">
                       {t.label}

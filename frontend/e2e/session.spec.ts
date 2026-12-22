@@ -35,7 +35,7 @@ test('signing out ends the session and hands over to the suite sign-out', async 
   await page.getByRole('button', { name: /^Account menu(:| for) Asha Admin/ }).click();
   const [logout] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/api/auth/logout')),
-    page.getByRole('menuitem', { name: /sign out/i }).click(),
+    page.getByRole('menuitem', { name: 'Log out' }).click(),
   ]);
   expect(logout.status()).toBe(200);
   // The browser leaves the app for the suite's sign-out page …

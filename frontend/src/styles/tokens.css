@@ -6,6 +6,9 @@
  */
 :root {
   /* Font [HRMS]: Figtree in light mode, Inter in dark mode */
+  /* Type scale (Common UI checklist 1.2): light xs 13px / sm 15px; dark keeps 12px / 14px. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
   --app-font: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   /* Brand */
@@ -23,14 +26,20 @@
   --surface: #ffffff;               /* [HRMS] header, sidebar, cards */
   --surface-muted: #f5f6fa;         /* [HRMS] inner panels */
   --surface-hover: #eef0f5;         /* [HRMS] active nav, role pill */
-  --surface-elevated: #ffffff;      /* menus, dialogs */
+  --surface-elevated: #ffffff;      /* menus, dialogs (surface-0) */
+  --surface-strong: #e2e6ee;        /* surface-3: progress tracks, skeletons, switch off */
   --sidebar: #ffffff;
-  --overlay: rgb(15 20 32 / 0.45);
+  --overlay: rgb(0 0 0 / 0.6);      /* dialog backdrop: black 60% + 2px blur */
 
   /* Text */
   --foreground: #263238;            /* [HRMS] headings */
   --foreground-secondary: #475569;  /* [HRMS] body, nav labels */
-  --muted-foreground: #5f6e84;      /* [HRMS muted text on its grey panels; 4.5:1 on every light surface] */
+  --muted-foreground: #64748b;      /* text-muted on white; darker on the grey surfaces (utilities.css) */
+  --muted-on-white: #64748b;
+  --muted-on-grey: #637289;         /* text-muted on surface-1 (the grey page) */
+  --muted-on-hover: #5f6e84;        /* text-muted on surface-2 */
+  --muted-on-tint: #586579;         /* text-muted on the accent tint (selected options) */
+  --checkbox-border: #7a8496;       /* unchecked checkbox, 3:1 on every surface */
 
   /* Lines */
   --border: #e2e8f0;                /* [HRMS] */
@@ -51,16 +60,20 @@
   --table-head-foreground: #ffffff;
 
   /* Status (always paired with an icon and text) */
-  --success: #377847;               /* [HRMS] */
-  --success-soft: #edf9f1;          /* [HRMS] */
-  --warning: #8a5300;
-  --warning-soft: #fdf3e1;
-  --danger: #b2313e;                /* [HRMS] */
-  --danger-soft: #fdeef0;
-  --danger-strong: #c83e48;         /* [HRMS] notification count */
-  --info: #315ebd;                  /* [HRMS] */
-  --info-soft: #e8effc;
-  --neutral-soft: #eef0f4;
+  --success: #0f7a42;               /* success-500 */
+  --success-soft: #eafaf0;          /* success-50 */
+  --warning: #94600a;               /* warning-500 */
+  --warning-soft: #fdf3e6;          /* warning-50, also the dashboard action-row tint */
+  --warning-fill: #8a5a00;          /* solid warning fill with white text */
+  --danger: #c21f3a;                /* danger-500: text, icons, errors */
+  --danger-soft: #fdeef0;           /* danger-50 */
+  --danger-strong: #d92d43;         /* danger fill: buttons, count pills */
+  --danger-hover: #b91c38;
+  --info: #1d5fc4;                  /* fixed blue status (not the accent) */
+  --info-soft: #eaf1fd;
+  --neutral-soft: #eef0f5;          /* surface-2 */
+  --avatar: #d8dcee;                /* accent-100 */
+  --avatar-foreground: #283568;     /* accent-700 */
 
   /* Charts (categorical, accessible on both themes) */
   --chart-1: #3162c2;
@@ -76,8 +89,10 @@
   --radius-sm: 6px;
   --radius-md: 8px;                 /* [HRMS] buttons, inputs, inner panels */
   --radius-lg: 12px;                /* [HRMS] cards, stat tiles */
-  --shadow-button: 0 1px 2px rgb(16 24 40 / 0.08), 0 1px 3px rgb(16 24 40 / 0.06);
-  --shadow-popover: 0 8px 24px rgb(16 24 40 / 0.12), 0 2px 6px rgb(16 24 40 / 0.06);
+  --shadow-button: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);          /* shadow-sm */
+  --shadow-popover: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);   /* shadow-xl: menus */
+  --shadow-float: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);     /* shadow-lg: toasts, panels */
+  --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);                                  /* shadow-2xl */
 
   /* Layout [HRMS] */
   --header-height: 56px;
@@ -85,9 +100,9 @@
   --sidebar-width-collapsed: 72px;
 
   /* Motion */
-  --duration-fast: 120ms;
+  --duration-fast: 150ms;
   --duration-base: 200ms;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease: cubic-bezier(0, 0, 0.2, 1);
 
   /* Layers */
   --z-sidebar: 30;

@@ -128,7 +128,7 @@ function EditSeriesDialog({ series, onDone }: { series: NumberSeries; onDone: ()
       description="Changes apply to documents created from now on."
       footer={
         <>
-          <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+          <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
           <Button type="submit" form={formId} loading={save.isPending}>Save</Button>
         </>
       }

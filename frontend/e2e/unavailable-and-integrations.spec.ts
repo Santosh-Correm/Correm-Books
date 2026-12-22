@@ -72,9 +72,8 @@ async function expectNoDeadControls(page: Page, path: string) {
   return visited;
 }
 
-const UNAVAILABLE: { path: string; heading: string; feature: string; nav: string; leadsTo: string[] }[] = [
-  { path: '/inventory/stock', heading: 'Stock & Warehouses', feature: 'Stock tracking', nav: 'Stock & Warehouses', leadsTo: ['/inventory/items'] },
-];
+/** Modules still marked "not available yet" (none at the moment: Stock & Warehouses is built). */
+const UNAVAILABLE: { path: string; heading: string; feature: string; nav: string; leadsTo: string[] }[] = [];
 
 /** Features that used to be "not available yet" and are now built: plain sidebar links to working pages. */
 const NOW_AVAILABLE: { path: string; nav: string }[] = [
@@ -89,6 +88,7 @@ const NOW_AVAILABLE: { path: string; nav: string }[] = [
   { path: '/projects/timesheets', nav: 'Timesheets' },
   { path: '/gst/returns', nav: 'GST Returns' },
   { path: '/gst/e-invoices', nav: 'e-Invoices' },
+  { path: '/inventory/stock', nav: 'Stock & Warehouses' },
 ];
 
 test.describe('not available yet pages', () => {

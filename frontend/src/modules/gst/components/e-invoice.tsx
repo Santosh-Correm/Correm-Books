@@ -167,7 +167,7 @@ function RecordIrnForm({ type, id, number, onDone }: { type: EInvoiceDocumentTyp
         While the IRN is active, the {DOC_LABEL[type]} cannot be voided: cancel the IRN on the IRP first and record the cancellation here.
       </p>
       <div className="flex justify-end gap-2 border-t border-border pt-4">
-        <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
         <Button type="submit" loading={save.isPending}>Record IRN</Button>
       </div>
     </form>
@@ -234,7 +234,7 @@ function CancellationForm({ record, onDone }: { record: EInvoiceRecord; onDone: 
         {(f) => <Input {...f} {...register('remarks')} maxLength={100} autoComplete="off" />}
       </FormField>
       <div className="flex justify-end gap-2 border-t border-border pt-4">
-        <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
         <Button type="submit" variant="destructive" loading={save.isPending}>Record cancellation</Button>
       </div>
     </form>

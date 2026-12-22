@@ -85,8 +85,11 @@ test('statutory deductions: settings you enter and confirm, calculated on a run,
     await field(page, 'Employer ESI rate (%)').fill('3');
     await field(page, 'ESI gross pay limit (₹ a month)').fill('25000');
     await page.getByRole('switch', { name: 'Deduct professional tax' }).click();
+    // Each click adds one row; wait for it before the next so neither click lands mid-render.
     await page.getByRole('button', { name: 'Add slab' }).click();
+    await expect(page.getByLabel('Slab 1 state')).toBeVisible();
     await page.getByRole('button', { name: 'Add slab' }).click();
+    await expect(page.getByLabel('Slab 2 state')).toBeVisible();
     // Entered out of order: the page puts each state's slabs in ascending order when saving.
     await page.getByLabel('Slab 1 state').selectOption('27');
     await page.getByLabel('Slab 1 gross from in rupees').fill('10000');
@@ -154,6 +157,8 @@ test('statutory deductions: settings you enter and confirm, calculated on a run,
     await page.waitForURL(new RegExp(`/employees/payroll/${UUID}$`));
     const runUrl = page.url();
     const runId = runUrl.split('/').pop() ?? '';
+    // Read the number only once the run page has replaced the form's heading.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^PAY-\d+$/);
     const runNumber = ((await page.getByRole('heading', { level: 1 }).textContent()) ?? '').trim();
     // Test figures: gross 20,000; PF on 15,000 at 10% / 11%; ESI on 20,000 at 1% / 3%; PT special month 250; TDS 500.
     const totals = page.getByRole('region', { name: 'Run totals' });

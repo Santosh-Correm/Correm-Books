@@ -6,6 +6,52 @@
 @utility scrollbar-thin {
   scrollbar-width: thin;
 }
+
+/* Muted text follows the surface it sits on (checklist 2.1): darker on the grey surfaces, standard on white. */
+:where(.bg-surface, .bg-surface-elevated, .bg-sidebar) {
+  --muted-foreground: var(--muted-on-white);
+}
+:where(.bg-background, .bg-surface-muted) {
+  --muted-foreground: var(--muted-on-grey);
+}
+:where(.bg-surface-hover, .bg-neutral-soft) {
+  --muted-foreground: var(--muted-on-hover);
+}
+:where([class*='bg-accent-soft']) {
+  --muted-foreground: var(--muted-on-tint);
+}
+
+/* 6px scrollbars on mouse / trackpad devices (checklist 4.4); touch screens keep their overlay bars. */
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0 0 0 / 0.25) transparent;
+  }
+  .dark * {
+    scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.25);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(0 0 0 / 0.45);
+  }
+  .dark ::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.25);
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.45);
+  }
+}
 @utility print-hidden {
   @media print {
     display: none !important;
@@ -40,12 +86,37 @@ thead {
 }
 thead th {
   background-color: var(--table-head);
+  /* Header cells: no upper case, no letter-spacing (checklist 14.3). Light: 2px yellow bottom edge. */
+  text-transform: none;
+  letter-spacing: normal;
+  box-shadow: inset 0 -2px 0 var(--brand-amber);
+}
+thead th * {
+  text-transform: none;
+  letter-spacing: normal;
+}
+/* Dark: bare navy against the dark rows is only 1.5:1, so the bottom edge is white 30%. */
+.dark thead th {
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.3);
+}
+/* Row hover: surface-1 (checklist 14.3). */
+tbody > tr:hover {
+  background-color: var(--background);
+}
+/* Native checkboxes and radios take the brand navy. */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--brand-navy);
 }
 @media print {
   thead,
   thead th {
     --table-head: #ffffff;
     --table-head-foreground: #000000;
+  }
+  thead th {
+    box-shadow: inset 0 -1px 0 #000000;
   }
 }
 
@@ -63,4 +134,90 @@ thead th {
 :where(p, dd, figcaption, blockquote) a {
   text-decoration-line: underline;
   text-underline-offset: 3px;
+}
+
+/*
+ * Toasts (checklist 20): square corners, min 64px. Success / info: brand navy in both modes with a
+ * yellow icon and a 2px yellow countdown bar. Errors: white (surface-0) with a red icon.
+ */
+[data-sonner-toaster] [data-sonner-toast].cb-toast {
+  border-radius: 0;
+  min-height: 64px;
+  padding: 16px 18px;
+  gap: 12px;
+  background: var(--brand-navy);
+  color: #ffffff;
+  border: 1px solid rgb(255 255 255 / 0.15);
+  box-shadow: var(--shadow-float), inset 0 -2px 0 rgb(255 255 255 / 0.15);
+  font-size: var(--text-sm);
+  overflow: hidden;
+}
+[data-sonner-toast].cb-toast [data-title] {
+  font-weight: 600;
+}
+[data-sonner-toast].cb-toast [data-description] {
+  color: rgb(255 255 255 / 0.8);
+}
+[data-sonner-toast].cb-toast [data-icon] {
+  width: 20px;
+  height: 20px;
+  color: var(--brand-amber);
+}
+[data-sonner-toast].cb-toast [data-icon] svg {
+  width: 20px;
+  height: 20px;
+}
+[data-sonner-toast].cb-toast [data-close-button] {
+  background: transparent;
+  border: 0;
+  color: rgb(255 255 255 / 0.75);
+}
+[data-sonner-toast].cb-toast [data-close-button]:hover {
+  background: rgb(255 255 255 / 0.15);
+  color: #ffffff;
+}
+[data-sonner-toast].cb-toast::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: var(--brand-amber);
+  transform-origin: left;
+  animation: cb-toast-bar 4s linear forwards;
+}
+[data-sonner-toast].cb-toast:hover::after,
+[data-sonner-toast].cb-toast:focus-within::after {
+  animation-play-state: paused;
+}
+[data-sonner-toast][data-type='error'].cb-toast {
+  background: var(--surface);
+  color: var(--foreground);
+  border-color: var(--border);
+  box-shadow: var(--shadow-float), inset 0 -2px 0 var(--neutral-soft);
+}
+[data-sonner-toast][data-type='error'].cb-toast [data-description] {
+  color: var(--muted-on-white);
+}
+[data-sonner-toast][data-type='error'].cb-toast [data-icon] {
+  color: var(--danger);
+}
+[data-sonner-toast][data-type='error'].cb-toast [data-close-button] {
+  color: var(--muted-on-white);
+}
+[data-sonner-toast][data-type='error'].cb-toast [data-close-button]:hover {
+  background: var(--neutral-soft);
+  color: var(--foreground);
+}
+[data-sonner-toast][data-type='error'].cb-toast::after {
+  background: var(--danger);
+}
+@keyframes cb-toast-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }

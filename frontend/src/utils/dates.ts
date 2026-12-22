@@ -12,8 +12,8 @@ function parseDateOnly(value: string): Date | null {
   return isValid(d) ? d : null;
 }
 
-/** "2026-01-05" → "05 Jan 2026" (suite style: two-digit day). */
-export function formatDate(value: string | null | undefined, pattern = 'dd MMM yyyy'): string {
+/** "2026-01-05" → "5 Jan 2026" (Common UI checklist 28: day not padded, 3-letter month). */
+export function formatDate(value: string | null | undefined, pattern = 'd MMM yyyy'): string {
   if (!value) return '—';
   const d = parseDateOnly(value) ?? parseISO(value);
   return isValid(d) ? format(d, pattern) : '—';
@@ -21,7 +21,7 @@ export function formatDate(value: string | null | undefined, pattern = 'dd MMM y
 
 const IST_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
-  day: '2-digit',
+  day: 'numeric',
   month: 'short',
   year: 'numeric',
   hour: 'numeric',
@@ -29,7 +29,7 @@ const IST_DATE_TIME = new Intl.DateTimeFormat('en-GB', {
   hour12: true,
 });
 
-/** ISO timestamp → "05 Jan 2026, 5:51 PM", always in Indian Standard Time whatever the browser's zone. */
+/** ISO timestamp → "5 Jan 2026, 5:51 PM", always in Indian Standard Time whatever the browser's zone. */
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const d = parseISO(value);

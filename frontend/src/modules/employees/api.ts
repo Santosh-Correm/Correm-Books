@@ -41,7 +41,7 @@ export const STATUTORY_CONFIRMATION =
   "I confirm these rates, ceilings and slabs are our organisation's own and have been checked by us or our tax adviser. CORREM BOOKS does not verify them.";
 
 export const STATUTORY_LABELS: Record<StatutoryCode, string> = {
-  pf_employee: 'PF (employee share)',
+  pf_employee: 'Provident fund (employee share)', // same names as the backend's STATUTORY_NAMES
   esi_employee: 'ESI (employee share)',
   professional_tax: 'Professional tax',
   tds: 'TDS on salary',

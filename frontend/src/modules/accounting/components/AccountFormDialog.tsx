@@ -165,7 +165,7 @@ function AccountForm({ account, defaultSubtype, onDone, onCancel }: { account: A
         <p className="text-xs text-muted-foreground">To keep bank details, import statements and reconcile, add bank and card accounts from Banking instead.</p>
       ) : null}
       <div className="flex justify-end gap-2 border-t border-border pt-4">
-        <Button variant="secondary" onClick={onCancel} disabled={save.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel} disabled={save.isPending}>Cancel</Button>
         <Button type="submit" loading={save.isPending}>{account ? 'Save changes' : 'Save account'}</Button>
       </div>
     </form>

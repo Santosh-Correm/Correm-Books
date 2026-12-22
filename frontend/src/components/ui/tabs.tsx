@@ -6,7 +6,7 @@ export const Tabs = T.Root;
 
 export function TabsList({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
   return (
-    <T.List aria-label={label} className={cn('flex gap-1 overflow-x-auto border-b border-border scrollbar-thin', className)}>
+    <T.List aria-label={label} className={cn('flex gap-1 overflow-x-auto border-b border-border pb-2 scrollbar-thin', className)}>
       {children}
     </T.List>
   );
@@ -17,7 +17,7 @@ export function TabsTrigger({ value, children, issues = 0 }: { value: string; ch
   return (
     <T.Trigger
       value={value}
-      className="-mb-px inline-flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground data-[state=active]:border-accent data-[state=active]:text-accent"
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-foreground data-[state=active]:bg-accent-soft data-[state=active]:text-accent data-[state=active]:shadow-[inset_0_-2px_0_var(--brand-amber)] data-[state=active]:hover:bg-accent-soft"
     >
       {children}
       {issues > 0 && (

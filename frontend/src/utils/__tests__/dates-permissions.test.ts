@@ -4,7 +4,7 @@ import { hasPermission } from '../permissions';
 
 describe('dates', () => {
   it('formats calendar dates without a time-zone shift', () => {
-    expect(formatDate('2026-04-01')).toBe('01 Apr 2026');
+    expect(formatDate('2026-04-01')).toBe('1 Apr 2026');
     expect(formatDate('2027-03-31')).toBe('31 Mar 2027');
     expect(formatDate(null)).toBe('—');
     expect(formatDate('not a date')).toBe('—');
@@ -37,7 +37,7 @@ describe('permissions', () => {
 
 describe('formatDateTime', () => {
   it('shows timestamps in Indian Standard Time with a two-digit day', () => {
-    expect(formatDateTime('2026-01-04T20:21:00Z')).toBe('05 Jan 2026, 1:51 AM');
+    expect(formatDateTime('2026-01-04T20:21:00Z')).toBe('5 Jan 2026, 1:51 AM');
     expect(formatDateTime('2026-12-17T12:21:00Z')).toBe('17 Dec 2026, 5:51 PM');
     expect(formatDateTime(null)).toBe('—');
     expect(formatDateTime('nonsense')).toBe('—');

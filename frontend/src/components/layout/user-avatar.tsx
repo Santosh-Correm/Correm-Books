@@ -10,7 +10,7 @@ export function initials(name: string): string {
 /** HRMS avatar: initials, blue on light blue. */
 export function UserAvatar({ name, className }: { name: string; className?: string }) {
   return (
-    <span aria-hidden="true" className={cn('flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-semibold text-accent', className)}>
+    <span aria-hidden="true" className={cn('flex size-8 shrink-0 items-center justify-center rounded-full bg-avatar text-xs font-semibold text-avatar-foreground', className)}>
       {initials(name)}
     </span>
   );

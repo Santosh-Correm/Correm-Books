@@ -20,7 +20,7 @@ export {
   ShieldCheck as SecurityIcon,
   Plug as IntegrationsIcon,
   Settings as SettingsIcon,
-  CircleHelp as HelpIcon,
+  GraduationCap as HelpIcon, // Help & Tutorial (checklist 29)
   Bell as NotificationsIcon,
   Search as SearchIcon,
   Menu as MenuIcon,

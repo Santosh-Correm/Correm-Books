@@ -14,9 +14,10 @@ const ThemeContext = createContext<ThemeState | null>(null);
 function readStored(): ThemeChoice {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v === 'light' || v === 'dark' || v === 'system' ? v : 'system';
+    // Dark when nothing is stored on the device (Common UI checklist 2.4).
+    return v === 'light' || v === 'dark' || v === 'system' ? v : 'dark';
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 

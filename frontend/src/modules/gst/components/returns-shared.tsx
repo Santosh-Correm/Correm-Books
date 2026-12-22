@@ -207,7 +207,7 @@ function MarkFiledForm({ returnType, period, onDone }: { returnType: ReturnType;
       </FormField>
       <p className="text-xs text-muted-foreground">The figures prepared now are kept with the record, so later changes to the books can be pointed out.</p>
       <div className="flex justify-end gap-2 border-t border-border pt-4">
-        <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+        <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
         <Button type="submit" loading={save.isPending}>Record as filed</Button>
       </div>
     </form>

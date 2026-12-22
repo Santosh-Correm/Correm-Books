@@ -34,7 +34,7 @@ export default function PayStatementPage() {
         <EmptyState
           title="This employee is not on this run"
           description={`${r.payrollNumber} has no pay for this employee.`}
-          action={<Button variant="secondary" asChild><Link to={`/employees/payroll/${r.id}`}>Back to {r.payrollNumber}</Link></Button>}
+          action={<Button variant="outline" asChild><Link to={`/employees/payroll/${r.id}`}>Back to {r.payrollNumber}</Link></Button>}
         />
       </PageContainer>
     );

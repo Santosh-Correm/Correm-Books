@@ -9,7 +9,7 @@ import { createAppRouter } from './router';
 
 function ThemedToaster() {
   const { resolved } = useTheme();
-  return <Toaster theme={resolved} position="top-right" closeButton richColors={false} toastOptions={{ className: 'font-sans' }} />;
+  return <Toaster theme={resolved} position="top-right" closeButton richColors={false} duration={4000} toastOptions={{ className: 'cb-toast font-sans' }} />;
 }
 
 export function App() {

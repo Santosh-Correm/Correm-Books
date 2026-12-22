@@ -44,6 +44,9 @@ export function useSyncThemeFromPreferences() {
     if (applied.current || !data) return;
     applied.current = true;
     const t = data.theme as ThemeChoice;
+    // "system" is also what the server reports when the account has no choice yet: then the device's
+    // own mode (dark unless chosen) stays, as the checklist asks.
+    if (t === 'system') return;
     if (t !== theme) setTheme(t);
   }, [data, theme, setTheme]);
 }
