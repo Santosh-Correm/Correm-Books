@@ -172,7 +172,7 @@ function GuidedTour({ onClose }: { onClose: () => void }) {
           <div className="mt-4 flex items-center justify-between gap-2">
             <Button variant="ghost" onClick={close}>Skip</Button>
             <div className="flex gap-2">
-              {!first && <Button variant="secondary" icon={<BackIcon aria-hidden="true" />} onClick={prev}>Back</Button>}
+              {!first && <Button variant="outline" icon={<BackIcon aria-hidden="true" />} onClick={prev}>Back</Button>}
               <Button data-tour-primary="" onClick={next}>
                 {first ? 'Start tour' : last ? 'Finish' : 'Next'}
                 {!last && <NextIcon aria-hidden="true" />}

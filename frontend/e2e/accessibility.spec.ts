@@ -105,6 +105,8 @@ test.describe('signed-out pages', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   for (const theme of ['light', 'dark'] as const) {
     test(`pass automated WCAG checks (${theme} theme)`, async ({ page }) => {
+      // With nothing stored the app is dark (checklist 2.4); store the theme under test before the first paint.
+      await page.addInitScript((t) => { localStorage.setItem('cb-theme', t); }, theme);
       await page.emulateMedia({ colorScheme: theme });
       for (const path of ['/dev/sign-in', '/no-access', '/auth/error', '/organisation-deleted']) {
         await page.goto(path);

@@ -47,6 +47,12 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-neutral-soft: var(--neutral-soft);
+  --color-surface-strong: var(--surface-strong);
+  --color-warning-fill: var(--warning-fill);
+  --color-danger-hover: var(--danger-hover);
+  --color-avatar: var(--avatar);
+  --color-avatar-foreground: var(--avatar-foreground);
+  --color-checkbox-border: var(--checkbox-border);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -58,6 +64,8 @@
   --radius-lg: var(--radius-lg);
   --shadow-button: var(--shadow-button);
   --shadow-popover: var(--shadow-popover);
+  --shadow-float: var(--shadow-float);
+  --shadow-dialog: var(--shadow-dialog);
 }
 
 @layer base {
@@ -69,8 +77,16 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     line-height: 1.5;
+    /* The page is grey (surface-1): muted text uses its darker shade here; white cards reset it. */
+    --muted-foreground: var(--muted-on-grey);
+  }
+  /* 16px in every field so phones never zoom on focus (checklist 12.1). */
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+  select,
+  textarea {
+    font-size: 16px;
   }
   * {
     border-color: var(--border);

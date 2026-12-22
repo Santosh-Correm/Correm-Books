@@ -77,7 +77,7 @@ function TaskForm({ project, task, onClose }: { project: Project; task: ProjectT
       description={project.projectName}
       footer={
         <>
-          <Button variant="secondary" disabled={save.isPending} onClick={onClose}>Cancel</Button>
+          <Button variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button>
           <Button loading={save.isPending} onClick={submit}>{task ? 'Save task' : 'Add task'}</Button>
         </>
       }
@@ -172,7 +172,7 @@ function StaffForm({ project, member, onClose }: { project: Project; member: Pro
       description={project.projectName}
       footer={
         <>
-          <Button variant="secondary" disabled={save.isPending} onClick={onClose}>Cancel</Button>
+          <Button variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button>
           <Button loading={save.isPending} onClick={submit}>{member ? (budgeted ? 'Save' : 'Save rate') : 'Add to project'}</Button>
         </>
       }

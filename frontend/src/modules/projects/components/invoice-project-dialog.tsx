@@ -129,7 +129,7 @@ function InvoiceForm({ project, summary, onClose }: { project: Project; summary:
       description={`${billingMethodLabel(project.billingMethod)} · ${project.customer.displayName}. A draft invoice is created in Sales; nothing is posted until it is approved there.`}
       footer={
         <>
-          <Button variant="secondary" disabled={create.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={create.isPending} onClick={onClose}>
             Cancel
           </Button>
           <Button loading={create.isPending} onClick={submit}>

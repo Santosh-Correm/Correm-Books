@@ -2,15 +2,16 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/utils/cn';
 
-export const badgeVariants = cva('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium [&_svg]:size-3.5', {
+/** Badges (checklist 16): one size, pill, 15% inset ring in the text colour. */
+export const badgeVariants = cva('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs leading-none font-medium ring-1 ring-current/15 ring-inset [&_svg]:-ml-0.5 [&_svg]:size-3.5', {
   variants: {
     tone: {
-      neutral: 'border-border bg-neutral-soft text-foreground-secondary',
-      success: 'border-transparent bg-success-soft text-success',
-      warning: 'border-transparent bg-warning-soft text-warning',
-      danger: 'border-transparent bg-danger-soft text-danger',
-      info: 'border-transparent bg-info-soft text-info',
-      accent: 'border-transparent bg-accent-soft text-accent',
+      neutral: 'bg-neutral-soft text-foreground-secondary',
+      success: 'bg-success-soft text-success',
+      warning: 'bg-warning-soft text-warning',
+      danger: 'bg-danger-soft text-danger',
+      info: 'bg-info-soft text-info',
+      accent: 'bg-accent-soft text-accent',
     },
   },
   defaultVariants: { tone: 'neutral' },

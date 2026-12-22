@@ -17,10 +17,10 @@ function isoDaysAgo(n: number): string {
   d.setDate(d.getDate() - n);
   return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-/** YYYY-MM-DD → "05 Dec 2026" (the suite's display format). */
+/** YYYY-MM-DD → "5 Dec 2026" (Common UI checklist 28: day not padded). */
 function shown(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
-  return `${String(d).padStart(2, '0')} ${MONTHS[m - 1] ?? ''} ${String(y)}`;
+  return `${String(d)} ${MONTHS[m - 1] ?? ''} ${String(y)}`;
 }
 
 async function getData<T>(req: APIRequestContext, path: string): Promise<T> {

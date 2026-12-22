@@ -176,7 +176,7 @@ function TermDialog({ term, onDone }: { term: PaymentTerm | null; onDone: () => 
       size="sm"
       footer={
         <>
-          <Button variant="secondary" onClick={onDone} disabled={save.isPending}>Cancel</Button>
+          <Button variant="outline" onClick={onDone} disabled={save.isPending}>Cancel</Button>
           <Button type="submit" form={formId} loading={save.isPending}>{term ? 'Save' : 'Add term'}</Button>
         </>
       }

@@ -14,7 +14,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
   if (items.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb" className="mb-2">
-      <ol className="flex flex-wrap items-center gap-1 text-[13px] text-muted-foreground">
+      <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
         {items.map((c, i) => (
           <li key={`${c.label}-${String(i)}`} className="flex items-center gap-1">
             {i > 0 && <ChevronRight className="size-3.5" aria-hidden="true" />}
@@ -45,19 +45,21 @@ export function PageContainer({ children, className, width = 'wide' }: { childre
 export function PageHeader({ title, description, breadcrumbs, actions, status, documentTitle }: { title: ReactNode; description?: ReactNode; breadcrumbs?: Crumb[]; actions?: ReactNode; status?: ReactNode; documentTitle?: string }) {
   usePageTitle(documentTitle ?? (typeof title === 'string' ? title : undefined));
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       {breadcrumbs && <Breadcrumbs items={breadcrumbs} />}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      {/* Checklist 10: stacked on phones; one row from 640px with the actions on the right. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground outline-none">
+            <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-foreground outline-none sm:text-3xl">
               {title}
             </h1>
             {status}
           </div>
+          <span className="mt-2 block h-[3px] w-8 rounded-full bg-brand-amber" aria-hidden="true" />
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 print-hidden">{actions}</div>}
+        {actions && <div className="flex flex-col gap-2 print-hidden sm:flex-row sm:flex-wrap sm:items-center [&>*]:w-full sm:[&>*]:w-auto">{actions}</div>}
       </div>
     </div>
   );

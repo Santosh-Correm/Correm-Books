@@ -1,22 +1,30 @@
 /* Dark theme: the same semantic tokens with values checked for WCAG AA contrast (see contrast.test.ts). */
 .dark {
   /* [HRMS] dark mode: neutral greys, navy buttons with yellow text, yellow highlights, Inter */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
   --app-font: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --background: #141416;
   --surface: #1b1c1e;
   --surface-muted: #141416;
   --surface-hover: #26272a;
-  --surface-elevated: #26272a;
+  --surface-elevated: #1b1c1e;
+  --surface-strong: #333438;
   --sidebar: #1b1c1e;
   --overlay: rgb(0 0 0 / 0.6);
 
   --foreground: #f1f1f2;
   --foreground-secondary: #c4c5c9;
   --muted-foreground: #9a9ba0;
+  --muted-on-white: #9a9ba0;
+  --muted-on-grey: #9a9ba0;
+  --muted-on-hover: #9a9ba0;
+  --muted-on-tint: #9a9ba0;
 
   --border: #2c2d30;
   --border-strong: #414246;
-  --input: #75767c;
+  --input: #2c2d30;                 /* dark form fields use the hairline colour (checklist 2.1) */
+  --checkbox-border: rgb(255 255 255 / 0.4);
 
   --primary: #283568;
   --primary-foreground: #f7b235;
@@ -29,16 +37,18 @@
   --table-head: #283568;
   --table-head-foreground: #f7b235; /* [HRMS] yellow header text in dark mode */
 
-  --success: #6cc785;
-  --success-soft: #16301f;
-  --warning: #f0c069;
-  --warning-soft: #33280f;
-  --danger: #f08a94;
-  --danger-soft: #3a1a1f;
-  --danger-strong: #e5636e;
-  --info: #8fb1f2;
-  --info-soft: #1c2a47;
+  --success: #3fbf70;
+  --success-soft: #10231b;
+  --warning: #e0a33a;
+  --warning-soft: #2a2010;
+  --danger: #f0868c;
+  --danger-soft: #2a1618;
+  --danger-strong: #d23440;
+  --info: #6ea8f5;
+  --info-soft: #14213a;
   --neutral-soft: #26272a;
+  --avatar: #28305a;
+  --avatar-foreground: #f7b235;
 
   --chart-1: #7ea3ef;
   --chart-2: #edb550;
@@ -49,7 +59,6 @@
   --chart-budget: #338ced;
   --chart-actual: #e76624;
 
-  --shadow-button: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-button: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
   color-scheme: dark;
 }

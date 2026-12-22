@@ -7,13 +7,13 @@ import { cn } from '@/utils/cn';
 
 /** Centered message used inside cards and pages (empty, error, unavailable, denied). */
 function StateBlock({ icon, title, children, action, tone = 'neutral', className, role }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode; tone?: 'neutral' | 'danger' | 'info'; className?: string; role?: 'alert' | 'status' }) {
-  const toneClass = { neutral: 'bg-surface-hover text-muted-foreground', danger: 'bg-danger-soft text-danger', info: 'bg-info-soft text-info' }[tone];
+  const toneClass = { neutral: 'text-muted-foreground', danger: 'text-danger', info: 'text-info' }[tone];
   return (
     <div role={role} className={cn('flex flex-col items-center justify-center px-6 py-12 text-center', className)}>
-      <div className={cn('mb-4 flex size-12 items-center justify-center rounded-full [&_svg]:size-6', toneClass)} aria-hidden="true">
+      <div className={cn('mb-3 [&_svg]:size-8', toneClass)} aria-hidden="true">
         {icon}
       </div>
-      <p className="text-base font-semibold text-foreground">{title}</p>
+      <p className="text-sm font-medium text-foreground-secondary">{title}</p>
       {children && <div className="mt-1 max-w-md text-sm text-muted-foreground">{children}</div>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
@@ -90,12 +90,21 @@ export function NotAvailable({ feature, reason, alternatives, className }: { fea
 
 /** Inline message inside forms and cards. */
 export function InlineAlert({ tone = 'info', title, children, className }: { tone?: 'info' | 'success' | 'warning' | 'danger'; title?: string; children?: ReactNode; className?: string }) {
-  const styles = { info: 'bg-info-soft text-info', success: 'bg-success-soft text-success', warning: 'bg-warning-soft text-warning', danger: 'bg-danger-soft text-danger' }[tone];
+  // Checklist 21.1: white box, faint border and a 3px bar in the variant colour, 28px tinted icon tile.
+  const box = {
+    info: 'border-accent/25 shadow-[inset_3px_0_0_var(--accent)]',
+    success: 'border-success/25 shadow-[inset_3px_0_0_var(--success)]',
+    warning: 'border-warning/30 shadow-[inset_3px_0_0_var(--warning)]',
+    danger: 'border-danger/30 shadow-[inset_3px_0_0_var(--danger)]',
+  }[tone];
+  const tile = { info: 'bg-accent-soft text-accent', success: 'bg-success-soft text-success', warning: 'bg-warning-soft text-warning', danger: 'bg-danger-soft text-danger' }[tone];
   const Icon = { info: InfoIcon, success: SuccessIcon, warning: WarningIcon, danger: AlertIcon }[tone];
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex gap-3 rounded-md px-4 py-3 text-sm', styles, className)}>
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 text-foreground-secondary [&_strong]:text-foreground">
+    <div role={tone === 'danger' ? 'alert' : 'status'} className={cn('flex items-start gap-3 rounded-lg border bg-surface px-4 py-3 text-sm', box, className)}>
+      <span className={cn('flex size-7 shrink-0 items-center justify-center rounded-md', tile)} aria-hidden="true">
+        <Icon className="size-4" />
+      </span>
+      <div className="min-w-0 pt-1 leading-relaxed text-foreground-secondary [&_strong]:font-semibold [&_strong]:text-foreground">
         {title && <p className="font-semibold text-foreground">{title}</p>}
         {children}
       </div>

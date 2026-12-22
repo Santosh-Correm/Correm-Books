@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { Checkbox as C, Switch as S } from 'radix-ui';
 import { cn } from '@/utils/cn';
 
@@ -10,10 +10,10 @@ export function Checkbox({ id, checked, onCheckedChange, disabled, className, 'a
       onCheckedChange={(v) => { onCheckedChange(v === true); }}
       disabled={disabled}
       aria-label={ariaLabel}
-      className={cn('flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-surface data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground disabled:opacity-50', className)}
+      className={cn('flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-checkbox-border bg-surface text-white disabled:opacity-40 data-[state=checked]:border-brand-navy data-[state=checked]:bg-brand-navy data-[state=indeterminate]:border-brand-navy data-[state=indeterminate]:bg-brand-navy dark:bg-transparent dark:text-brand-amber dark:data-[state=checked]:border-brand-amber/50 dark:data-[state=indeterminate]:border-brand-amber/50', className)}
     >
       <C.Indicator>
-        <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+        {checked === 'indeterminate' ? <Minus className="size-3.5" strokeWidth={3} aria-hidden="true" /> : <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}
       </C.Indicator>
     </C.Root>
   );
@@ -27,9 +27,9 @@ export function Switch({ id, checked, onCheckedChange, disabled, 'aria-label': a
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       aria-label={ariaLabel}
-      className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent bg-border-strong transition-colors data-[state=checked]:bg-accent disabled:opacity-50"
+      className="relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-surface-strong transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-brand-navy dark:data-[state=checked]:ring-1 dark:data-[state=checked]:ring-brand-amber/50"
     >
-      <S.Thumb className="block size-4 translate-x-0.5 rounded-full bg-white shadow-button transition-transform data-[state=checked]:translate-x-4" />
+      <S.Thumb className="block size-5 translate-x-1 rounded-full bg-white shadow-button transition-transform duration-150 data-[state=checked]:translate-x-6" />
     </S.Root>
   );
 }

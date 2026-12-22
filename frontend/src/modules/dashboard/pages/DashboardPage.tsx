@@ -76,7 +76,8 @@ function AgeingCard({ title, query, to }: { title: string; query: ReturnType<typ
 
 /** Dashboard in the HRMS layout: greeting header with inline figures and Refresh, then cards. */
 /** Today in India time, the suite way: "Monday 21 Dec 2026". */
-const IST_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+// Checklist 26: the date line uses the device clock: "Wednesday, December 16".
+const DEVICE_DAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export default function DashboardPage() {
   const { me, can } = useSession();
@@ -103,18 +104,20 @@ export default function DashboardPage() {
   return (
     <PageContainer>
       {/* Greeting header (HRMS pattern) */}
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-5">
         <div>
-          <p className="text-sm font-semibold text-foreground">{IST_DAY.format(now)}</p>
-          <h1 tabIndex={-1} className="mt-2 text-3xl font-medium tracking-tight text-foreground outline-none sm:text-4xl">
-            {greeting(now)}, {firstName}
+          <p className="text-sm text-muted-foreground">{DEVICE_DAY.format(now)}</p>
+          <h1 tabIndex={-1} className="mt-1 text-2xl font-normal tracking-tight text-foreground outline-none sm:text-3xl lg:text-4xl">
+            {greeting(now)},
+            <br />
+            {firstName}
           </h1>
-          <p className="mt-2 text-[15px] text-foreground-secondary">
+          <p className="mt-2 text-sm text-foreground-secondary">
             {me.organisation.name} · {ROLE_LABELS[me.role] ?? me.role} · {fy.label}
           </p>
         </div>
         <div className="flex flex-col items-start gap-3 sm:items-end">
-          <ul className="flex flex-wrap gap-x-6 gap-y-1 text-[15px] text-foreground-secondary">
+          <ul className="flex flex-wrap divide-x divide-border overflow-hidden rounded-md border border-border bg-surface text-sm text-foreground-secondary [&>li]:px-3 [&>li]:py-1.5 [&_svg]:text-muted-foreground">
             {d.enabled.reports && (
               <li className="flex items-center gap-2">
                 <WarningIcon className="size-4" aria-hidden="true" />
@@ -135,10 +138,10 @@ export default function DashboardPage() {
             )}
           </ul>
           <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground" aria-live="polite">
+            <span className="text-xs text-muted-foreground" aria-live="polite">
               {d.updatedAt > 0 ? `Updated ${formatDateTime(new Date(d.updatedAt).toISOString())}` : 'Loading…'}
             </span>
-            <Button icon={<RefreshIcon />} loading={d.isFetching} onClick={() => void d.refetchAll()}>
+            <Button variant="secondary" size="sm" icon={<RefreshIcon />} loading={d.isFetching} onClick={() => void d.refetchAll()}>
               Refresh
             </Button>
           </div>
@@ -153,7 +156,7 @@ export default function DashboardPage() {
 
       {/* Summary tiles */}
       <h2 className="sr-only">Summary</h2>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+      <div className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5 xl:grid-cols-3 2xl:grid-cols-6">
         {d.enabled.reports && <StatTile label="Receivables" icon={<ReceivablesIcon className="text-accent" aria-hidden="true" />} value={tile(d.receivables, d.receivables.data?.totals.total)} empty={dec(d.receivables.data?.totals.total).isZero()} to="/reports/receivables-ageing" hint="Unpaid customer invoices" />}
         {d.enabled.reports && <StatTile label="Payables" icon={<PurchasesIcon className="text-chart-2" aria-hidden="true" />} value={tile(d.payables, d.payables.data?.totals.total)} empty={dec(d.payables.data?.totals.total).isZero()} to="/reports/payables-ageing" hint="Unpaid vendor bills" />}
         {d.enabled.banking && <StatTile label="Cash and bank" icon={<BankingIcon className="text-success" aria-hidden="true" />} value={tile(d.bank, cash)} empty={dec(cash).isZero()} to="/banking" hint="Bank and cash accounts" />}

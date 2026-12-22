@@ -20,9 +20,9 @@ export function useVisibleNavigation(): NavGroup[] {
 }
 
 const itemBase =
-  'group relative flex h-10 items-center gap-3 rounded-md px-3 text-[15px] font-medium text-foreground-secondary transition-colors duration-(--duration-fast) hover:bg-surface-hover hover:text-foreground';
+  'group relative flex min-h-11 items-center gap-3 rounded-md px-3 text-[15px] leading-[1.5] font-medium text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover/70 hover:text-foreground lg:min-h-10';
 const activeItem =
-  'bg-surface-hover text-accent hover:text-accent before:absolute before:top-0 before:-left-3 before:h-full before:w-[3px] before:rounded-r-sm before:bg-brand-amber';
+  'bg-surface-hover font-semibold text-accent hover:bg-surface-hover hover:text-accent before:absolute before:top-0 before:-left-3 before:h-full before:w-[3px] before:rounded-r-sm before:bg-brand-amber';
 
 function isWithin(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
@@ -53,7 +53,7 @@ function ExpandedItem({ item, onNavigate }: { item: NavItem; onNavigate: (() => 
           onClick={onNavigate}
           className={({ isActive }) => cn(itemBase, 'min-w-0 flex-1', (isActive || (hasChildren && within)) && activeItem, hasChildren && 'pr-10')}
         >
-          <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+          <Icon className="size-5 shrink-0" aria-hidden="true" />
           <span className="truncate">{item.label}</span>
           {item.unavailable && <UnavailableMark />}
         </NavLink>
@@ -80,8 +80,8 @@ function ExpandedItem({ item, onNavigate }: { item: NavItem; onNavigate: (() => 
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'flex h-8 min-w-0 items-center gap-2 rounded-md px-2.5 text-sm text-foreground-secondary hover:bg-surface-hover hover:text-foreground',
-                    (isActive || (c.to !== item.to && isWithin(pathname, c.to))) && 'font-medium text-accent hover:text-accent',
+                    'flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2.5 text-sm text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover/70 hover:text-foreground',
+                    (isActive || (c.to !== item.to && isWithin(pathname, c.to))) && 'bg-surface-hover font-semibold text-accent hover:text-accent',
                   )
                 }
               >
@@ -129,12 +129,12 @@ export function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNa
   return (
     <nav aria-label="Main" className={cn('min-h-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin', collapsed ? 'px-0 py-5' : 'px-3 py-4')}>
       {groups.map((g, gi) => (
-        <div key={g.label} className={cn(gi > 0 && (collapsed ? 'mt-4' : 'mt-5'))}>
+        <div key={g.label} className={cn(gi > 0 && 'mt-4')}>
           {collapsed && gi > 0 && <div className="mx-auto mb-4 h-px w-8 bg-border" aria-hidden="true" />}
           {collapsed ? (
             <h2 className="sr-only">{g.label}</h2>
           ) : (
-            <h2 className="mb-1.5 px-3 text-[13px] font-medium text-muted-foreground">{g.label}</h2>
+            <h2 className="mb-1 px-3 text-xs font-medium text-muted-foreground">{g.label}</h2>
           )}
           <ul className={collapsed ? 'space-y-1.5' : 'space-y-0.5'}>
             {g.items.map((item) => (collapsed ? <CollapsedItem key={item.to} item={item} /> : <ExpandedItem key={item.to} item={item} onNavigate={onNavigate} />))}
@@ -155,7 +155,7 @@ export function AppSidebar({ collapsed }: { collapsed: boolean }) {
       aria-label="Sidebar"
     >
       <SidebarNav collapsed={collapsed} />
-      <div className={cn('border-t border-border', collapsed ? 'flex justify-center py-3' : 'p-3')}>
+      <div className={cn('border-t border-border', collapsed ? 'flex justify-center py-2' : 'p-2')}>
         <ProfileMenu variant={collapsed ? 'rail' : 'footer'} />
       </div>
     </aside>

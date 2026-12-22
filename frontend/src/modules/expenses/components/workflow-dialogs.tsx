@@ -121,7 +121,7 @@ export function ReimburseDialog({
         description={`Pays ${expense.employeeName ?? 'the employee'} back. Posts Dr Employee Reimbursements / Cr the account it was paid from.`}
         footer={
           <>
-            <Button variant="secondary" disabled={pending} onClick={() => { onOpenChange(false); }}>
+            <Button variant="outline" disabled={pending} onClick={() => { onOpenChange(false); }}>
               Cancel
             </Button>
             <Button loading={pending} onClick={() => void submit()}>

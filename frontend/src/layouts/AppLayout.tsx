@@ -89,7 +89,7 @@ export function AppLayout() {
         {!isDesktop && (
           <D.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
             <SheetContent title="Navigation">
-              <div className="flex h-(--header-height) items-center border-b border-border px-4">
+              <div className="flex h-(--header-height) shrink-0 items-center border-b border-border px-2.5">
                 <Logo />
               </div>
               <SidebarNav
@@ -98,7 +98,7 @@ export function AppLayout() {
                   setDrawerOpen(false);
                 }}
               />
-              <div className="border-t border-border p-3">
+              <div className="border-t border-border p-2">
                 <ProfileMenu variant="footer" />
               </div>
             </SheetContent>

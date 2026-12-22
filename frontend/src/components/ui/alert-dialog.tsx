@@ -42,7 +42,7 @@ export function ConfirmDialog({
           {children && <div className="mt-4">{children}</div>}
           <div className="mt-5 flex justify-end gap-2">
             <A.Cancel asChild>
-              <Button variant="secondary" disabled={pending}>
+              <Button variant="outline" disabled={pending}>
                 Cancel
               </Button>
             </A.Cancel>

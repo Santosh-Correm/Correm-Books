@@ -142,7 +142,7 @@ function LogTimeForm({ entry, preset, description, onDone, onCancel }: { entry: 
       description={description ?? 'Time is recorded in whole minutes. Billable time is invoiced from the project.'}
       footer={
         <>
-          <Button variant="secondary" disabled={save.isPending} onClick={onCancel}>
+          <Button variant="outline" disabled={save.isPending} onClick={onCancel}>
             Cancel
           </Button>
           <Button loading={save.isPending} onClick={submit}>

@@ -16,7 +16,7 @@ export const TBody = (p: HTMLAttributes<HTMLTableSectionElement>) => <tbody {...
 export const TFoot = (p: HTMLAttributes<HTMLTableSectionElement>) => <tfoot {...p} className={cn('border-t border-border bg-surface-muted font-medium', p.className)} />;
 export const TR = (p: HTMLAttributes<HTMLTableRowElement>) => <tr {...p} className={cn('border-b border-border last:border-b-0', p.className)} />;
 export function TH({ className, numeric, ...p }: ThHTMLAttributes<HTMLTableCellElement> & { numeric?: boolean }) {
-  return <th scope="col" {...p} className={cn('h-10 px-4 text-left text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase', numeric && 'text-right', className)} />;
+  return <th scope="col" {...p} className={cn('px-4 py-3 text-left text-xs font-semibold whitespace-nowrap text-muted-foreground', numeric && 'text-right', className)} />;
 }
 export function TD({ className, numeric, ...p }: TdHTMLAttributes<HTMLTableCellElement> & { numeric?: boolean }) {
   return <td {...p} className={cn('px-4 py-3 align-middle text-foreground', numeric && 'tabular text-right whitespace-nowrap', className)} />;
