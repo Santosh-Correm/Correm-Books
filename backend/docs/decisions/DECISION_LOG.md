@@ -1,5 +1,8 @@
 # Decision Log — CORREM BOOKS backend
 
+> **Note 2026-12-23 (documentation audit):** the code has moved past D-16 and B-07. Inventory tracking is accepted, and stock is valued first-in, first-out (`backend/src/modules/inventory/domain/fifo.ts`). B-03 (statutory payroll) is partly superseded: organisation-entered PF/ESI/PT/TDS rates exist, off by default and labelled not verified as compliant. B-04 (GST filing, IRN) is unchanged; the app only prepares and records. The owner's confirmation of these choices is not recorded in this log.
+
+
 Every architecture, accounting and compliance decision that the requirements did not settle. Each entry
 says who must confirm it. **"Owner approval required"** entries are engineering defaults chosen so the
 work could continue; they are reversible and must be confirmed (or changed) by the owner before production.

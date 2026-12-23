@@ -1,5 +1,8 @@
 # Frontend ↔ backend API gaps
 
+> **Update 2026-12-23 (documentation audit):** several gaps below are closed in the code. Stock and warehouses (G-09) and GST returns and e-invoice records (G-10) are implemented. What remains is GST portal filing, IRN generation, e-way bills and TDS/TCS. G-19 is also out of date: voiding an invoice or bill is refused while credits are applied, because applied credits count in `amount_paid`. The current status of every feature is in [`docs/FEATURE-INVENTORY.md`](../../docs/FEATURE-INVENTORY.md).
+
+
 Date: 2026-12-18. The backend contract is `backend/docs/api/openapi.json` (281 routes); the frontend's typed
 client is generated from it (`npm run api:types`), so the frontend cannot call an endpoint that does not exist.
 

@@ -1,5 +1,8 @@
 # Frontend module and route matrix
 
+> **Update 2026-12-23 (documentation audit):** this matrix predates the stock and GST-returns screens. `/inventory/stock` (with its adjustments, transfers, warehouses and three reports), `/gst/returns`, `/gst/returns/gstr1`, `/gst/returns/gstr3b`, `/gst/e-invoices` and the payroll statutory pages are real. `/gst/filing` redirects to `/gst/returns`. Current routes per module: section 3 of each document in [`docs/modules/`](../../docs/modules/).
+
+
 Permission = the backend `resource:action` checked for the page (the backend enforces it again on every call).
 **Real** = backed by backend APIs. **N/A** = "Not available yet" page (see API gaps). **Redirect** = no page of its own.
 Checked against the route files in `src/modules/*/routes.tsx` and `src/app/router/index.tsx` on 2026-12-18.

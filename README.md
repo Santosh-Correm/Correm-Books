@@ -1,59 +1,113 @@
-# Correm-Books
+# CORREM BOOKS
 
-CORREM BOOKS, the accounting app of Correm Suite. `backend/` holds the API and the background worker,
-`frontend/` the web app. Each folder has its own README and dependencies.
+CORREM BOOKS is the accounting app of **Correm Suite** for Indian businesses. It covers:
+- sales and purchases with GST;
+- stock in several warehouses;
+- banking and reconciliation;
+- double-entry accounting with budgets;
+- expenses, payroll, projects and timesheets;
+- financial and GST reports.
 
-Status on 2026-12-18: development only. Recurring invoices, delivery challans, recurring bills, purchase
-returns, budgets, employees with manual payroll, and projects with timesheets were added that day (backend
-decisions D-44 to D-52 in `backend/docs/decisions/DECISION_LOG.md`; frontend summary in
-`frontend/docs/FRONTEND_README.md`). Payroll is manual: no PF, ESI, professional tax or TDS is calculated
-and it is never presented as compliant. Sign-in is through Correm Suite; the development sign-in exists
-only in development mode, and tests use the test organisations 9001 and 9002 only. Nothing is committed,
-pushed or deployed without the owner's approval.
+Each organisation's books are kept in its own database. People sign in through Correm Suite: the app has no login
+screen of its own.
+
+| | |
+|---|---|
+| Backend | Node.js 24, TypeScript, Express 5, Zod 4, Prisma 7 on PostgreSQL (one database per organisation), BullMQ on Redis — [`backend/`](backend/) |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Radix UI, React Router 8, TanStack Query and Table — [`frontend/`](frontend/) |
+| API | 330 operations, `/api/v1` business API with session cookie, per-route permissions — [API reference](docs/API-REFERENCE.md) |
+| Status (2026-12-23) | Feature-complete for the scope below and tested in development; **not deployed**. Going live needs the owner's approval. |
+
+## What it does — and what it does not
+
+| Area | In the app | Not connected (stated honestly in the UI and API) |
+|---|---|---|
+| GST | Tax rates, CGST/SGST/IGST by place of supply, reverse charge, GSTR-1 and GSTR-3B prepared from the books, "Mark as filed" with ARN, e-invoice JSON with a manually recorded IRN | Filing on the GST portal, IRN generation on the IRP, e-way bills |
+| Banking | Bank and cash accounts, CSV statement import, matching, categorising, transfers, reconciliation | Live bank feeds |
+| Payments | Recording payments received and made, refunds, advances | A payment gateway (nothing is collected) |
+| Payroll | Employees, payroll runs, pay statements. PF, ESI, professional tax and TDS are calculated **only** from rates the organisation enters and confirms (off by default) | Verified statutory compliance, statutory filings |
+| Communication | — | E-mail sending, PDF generation (browser print only) |
+
+Every feature and its status, with source evidence, is in [docs/FEATURE-INVENTORY.md](docs/FEATURE-INVENTORY.md).
+
+## Documentation
+
+### Product and functional
+
+| Document | Content |
+|---|---|
+| [PRODUCT-OVERVIEW.md](docs/PRODUCT-OVERVIEW.md) | What CORREM BOOKS is, who uses it, the 16 modules, main workflows, boundaries |
+| [COMPLETE-MODULE-CATALOG.md](docs/COMPLETE-MODULE-CATALOG.md) | All 16 modules with their submodules, screens, routes and status |
+| [FEATURE-INVENTORY.md](docs/FEATURE-INVENTORY.md) | Module → submodule → feature coverage matrix with status and source evidence; gap report |
+| [FUNCTIONAL-REQUIREMENTS.md](docs/FUNCTIONAL-REQUIREMENTS.md) | Functional requirements per module, as implemented |
+| [USER-GUIDE.md](docs/USER-GUIDE.md) | How to use each screen and workflow |
+| [ADMIN-GUIDE.md](docs/ADMIN-GUIDE.md) | Organisation set-up, roles, settings, payroll settings, lock date, audit, data lifecycle |
+| [ACCOUNTING-WORKFLOWS.md](docs/ACCOUNTING-WORKFLOWS.md) | Double-entry postings of every document, reversals, lock date, GST and INR rules |
+| [Module documents](docs/modules/) | One complete document per module (M01–M16) |
+
+### Technical
+
+| Document | Content |
+|---|---|
+| [SYSTEM-ARCHITECTURE.md](docs/SYSTEM-ARCHITECTURE.md) | Components, processes, request pipeline, folder structure, tenancy, jobs |
+| [DATABASE-DESIGN.md](docs/DATABASE-DESIGN.md) | Control and organisation databases, tables per module, ER diagram, database rules, migrations |
+| [API-REFERENCE.md](docs/API-REFERENCE.md) | Conventions, errors, and all 330 endpoints with permissions |
+| [SECURITY.md](docs/SECURITY.md) | SSO, sessions, roles and permissions, CSRF, isolation, encryption, audit |
+| [SETUP.md](docs/SETUP.md) | Local installation and environment configuration |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker images, compose topology, data, procedure, health and backups |
+| [TESTING.md](docs/TESTING.md) | Test layers, how to run them, latest results, gaps |
+| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Start-up problems, error codes, known issues |
+
+### Detailed references kept from development
+
+- Backend: [`backend/README.md`](backend/README.md), [`backend/docs/`](backend/docs/):
+  - API specification and `openapi.json`;
+  - generated route register;
+  - audits and the module implementation matrix;
+  - decision log (`DECISION_LOG.md`: decisions D-xx, blockers B-xx, ADRs);
+  - security, database and test notes.
+- Frontend: [`frontend/docs/FRONTEND_README.md`](frontend/docs/FRONTEND_README.md) and the other `frontend/docs/` files:
+  - design system and conventions;
+  - route, module and API-integration matrices;
+  - the API gap register (`FRONTEND_BACKEND_API_GAPS.md`);
+  - accessibility and test reports, known limitations.
+- Deployment hand-over: [`deploy/README.md`](deploy/README.md). In-app help text for the suite assistant:
+  [`docs/BUBBLE_HELP.md`](docs/BUBBLE_HELP.md).
+
+Where an older note disagrees with `docs/`, the documents in `docs/` were verified against the code on 2026-12-23
+and take precedence.
 
 ## Run it locally
 
-Needs Node 24, PostgreSQL and Redis (Memurai on Windows), `backend/.env` filled in (see
-`backend/README.md`), `npm install` done in `backend/` and in `frontend/`, and the database migrations
-applied (`npm run migrate -- up` in `backend/`).
+Needs Node 24, PostgreSQL and Redis (Memurai on Windows). Before the first run:
+- fill in `backend/.env` from `backend/.env.example`;
+- run `npm install` in `backend/` and in `frontend/`;
+- apply the database migrations with `npm run migrate -- up` in `backend/`.
 
 From this folder:
 
 ```bash
-npm run dev
+npm run dev        # starts PostgreSQL/Redis if needed, then API (4100), worker and web app (5180)
+npm run dev:stop   # stops an app left running
 ```
 
-It starts PostgreSQL and Redis if they are not running (the project-local setup in `.local/`), then the
-API, the background worker and the web app, waits until each is ready and prints:
+Open http://localhost:5180 and sign in as a development user (test organisations 9001 and 9002 only).
+Full instructions and every environment variable: [docs/SETUP.md](docs/SETUP.md). Browser tests:
+`cd frontend` then `E2E_BASE_URL=http://localhost:5180 npm run test:e2e`.
 
-```text
-  CORREM BOOKS is running (local development)
-  Open the app  http://localhost:5180  (sign in as a development user)
-  API           http://127.0.0.1:4100  health: ok
-  Web -> API    connected
-  Worker        running
-```
+## Ground rules
 
-- The API and worker restart when backend code changes; pages update as you edit frontend code.
-- One log, each line labelled `[api]`, `[worker]` or `[web]`; database and Redis addresses and
-  passwords are masked.
-- Ctrl+C stops the app. PostgreSQL and Redis keep running.
-- It never applies database migrations. If the API reports them pending, review them with
-  `npm run migrate -- status` in `backend/` and apply them with `npm run migrate -- up`.
-- The migrations of 2026-12-18 (`20261218054824_operations_and_recurring` and
-  `20261218060902_budget_half_yearly`) add the tables for the new features. They are applied to the test
-  organisations 9001 and 9002 only; production waits for the owner's approval.
-- The worker creates due recurring invoices and bills every 15 minutes (job `recurring.sweep`). With
-  `--no-worker` nothing is created on schedule; the "Create due invoices now" and "Create due bills now"
-  buttons on a recurring profile still work.
-- It refuses to run with `NODE_ENV=production`; it is for development machines only.
-
-| Command | What it does |
-|---|---|
-| `npm run dev` | Start everything (web app on port 5180) |
-| `npm run dev -- --web-port 5190` | Use another port for the web app (`--api-port` for the API) |
-| `npm run dev -- --no-worker` | Start without the background worker |
-| `npm run dev:stop` | Stop an app left running by an earlier `npm run dev`, for example after its terminal was closed |
-| `npm run dev:stop -- --services` | Also stop the project's PostgreSQL (`.local/pgdata`) and Redis |
-
-Browser tests against the running app: `cd frontend` then `E2E_BASE_URL=http://localhost:5180 npm run test:e2e`.
+- **No production login of its own.** Identity comes from Correm Suite SSO. The development sign-in can only run
+  in development mode on a local machine.
+- **Sessions and secrets:**
+  - no session token or secret is stored in the browser;
+  - the session is a `__Host-` HttpOnly, Secure, SameSite cookie;
+  - secrets live only in server env files.
+- **Money:**
+  - never a floating-point number: decimal strings in the API, `NUMERIC` in the database, decimal.js in code;
+  - the ledger is append-only, and corrections are reversals.
+- **Database:** changes come only through additive migrations with an undo file. Anything destructive needs the
+  owner's written approval.
+- **Test organisations:** organisations 15 and 2 (the company's own) are never used for testing; tests use 9001 and
+  9002.
+- **Going live:** nothing is deployed or made live without the owner's approval.

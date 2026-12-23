@@ -1,5 +1,11 @@
 # Module Implementation Matrix
 
+> **Update 2026-12-23:** the current, code-verified documentation for the whole application is in
+> [`docs/`](../../../docs/README.md) — in particular [`docs/FEATURE-INVENTORY.md`](../../../docs/FEATURE-INVENTORY.md)
+> (status of every feature) and [`docs/modules/`](../../../docs/modules/). This matrix predates stock and warehouses,
+> GST returns and e-invoice records, and statutory payroll settings (migration `20261218120722`); rows that call
+> those BLOCKED or manual-only are superseded there.
+
 Audit date: 2026-12-17, updated 2026-12-18 (recurring invoices, delivery challans, recurring bills, purchase
 returns, budgets, M11 employees and manual payroll, M12 projects and timesheets). Each feature is checked
 layer by layer in the code, not by the presence of files.

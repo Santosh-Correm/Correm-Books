@@ -18,14 +18,14 @@ repository and going live both need the owner's approval.
 | Purchases | Purchase orders, bills, recurring bills, purchase returns (credited through a vendor credit), payments made, vendor credits |
 | Accounting | Chart of accounts, journals (manual and system), general ledger, trial balance, ledger check, budgets with Budget vs Actuals |
 | Banking | Bank accounts, statement import, match/categorise/exclude, reconciliation, transfers |
-| Inventory | Items (goods and services) |
+| Inventory | Items (goods and services); stock and warehouses: opening stock, stock by warehouse, inventory adjustments, transfer orders, stock reports (FIFO, never below zero) |
 | Expenses | Expenses with submit → approve → reimburse, receipts |
-| GST | GST summary, tax rates, GSTIN check |
+| GST | GST summary, tax rates, GSTIN check (structural); GSTR-1 and GSTR-3B prepared from the books (filed by the user on the GST portal, then recorded with "Mark as filed"); e-invoice JSON and a manually recorded IRN |
 | Reports | Profit and loss, balance sheet, cash flow, trial balance, general ledger, ageing, balances, sales/purchases by party, GST summary, CSV export |
 | Employees & payroll | Employees; manual payroll runs (approve posts the journal, record payment, void reverses it), pay statements and payroll summary. Amounts are entered by hand: no PF, ESI, professional tax or TDS is calculated, and payroll is never presented as compliant. Admins and accountants only |
 | Projects | Projects with tasks and staff, timesheets (list, weekly view, timer), invoicing unbilled time or a fixed cost to a draft invoice, with a choice of how time is shown on the invoice |
 | Security, settings | My permissions and sessions, audit log; organisation profile, numbering, payment terms, lock date, my preferences |
-| Not available yet | Stock and warehouses, GST filing/IRN/e-way bill, recurring journals, approvals beyond expenses, connectors. Each has an honest page or is simply not offered; see `FRONTEND_BACKEND_API_GAPS.md` |
+| Not available yet | GST portal filing, IRN generation and e-way bills (no government connection), recurring journals, approvals beyond expenses, connectors. Each has an honest page or is simply not offered; see `FRONTEND_BACKEND_API_GAPS.md` |
 
 ## Stack
 

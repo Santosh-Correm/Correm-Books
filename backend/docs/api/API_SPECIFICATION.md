@@ -1,5 +1,8 @@
 # CORREM BOOKS API — conventions
 
+> **Update 2026-12-23 (documentation audit):** the error code `inventory_tracking_unavailable` no longer exists, because stock tracking with FIFO is implemented. Stock, GST-return, e-invoice and payroll-statutory routes and events were added after parts of this text. The generated [`openapi.json`](openapi.json), the route register and [`docs/API-REFERENCE.md`](../../../docs/API-REFERENCE.md) are current.
+
+
 The machine-readable contract is `docs/api/openapi.json` (OpenAPI 3.1), generated from the same Zod
 definitions that validate requests (`npm run docs:api`). The server also serves it at
 `GET /api/docs/openapi.json`. An integration test fails if the committed file differs from what the server
